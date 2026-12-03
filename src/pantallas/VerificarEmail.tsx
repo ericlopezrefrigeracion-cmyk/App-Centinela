@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { showAlert } from '../componentes/AlertProvider';
 import { Boton, Campo, campoTexto, Tocable } from '../componentes/ui';
 import { useAuth } from '../contexto/AuthContext';
+import { olvidarRegistroPendiente, passwordPendiente } from '../lib/registroPendiente';
 import { e, type Estilo } from '../lib/estilo';
 import { C, FontSizes, FontWeights, Spacing, TOQUE } from '../lib/tema';
 
@@ -12,6 +13,9 @@ export default function VerificarEmail() {
   const [params] = useSearchParams();
   const mail = params.get('mail') ?? '';
   const [codigo, setCodigo] = useState('');
+  // La contraseña del registro, si se llegó desde ahí; si no (recarga, enlace), se pide.
+  const [recordada] = useState(() => passwordPendiente(mail));
+  const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
   const [reenviando, setReenviando] = useState(false);
 
@@ -20,9 +24,15 @@ export default function VerificarEmail() {
       showAlert('Error', 'Ingresá el código que recibiste por email.');
       return;
     }
+    const clave = recordada ?? password;
+    if (!clave) {
+      showAlert('Error', 'Ingresá la contraseña que elegiste al registrarte.');
+      return;
+    }
     setCargando(true);
-    const res = await verificarEmail(mail, codigo.trim());
+    const res = await verificarEmail(mail, codigo.trim(), clave);
     if (res.ok) {
+      olvidarRegistroPendiente();
       showAlert('Email verificado', 'Tu cuenta está activa. Iniciá sesión.');
       navigate('/login', { replace: true });
     } else {
@@ -57,6 +67,20 @@ export default function VerificarEmail() {
           autoFocus
         />
       </div>
+
+      {recordada === null && (
+        <div style={e(s.field)}>
+          <span style={e(s.label)}>Contraseña</span>
+          <Campo
+            estilo={s.input}
+            valor={password}
+            onCambio={setPassword}
+            placeholder="La que elegiste al registrarte"
+            tipo="password"
+            autoComplete="current-password"
+          />
+        </div>
+      )}
 
       <Boton onPress={handleVerificar} cargando={cargando}>Verificar cuenta</Boton>
 

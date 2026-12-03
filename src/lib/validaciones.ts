@@ -126,12 +126,25 @@ export function validarAgregar(form: { id: string; nombre: string }): Errores {
   return nuevos;
 }
 
+/**
+ * Política de contraseñas nuevas, la misma que aplica la API (SEC-04): al menos 8 caracteres,
+ * con una letra y un número, y como máximo 72 bytes. Devuelve el problema o null si cumple.
+ * No se usa en el login: las contraseñas viejas siguen sirviendo para entrar.
+ */
+export function problemaDePassword(password: string): string | null {
+  if (password.length < 8) return 'La contraseña debe tener al menos 8 caracteres.';
+  if (new TextEncoder().encode(password).length > 72) return 'La contraseña es demasiado larga (máximo 72 bytes).';
+  if (!/\p{L}/u.test(password) || !/\p{Nd}/u.test(password)) return 'La contraseña debe tener al menos una letra y un número.';
+  return null;
+}
+
 /** Devuelve el aviso a mostrar (título y mensaje) o null si el registro se puede enviar. */
 export function validarRegistro(form: { nombre: string; apellido: string; mail: string; password: string; confirmar: string }): { titulo: string; mensaje: string } | null {
   if (!form.nombre || !form.apellido || !form.mail || !form.password)
     return { titulo: 'Campos requeridos', mensaje: 'Completá nombre, apellido, email y contraseña.' };
   if (form.password !== form.confirmar) return { titulo: 'Error', mensaje: 'Las contraseñas no coinciden.' };
-  if (form.password.length < 6) return { titulo: 'Error', mensaje: 'La contraseña debe tener al menos 6 caracteres.' };
+  const problema = problemaDePassword(form.password);
+  if (problema) return { titulo: 'Contraseña', mensaje: problema };
   return null;
 }
 
