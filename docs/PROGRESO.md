@@ -74,6 +74,9 @@ TypeScript el 2026-11-19.
   variable (solo para las pruebas E2E de iot-server, que levantan la app contra una API local); en producción sigue
   siendo `https://api.telemet.com.ar`.
 
+- **2026-12-03 — Soporte en el Perfil**: el enlace a la página de Telemet pasa de `telemet.netlify.app` a
+  `https://telemet.com.ar/`, y se muestra como `telemet.com.ar`.
+
 ## Pendientes conocidos
 
 - "¿Olvidaste tu contraseña?" llama a `POST /auth/recuperar`, que no existe en la API de Telemet: falla siempre.

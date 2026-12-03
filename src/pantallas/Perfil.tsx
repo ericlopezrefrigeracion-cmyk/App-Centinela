@@ -122,9 +122,9 @@ export default function Perfil() {
             <span style={e(s.linkText)}>WhatsApp Telemet</span>
             <Icono nombre="siguiente" tamano={18} color={C.textSub} />
           </Tocable>
-          <Tocable estilo={[s.linkRow, { borderBottomWidth: 0 }]} onPress={() => abrir('https://telemet.netlify.app')} opacidadActiva={0.6}>
+          <Tocable estilo={[s.linkRow, { borderBottomWidth: 0 }]} onPress={() => abrir('https://telemet.com.ar/')} opacidadActiva={0.6}>
             <Icono nombre="globo" tamano={18} color={C.verde} />
-            <span style={e(s.linkText)}>telemet.netlify.app</span>
+            <span style={e(s.linkText)}>telemet.com.ar</span>
             <Icono nombre="siguiente" tamano={18} color={C.textSub} />
           </Tocable>
         </div>
