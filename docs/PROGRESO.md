@@ -79,6 +79,11 @@ TypeScript el 2026-11-19.
   `/restablecer` (`src/pantallas/Restablecer.tsx`): código de 6 dígitos, contraseña nueva con la política de la API
   y confirmación (`validarRestablecer`). El código vale una hora; se puede pedir otro desde la pantalla. Antes ese
   botón fallaba siempre: el endpoint no existía.
+- **2026-12-03 — Soporte en el Perfil**: el enlace a la página de Telemet pasa de `telemet.netlify.app` a
+  `https://telemet.com.ar/`, y se muestra como `telemet.com.ar`.
+- **2026-12-03 — Favicon**: el mismo del backoffice (logo de Telemet, `public/favicon.png`, copia idéntica);
+  `favicon.ico` se regeneró con esa imagen y se quitó `favicon.svg` (el termómetro). Los íconos para instalar
+  la app (manifest y apple-touch-icon) no cambiaron.
 
 ## Pendientes conocidos
 
