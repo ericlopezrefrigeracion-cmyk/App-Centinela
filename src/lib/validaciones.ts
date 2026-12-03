@@ -148,6 +148,13 @@ export function validarRegistro(form: { nombre: string; apellido: string; mail: 
   return null;
 }
 
+/** Aviso para el cambio de contraseña con código, o null si se puede enviar. */
+export function validarRestablecer(form: { codigo: string; password: string; confirmar: string }): string | null {
+  if (!/^\d{6}$/.test(form.codigo.trim())) return 'Ingresá el código de 6 dígitos que te llegó por email.';
+  if (form.password !== form.confirmar) return 'Las contraseñas no coinciden.';
+  return problemaDePassword(form.password);
+}
+
 /** Mensaje de error de la API (FastAPI manda detail como texto o como lista de errores). */
 export function mensajeDeError(err: any, porDefecto: string): string {
   const detail = err?.response?.data?.detail;

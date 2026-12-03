@@ -36,8 +36,13 @@ export const authService = {
     }
   },
 
-  recuperarPassword: async (email: string) => {
-    await api.post('/auth/recuperar', { email });
+  // Olvidé mi contraseña: la API responde lo mismo exista o no el mail y manda un código.
+  recuperarPassword: async (mail: string) => {
+    await api.post('/auth/recuperar', { mail });
+  },
+
+  restablecerPassword: async (mail: string, codigo: string, password: string) => {
+    await api.post('/auth/restablecer', { mail, codigo, password });
   },
 
   registro: async (datos: { mail: string; nombre: string; apellido: string; password: string; cuit?: string; telefono?: string }) => {

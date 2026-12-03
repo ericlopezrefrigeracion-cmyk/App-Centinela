@@ -37,9 +37,10 @@ export default function Login() {
       showAlert('Ingresá tu email', 'Escribí tu email en el campo de arriba antes de recuperar la contraseña.');
       return;
     }
+    const mail = email.trim().toLowerCase();
     try {
-      await authService.recuperarPassword(email.trim().toLowerCase());
-      showAlert('Email enviado', 'Revisá tu bandeja de entrada para recuperar la contraseña.');
+      await authService.recuperarPassword(mail);
+      navigate(`/restablecer?mail=${encodeURIComponent(mail)}`);
     } catch {
       showAlert('Error', 'No se pudo enviar el email. Verificá la dirección ingresada.');
     }

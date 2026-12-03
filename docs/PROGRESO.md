@@ -74,6 +74,11 @@ TypeScript el 2026-11-19.
   variable (solo para las pruebas E2E de iot-server, que levantan la app contra una API local); en producción sigue
   siendo `https://api.telemet.com.ar`.
 
+- **2026-12-03 — Recuperar la contraseña** (MEJ-04 de iot-server, la API ahora tiene el flujo): "¿Olvidaste tu
+  contraseña?" pide el código (`POST /auth/recuperar`, ahora con `mail` en lugar de `email`) y lleva a
+  `/restablecer` (`src/pantallas/Restablecer.tsx`): código de 6 dígitos, contraseña nueva con la política de la API
+  y confirmación (`validarRestablecer`). El código vale una hora; se puede pedir otro desde la pantalla. Antes ese
+  botón fallaba siempre: el endpoint no existía.
 - **2026-12-03 — Soporte en el Perfil**: el enlace a la página de Telemet pasa de `telemet.netlify.app` a
   `https://telemet.com.ar/`, y se muestra como `telemet.com.ar`.
 - **2026-12-03 — Favicon**: el mismo del backoffice (logo de Telemet, `public/favicon.png`, copia idéntica);
@@ -82,8 +87,6 @@ TypeScript el 2026-11-19.
 
 ## Pendientes conocidos
 
-- "¿Olvidaste tu contraseña?" llama a `POST /auth/recuperar`, que no existe en la API de Telemet: falla siempre.
-  Se resuelve del lado de la API (MEJ-04 del plan de iot-server).
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.
 
