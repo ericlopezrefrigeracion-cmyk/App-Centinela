@@ -36,7 +36,7 @@ src/lib/              API, servicios, lógica (estado de equipos, validaciones, 
 nginx/, docker-compose.yml, init-ssl.sh   servidor (nginx + certbot) en el VPS; cabeceras en nginx/cabeceras.conf
 ```
 
-Direcciones: `/`, `/alertas`, `/historicos`, `/perfil`, `/login`, `/registro`, `/verificar-email`,
+Direcciones: `/`, `/alertas`, `/historicos`, `/perfil`, `/login`, `/registro`, `/verificar-email`, `/restablecer`,
 `/equipo/agregar`, `/equipo/:id` y `/equipo/configurar/:id`. nginx devuelve `index.html` para todas.
 
 ## Comandos
