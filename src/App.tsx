@@ -1,5 +1,5 @@
 // Navegación de la app. Mismas direcciones que la versión anterior:
-//   sin sesión: /login, /registro, /verificar-email
+//   sin sesión: /login, /registro, /verificar-email, /restablecer
 //   con sesión: / (equipos), /alertas, /historicos, /perfil,
 //               /equipo/agregar, /equipo/:id, /equipo/configurar/:id
 //
@@ -19,9 +19,10 @@ import Historicos from './pantallas/Historicos';
 import Login from './pantallas/Login';
 import Perfil from './pantallas/Perfil';
 import Registro from './pantallas/Registro';
+import Restablecer from './pantallas/Restablecer';
 import VerificarEmail from './pantallas/VerificarEmail';
 
-const RUTAS_ACCESO = ['/login', '/registro', '/verificar-email'];
+const RUTAS_ACCESO = ['/login', '/registro', '/verificar-email', '/restablecer'];
 
 /** Pantalla apilada: ocupa todo encima de lo que haya debajo, con su encabezado. */
 function Apilada({ titulo, inicio, children }: { titulo?: string; inicio?: string; children: ReactNode }) {
@@ -92,6 +93,7 @@ function PantallasSinSesion() {
       <Login />
       {pathname === '/registro' && <Apilada titulo="Registro" inicio="/login"><Registro /></Apilada>}
       {pathname === '/verificar-email' && <Apilada titulo="Verificar email" inicio="/login"><VerificarEmail /></Apilada>}
+      {pathname === '/restablecer' && <Apilada titulo="Recuperar contraseña" inicio="/login"><Restablecer /></Apilada>}
     </div>
   );
 }

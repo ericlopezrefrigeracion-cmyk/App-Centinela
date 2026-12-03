@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cambiarSigno, formDesdeEquipo, normalizarTemperatura, parametrosParaGuardar, problemaDePassword, validarAgregar, validarConfiguracion, validarLogin, validarRegistro,
+  cambiarSigno, formDesdeEquipo, normalizarTemperatura, parametrosParaGuardar, problemaDePassword, validarAgregar, validarRestablecer, validarConfiguracion, validarLogin, validarRegistro,
   type FormConfiguracion,
 } from './validaciones';
 
@@ -133,3 +133,23 @@ describe('campos de temperatura', () => {
     expect(con({ minima: normalizarTemperatura('-25'), setpoint: normalizarTemperatura('-18,5') })).toEqual({})
   })
 })
+
+describe('restablecer contraseña', () => {
+  const base = { codigo: '123456', password: 'Nueva2026', confirmar: 'Nueva2026' };
+
+  it('acepta un código de 6 dígitos y una contraseña que cumple la política', () => {
+    expect(validarRestablecer(base)).toBeNull();
+    expect(validarRestablecer({ ...base, codigo: ' 123456 ' })).toBeNull();
+  });
+
+  it('rechaza códigos que no son de 6 dígitos', () => {
+    for (const codigo of ['', '12345', '1234567', '12a456']) {
+      expect(validarRestablecer({ ...base, codigo })).toBe('Ingresá el código de 6 dígitos que te llegó por email.');
+    }
+  });
+
+  it('rechaza contraseñas distintas o que no cumplen la política', () => {
+    expect(validarRestablecer({ ...base, confirmar: 'Otra2026' })).toBe('Las contraseñas no coinciden.');
+    expect(validarRestablecer({ ...base, password: 'corta1', confirmar: 'corta1' })).toBe('La contraseña debe tener al menos 8 caracteres.');
+  });
+});
