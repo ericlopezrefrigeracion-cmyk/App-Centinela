@@ -76,6 +76,9 @@ TypeScript el 2026-11-19.
 
 - **2026-12-03 — Soporte en el Perfil**: el enlace a la página de Telemet pasa de `telemet.netlify.app` a
   `https://telemet.com.ar/`, y se muestra como `telemet.com.ar`.
+- **2026-12-03 — Favicon**: el mismo del backoffice (logo de Telemet, `public/favicon.png`, copia idéntica);
+  `favicon.ico` se regeneró con esa imagen y se quitó `favicon.svg` (el termómetro). Los íconos para instalar
+  la app (manifest y apple-touch-icon) no cambiaron.
 
 ## Pendientes conocidos
 
