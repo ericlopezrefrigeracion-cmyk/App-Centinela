@@ -6,6 +6,7 @@ import { Boton, Campo, campoTexto, Desplazable, Tocable } from '../componentes/u
 import { useAuth } from '../contexto/AuthContext';
 import { e, type Estilo } from '../lib/estilo';
 import { C, FontSizes, FontWeights, Spacing, TOQUE } from '../lib/tema';
+import { guardarRegistroPendiente } from '../lib/registroPendiente';
 import { validarRegistro } from '../lib/validaciones';
 
 type Clave = 'nombre' | 'apellido' | 'mail' | 'password' | 'confirmar' | 'telefono';
@@ -34,6 +35,8 @@ export default function Registro() {
     });
     setCargando(false);
     if (res.ok) {
+      // La verificación la necesita; queda solo en memoria (ver lib/registroPendiente.ts).
+      guardarRegistroPendiente(mail, form.password);
       navigate(`/verificar-email?mail=${encodeURIComponent(mail)}`);
     } else {
       showAlert('Error al registrarse', res.mensaje);
@@ -69,7 +72,7 @@ export default function Registro() {
 
       <div style={e(s.field)}>
         <span style={e(s.label)}>Contraseña *</span>
-        <Campo estilo={s.input} valor={form.password} onCambio={(v) => set('password', v)} placeholder="Mínimo 6 caracteres" tipo="password" autoComplete="new-password" />
+        <Campo estilo={s.input} valor={form.password} onCambio={(v) => set('password', v)} placeholder="Mínimo 8, con letras y números" tipo="password" autoComplete="new-password" />
       </div>
 
       <div style={e(s.field)}>

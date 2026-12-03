@@ -19,7 +19,7 @@ interface ValorAuth {
   login: (mail: string, password: string) => Promise<Resultado>;
   logout: () => Promise<void>;
   registro: (datos: Parameters<typeof authService.registro>[0]) => Promise<Resultado>;
-  verificarEmail: (mail: string, codigo: string) => Promise<Resultado>;
+  verificarEmail: (mail: string, codigo: string, password: string) => Promise<Resultado>;
   reenviarVerificacion: (mail: string) => Promise<Resultado>;
 }
 
@@ -71,9 +71,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function verificarEmail(mail: string, codigo: string): Promise<Resultado> {
+  async function verificarEmail(mail: string, codigo: string, password: string): Promise<Resultado> {
     try {
-      await authService.verificarEmail(mail, codigo);
+      await authService.verificarEmail(mail, codigo, password);
       return { ok: true };
     } catch (e: any) {
       return { ok: false, mensaje: e.response?.data?.detail || 'Código incorrecto' };

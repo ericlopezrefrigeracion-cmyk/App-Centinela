@@ -46,8 +46,9 @@ export const authService = {
     return res.data;
   },
 
-  verificarEmail: async (mail: string, codigo: string) => {
-    const res = await api.post('/auth/verificar-email', { mail, codigo });
+  verificarEmail: async (mail: string, codigo: string, password: string) => {
+    // La API exige la contraseña del registro (SEC-25); una API vieja ignora el campo.
+    const res = await api.post('/auth/verificar-email', { mail, codigo, password });
     return res.data;
   },
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cambiarSigno, formDesdeEquipo, normalizarTemperatura, parametrosParaGuardar, validarAgregar, validarConfiguracion, validarLogin, validarRegistro,
+  cambiarSigno, formDesdeEquipo, normalizarTemperatura, parametrosParaGuardar, problemaDePassword, validarAgregar, validarConfiguracion, validarLogin, validarRegistro,
   type FormConfiguracion,
 } from './validaciones';
 
@@ -90,11 +90,29 @@ describe('otros formularios', () => {
   });
 
   it('registro', () => {
-    const base = { nombre: 'Ana', apellido: 'Gómez', mail: 'a@b.com', password: 'secreto', confirmar: 'secreto' };
+    const base = { nombre: 'Ana', apellido: 'Gómez', mail: 'a@b.com', password: 'secreto1', confirmar: 'secreto1' };
     expect(validarRegistro(base)).toBeNull();
     expect(validarRegistro({ ...base, apellido: '' })?.titulo).toBe('Campos requeridos');
     expect(validarRegistro({ ...base, confirmar: 'otro' })?.mensaje).toBe('Las contraseñas no coinciden.');
-    expect(validarRegistro({ ...base, password: '123', confirmar: '123' })?.mensaje).toBe('La contraseña debe tener al menos 6 caracteres.');
+    expect(validarRegistro({ ...base, password: '123', confirmar: '123' })?.mensaje).toBe('La contraseña debe tener al menos 8 caracteres.');
+    expect(validarRegistro({ ...base, password: 'secretos', confirmar: 'secretos' })?.mensaje).toBe('La contraseña debe tener al menos una letra y un número.');
+  });
+
+  it('política de contraseñas nuevas (la misma de la API)', () => {
+    expect(problemaDePassword('Clave2026')).toBeNull();
+    expect(problemaDePassword('Ñandú-2026')).toBeNull();
+    expect(problemaDePassword('Clave12')).toBe('La contraseña debe tener al menos 8 caracteres.');
+    expect(problemaDePassword('abcdefgh')).toBe('La contraseña debe tener al menos una letra y un número.');
+    expect(problemaDePassword('12345678')).toBe('La contraseña debe tener al menos una letra y un número.');
+    // 72 bytes justos (36 pares "a1") pasan; uno más, no.
+    expect(problemaDePassword('a1'.repeat(36))).toBeNull();
+    expect(problemaDePassword('a1'.repeat(36) + 'x')).toBe('La contraseña es demasiado larga (máximo 72 bytes).');
+    // El límite es en bytes: 36 "ñ" (2 bytes cada una) y un dígito son 73 bytes con solo 37 caracteres.
+    expect(problemaDePassword('ñ'.repeat(36) + '1')).toBe('La contraseña es demasiado larga (máximo 72 bytes).');
+  });
+
+  it('el login no exige la política nueva (contraseñas viejas)', () => {
+    expect(validarLogin('juan@ejemplo.com', 'secreto')).toEqual({});
   });
 });
 

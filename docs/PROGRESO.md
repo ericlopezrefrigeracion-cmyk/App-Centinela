@@ -64,7 +64,20 @@ TypeScript el 2026-11-19.
   en el navegador, como el viejo, porque el contenido se desplaza dentro de `.desplazable` y el gesto nativo no anda), desde arriba de todo, sin modal abierto. Recarga los datos de la pestaña visible
   (`RecargaDePantalla.tsx`: Equipos y Alertas, que quedan montadas ocultas) o, si no hay, la página.
 
+- **2026-12-03 — Registro alineado con la seguridad nueva de la API de Telemet** (SEC-04 y SEC-25 de iot-server):
+  la contraseña nueva pide lo mismo que la API (al menos 8 caracteres, con letra y número, máximo 72 bytes;
+  `problemaDePassword` en `src/lib/validaciones.ts`); el login sigue aceptando las contraseñas viejas. La API pasa a
+  exigir la contraseña al verificar el mail (evita que un tercero active una cuenta registrada con el mail de otra
+  persona): Registro la deja **solo en memoria** (`src/lib/registroPendiente.ts`, nunca URL, historial ni
+  `localStorage`) y Verificar email la manda; si se recargó la pantalla, la pide. La API anterior ignora el campo,
+  así que esta versión se puede publicar antes que la API. `BASE_URL` toma `VITE_API_URL` si se compila con esa
+  variable (solo para las pruebas E2E de iot-server, que levantan la app contra una API local); en producción sigue
+  siendo `https://api.telemet.com.ar`.
+
 ## Pendientes conocidos
+
+- "¿Olvidaste tu contraseña?" llama a `POST /auth/recuperar`, que no existe en la API de Telemet: falla siempre.
+  Se resuelve del lado de la API (MEJ-04 del plan de iot-server).
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.
 
