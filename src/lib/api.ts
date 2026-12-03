@@ -1,7 +1,8 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { CLAVES, borrarSesion, guardar, leer } from './almacenamiento';
 
-export const BASE_URL = 'https://api.telemet.com.ar';
+// La API de producción; VITE_API_URL solo la cambia al compilar para pruebas (el E2E de iot-server).
+export const BASE_URL: string = import.meta.env.VITE_API_URL || 'https://api.telemet.com.ar';
 
 const api = axios.create({
   baseURL: BASE_URL,
