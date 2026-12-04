@@ -28,7 +28,7 @@ export function telemetFalso(tokens: Map<string, string>, llamadas: string[] = [
   }) as typeof fetch
 }
 
-export async function crearArnes(o: { fetch?: typeof fetch } = {}) {
+export async function crearArnes(o: { fetch?: typeof fetch; env?: Record<string, string> } = {}) {
   const urlBase = process.env.TEST_PG_URL ?? 'postgresql://test:test@localhost:5432/postgres'
   const nombre = `centinela_test_${randomBytes(6).toString('hex')}`
   const admin = new pg.Client({ connectionString: urlBase })
@@ -44,6 +44,7 @@ export async function crearArnes(o: { fetch?: typeof fetch } = {}) {
     APP_URL: 'https://clientes.telemet.com.ar', TELEMET_API_URL: 'https://api.telemet.prueba',
     // Lo publicado del sitio (las landings que sirve la API): una carpeta temporal por archivo de tests.
     SITIO_DIR: mkdtempSync(join(tmpdir(), 'sitio-')),
+    ...o.env,
   })
   const correo = crearCorreoMemoria()
   const log = pino({ level: 'silent' })

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && npm run build:demo",
+    "build:demo": "vite build --mode demo --base=/demo/ --outDir dist/demo --emptyOutDir",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "oxlint src",

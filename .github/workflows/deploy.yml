@@ -232,4 +232,11 @@ jobs:
           done
           grep -q 'name="robots" content="noindex' dist/index.html || { echo "✗ falta la meta robots noindex en la app"; exit 1; }
           grep -q 'name="robots" content="noindex' dist/admin/index.html || { echo "✗ falta la meta robots noindex en el superadmin"; exit 1; }
+          # App de demostración: su versión nueva, noindex y nunca la API de Telemet; la API simulada responde.
+          DJS=$(grep -o 'assets/index-[^"]*.js' dist/demo/index.html)
+          curl -fsS $B/demo/equipo/DEMO-01 | grep -q "$DJS" || { echo "✗ /demo no sirve la versión nueva"; exit 1; }
+          curl -sSI $B/demo/ | grep -qi "x-robots-tag: noindex" || { echo "✗ /demo sin noindex"; exit 1; }
+          grep -q 'api.telemet.com.ar' dist/demo/$DJS && { echo "✗ la app de demostración apunta a la API de Telemet"; exit 1; }
+          CODIGO=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"mail":"x@x.x","password":"no"}' $B/api/demo/auth/login)
+          [ "$CODIGO" = "401" ] || { echo "✗ la API de demostración respondió $CODIGO al ingreso inválido"; exit 1; }
           echo "✓ Sitio, landing, superadmin y API responden OK con la versión nueva"

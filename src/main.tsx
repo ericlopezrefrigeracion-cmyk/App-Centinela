@@ -21,7 +21,8 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <AlertProvider>
         <AuthProvider>
-          <BrowserRouter>
+          {/* En la app de demostración la base es /demo/ (vite --base); en la de clientes, / */}
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <App />
             <AvisoVersion />
             {/* Tirar para actualizar (D6). El contenido se desplaza dentro de .desplazable (no el documento): el gesto del navegador no anda, va el propio en cualquier pantalla táctil. */}

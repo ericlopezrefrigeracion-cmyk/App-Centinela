@@ -8,11 +8,25 @@ import type { Tema } from '../lib/tema'
 
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos }
+interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
+interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
+interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
+const ESCENARIOS: { valor: Escenario; texto: string }[] = [
+  { valor: 'normal', texto: 'Normal (en rango)' },
+  { valor: 'fuera_de_rango', texto: 'Salida de rango con alerta' },
+  { valor: 'sin_conexion', texto: 'Corte de conexión con alerta' },
+]
+
+/** "-18,5" o "-18.5" → -18.5; lo que no es número, NaN (el servidor lo rechaza con su mensaje). */
+export function numeroDeTexto(t: string): number {
+  const limpio = t.trim().replace(',', '.')
+  return limpio === '' || limpio === '-' ? Number.NaN : Number(limpio)
+}
 
 /** "instagram.com, mail.instagram.com" → ["instagram.com", "mail.instagram.com"] */
 export function dominiosDeTexto(t: string): string[] {
-  return t.split(/[s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean)
+  return t.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean)
 }
 
 export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTema: (t: Tema) => void }) {
@@ -51,6 +65,7 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
         </div>
       </section>
       <SeccionCodigos codigos={c.codigos} alCambiar={codigos => setC({ ...c, codigos })} alGuardar={() => void guardar({ codigos: c.codigos })} />
+      <SeccionDemo demo={c.demo} alGuardar={demo => void guardar({ demo })} />
       <section className="tarjeta">
         <h2>Avisos</h2>
         <label htmlFor="avisos">Email que recibe cada registro nuevo y los errores</label>
@@ -83,7 +98,7 @@ function SeccionCodigos({ codigos, alCambiar, alGuardar }: { codigos: Codigos; a
       <p className="sub">Cuando un email de estos servicios trae un código, se muestra arriba de la Casilla y se avisa al email de Avisos.</p>
       <label className="fila" style={{ gap: 8 }}><input type="checkbox" checked={codigos.avisar} onChange={e => alCambiar({ ...codigos, avisar: e.target.checked })} style={{ width: 'auto' }} /> Avisar por email cada código</label>
       <label htmlFor="horas">Horas que el código queda arriba de la Casilla</label>
-      <input id="horas" inputMode="numeric" value={String(codigos.horas)} onChange={e => alCambiar({ ...codigos, horas: Number(e.target.value.replace(/D/g, '')) || 0 })} />
+      <input id="horas" inputMode="numeric" value={String(codigos.horas)} onChange={e => alCambiar({ ...codigos, horas: Number(e.target.value.replace(/\D/g, '')) || 0 })} />
       {codigos.servicios.map((s, i) => (
         <div key={i} className="fila" style={{ alignItems: 'flex-end' }}>
           <div style={{ flex: 1, minWidth: 150 }}><label htmlFor={`srv-${i}`}>Servicio</label><input id={`srv-${i}`} value={s.nombre} onChange={e => cambiar(i, 'nombre', e.target.value)} /></div>
@@ -95,6 +110,52 @@ function SeccionCodigos({ codigos, alCambiar, alGuardar }: { codigos: Codigos; a
         <button type="button" className="boton" onClick={() => { setTextos([...textos, '']); alCambiar({ ...codigos, servicios: [...codigos.servicios, { nombre: '', dominios: [] }] }) }}><Icono nombre="mas" /> Agregar servicio</button>
         <button type="button" className="boton boton-principal" onClick={alGuardar}>Guardar</button>
       </div>
+    </section>
+  )
+}
+
+/** Cuenta de demostración: datos 100 % simulados para las demostraciones y capturas de Web-redes. */
+function SeccionDemo({ demo, alGuardar }: { demo: Demo & { claveCargada?: boolean }; alGuardar: (d: Demo) => void }) {
+  const { claveCargada, ...inicial } = demo
+  const [d, setD] = useState<Demo>(inicial)
+  // Las temperaturas se editan como texto (coma decimal) y se pasan a número al guardar.
+  const [temps, setTemps] = useState(() => inicial.equipos.map(e => ({ minima: String(e.minima).replace('.', ','), maxima: String(e.maxima).replace('.', ','), setPoint: String(e.setPoint).replace('.', ',') })))
+  const cambiar = (i: number, cambio: Partial<EquipoDemo>) => setD({ ...d, equipos: d.equipos.map((e, j) => (j === i ? { ...e, ...cambio } : e)) })
+  const cambiarTemp = (i: number, campo: 'minima' | 'maxima' | 'setPoint', v: string) => setTemps(temps.map((t, j) => (j === i ? { ...t, [campo]: v } : t)))
+  const guardarTodo = () => alGuardar({ ...d, equipos: d.equipos.map((e, i) => ({ ...e, minima: numeroDeTexto(temps[i]!.minima), maxima: numeroDeTexto(temps[i]!.maxima), setPoint: numeroDeTexto(temps[i]!.setPoint) })) })
+  return (
+    <section className="tarjeta">
+      <h2>Cuenta de demostración</h2>
+      <p className="sub">La usan las demostraciones y capturas de los videos: <a href="/demo/">clientes.telemet.com.ar/demo</a>. Datos 100 % simulados (nunca la API de Telemet ni clientes reales); no cuenta como registro ni manda avisos. La contraseña está en el servidor (DEMO_CLAVE){claveCargada ? '' : ': todavía no está cargada'}.</p>
+      <div className="fila">
+        <div style={{ flex: 2, minWidth: 200 }}><label htmlFor="demo-mail">Email para entrar</label><input id="demo-mail" type="email" value={d.mail} onChange={e => setD({ ...d, mail: e.target.value })} /></div>
+        <div style={{ flex: 1, minWidth: 120 }}><label htmlFor="demo-nombre">Nombre</label><input id="demo-nombre" value={d.nombre} onChange={e => setD({ ...d, nombre: e.target.value })} /></div>
+        <div style={{ flex: 1, minWidth: 120 }}><label htmlFor="demo-apellido">Apellido</label><input id="demo-apellido" value={d.apellido} onChange={e => setD({ ...d, apellido: e.target.value })} /></div>
+      </div>
+      {d.equipos.map((e, i) => (
+        <fieldset key={e.id} className="tarjeta" style={{ marginTop: 10 }}>
+          <legend className="sub chico">Equipo {e.id}</legend>
+          <div className="fila">
+            <div style={{ flex: 2, minWidth: 160 }}><label htmlFor={`eq-n-${i}`}>Nombre</label><input id={`eq-n-${i}`} value={e.nombre} maxLength={30} onChange={x => cambiar(i, { nombre: x.target.value })} /></div>
+            <div style={{ flex: 2, minWidth: 160 }}><label htmlFor={`eq-u-${i}`}>Ubicación</label><input id={`eq-u-${i}`} value={e.ubicacion} maxLength={40} onChange={x => cambiar(i, { ubicacion: x.target.value })} /></div>
+          </div>
+          <div className="fila">
+            <div style={{ flex: 1, minWidth: 90 }}><label htmlFor={`eq-min-${i}`}>Mínima °C</label><input id={`eq-min-${i}`} inputMode="decimal" value={temps[i]?.minima ?? ''} onChange={x => cambiarTemp(i, 'minima', x.target.value)} /></div>
+            <div style={{ flex: 1, minWidth: 90 }}><label htmlFor={`eq-sp-${i}`}>Ajuste °C</label><input id={`eq-sp-${i}`} inputMode="decimal" value={temps[i]?.setPoint ?? ''} onChange={x => cambiarTemp(i, 'setPoint', x.target.value)} /></div>
+            <div style={{ flex: 1, minWidth: 90 }}><label htmlFor={`eq-max-${i}`}>Máxima °C</label><input id={`eq-max-${i}`} inputMode="decimal" value={temps[i]?.maxima ?? ''} onChange={x => cambiarTemp(i, 'maxima', x.target.value)} /></div>
+            <div style={{ flex: 1, minWidth: 90 }}><label htmlFor={`eq-r-${i}`}>Retardo (min)</label><input id={`eq-r-${i}`} inputMode="numeric" value={String(e.retardo)} onChange={x => cambiar(i, { retardo: Number(x.target.value.replace(/\D/g, '')) || 0 })} /></div>
+          </div>
+          <div className="fila">
+            <div style={{ flex: 2, minWidth: 200 }}><label htmlFor={`eq-e-${i}`}>Qué muestra</label>
+              <select id={`eq-e-${i}`} value={e.escenario} onChange={x => cambiar(i, { escenario: x.target.value as Escenario })}>
+                {ESCENARIOS.map(o => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
+              </select>
+            </div>
+            <div style={{ flex: 1, minWidth: 140 }}><label htmlFor={`eq-m-${i}`}>Hace cuántos minutos empezó</label><input id={`eq-m-${i}`} inputMode="numeric" disabled={e.escenario === 'normal'} value={String(e.minutosEscenario)} onChange={x => cambiar(i, { minutosEscenario: Number(x.target.value.replace(/\D/g, '')) || 0 })} /></div>
+          </div>
+        </fieldset>
+      ))}
+      <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={guardarTodo}>Guardar</button></div>
     </section>
   )
 }

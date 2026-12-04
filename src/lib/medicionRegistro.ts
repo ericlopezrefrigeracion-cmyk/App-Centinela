@@ -7,9 +7,13 @@
 //      (AltoqueAds y Google Analytics). El servidor no guarda ni loguea el token.
 // Nunca frenan ni rompen el registro: si fallan, se ignoran.
 import { capturarEnEsteNavegador } from '../../servidor/src/lib/altoqueads/navegador';
+import { ES_DEMO } from './modo';
+
+// En la app de demostración no se mide nada: no hay registros ni visitas reales.
 
 /** Al abrir la app: si la URL trae utm_* o gclid (alguien entró directo a /registro desde un enlace), se guardan. */
 export function capturarAtribucion(): void {
+  if (ES_DEMO) return;
   try {
     capturarEnEsteNavegador();
   } catch {
@@ -18,13 +22,14 @@ export function capturarAtribucion(): void {
 }
 
 export function avisarRegistro(datos: { mail: string; nombre: string; apellido: string; telefono?: string }): void {
+  if (ES_DEMO) return;
   void fetch('/api/registro', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos), keepalive: true,
   }).catch(() => {});
 }
 
 export async function confirmarRegistro(tokenAcceso: string | null): Promise<void> {
-  if (!tokenAcceso) return;
+  if (!tokenAcceso || ES_DEMO) return;
   try {
     await fetch('/api/registro/confirmar', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tokenAcceso }), keepalive: true,

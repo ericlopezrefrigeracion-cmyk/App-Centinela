@@ -26,6 +26,8 @@ const esquema = z.object({
    * las landings (/martin) para poner la cookie del primer contacto al llegar desde un anuncio (ESTANDARES F15).
    */
   SITIO_DIR: z.string().min(1).default('/var/www/sitio'),
+  /** Contraseña de la cuenta de demostración (rutas/demoTelemet.ts). La genera el deploy; sin ella nadie entra a la demo. */
+  DEMO_CLAVE: z.string().min(12).optional(),
   /** El superadmin que crea el seed (Eric). Entra la primera vez con "Olvidé mi contraseña". */
   EMAIL_SUPERADMIN: z.string().email().default('ericlopezrefrigeracion@gmail.com'),
 })

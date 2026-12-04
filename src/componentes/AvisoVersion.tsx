@@ -22,7 +22,7 @@ export function AvisoVersion() {
     const revisar = async () => {
       if (document.visibilityState !== 'visible') return;
       try {
-        const res = await fetch('/index.html', { cache: 'no-store' });
+        const res = await fetch(`${import.meta.env.BASE_URL}index.html`, { cache: 'no-store' });
         const publicado = scriptPrincipal(await res.text());
         if (!cancelado && publicado && publicado !== actual) setHayNueva(true);
       } catch {

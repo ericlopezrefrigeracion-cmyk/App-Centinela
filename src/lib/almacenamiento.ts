@@ -3,11 +3,14 @@
 //
 // Deuda aceptada: localStorage es más vulnerable a robo de token por XSS que una cookie httpOnly,
 // pero cambiarlo requiere tocar api.telemet.com.ar, que es infraestructura externa.
+import { PREFIJO_SESION } from './modo';
 
+// En la app de demostración (/demo) van con otro prefijo: una sesión de la demo nunca se manda a Telemet ni la de un
+// cliente a la API simulada.
 export const CLAVES = {
-  token: 'centinela_token',
-  refresh: 'centinela_refresh_token',
-  usuario: 'centinela_usuario',
+  token: `${PREFIJO_SESION}token`,
+  refresh: `${PREFIJO_SESION}refresh_token`,
+  usuario: `${PREFIJO_SESION}usuario`,
 } as const;
 
 export function leer(clave: string): string | null {

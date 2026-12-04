@@ -2,6 +2,7 @@
 // carga el seed (idempotente) y después se cambia desde el superadmin.
 import type { Cifrador } from './cifrado'
 import type { ConfigCodigos } from './codigosVerificacion'
+import type { ConfigDemo } from './demo'
 import { filas, una, type Consultor } from './db'
 
 /** Los secretos que se cargan en Integraciones (cifrados, nunca se devuelven). */
@@ -39,6 +40,22 @@ export const PARAMETROS_INICIALES = {
       { nombre: 'HeyGen', dominios: ['heygen.com'] },
     ],
   } as ConfigCodigos,
+  // Cuenta de demostración (lib/demo.ts): la que usan las demostraciones y capturas de Web-redes. Datos 100 %
+  // simulados; la contraseña es DEMO_CLAVE del .env del servidor. Editable en Configuración.
+  demo: {
+    mail: 'demo@centinela.demo',
+    nombre: 'Martín',
+    apellido: 'Demo',
+    telefono: '',
+    equipos: [
+      { id: 'DEMO-01', nombre: 'Cámara de carnes', descripcion: 'Cámara principal', ubicacion: 'Depósito', modelo: 'Centinela WiFi',
+        minima: 0, maxima: 5, setPoint: 2, retardo: 5, escenario: 'normal', minutosEscenario: 0 },
+      { id: 'DEMO-02', nombre: 'Cámara de lácteos', descripcion: 'Lácteos y fiambres', ubicacion: 'Depósito', modelo: 'Centinela WiFi',
+        minima: 1, maxima: 6, setPoint: 3.5, retardo: 5, escenario: 'fuera_de_rango', minutosEscenario: 45 },
+      { id: 'DEMO-03', nombre: 'Freezer de helados', descripcion: 'Freezer del mostrador', ubicacion: 'Local', modelo: 'Centinela WiFi',
+        minima: -24, maxima: -16, setPoint: -20, retardo: 10, escenario: 'sin_conexion', minutosEscenario: 120 },
+    ],
+  } as ConfigDemo,
 }
 export type Parametros = typeof PARAMETROS_INICIALES
 export type ClaveParametro = keyof Parametros

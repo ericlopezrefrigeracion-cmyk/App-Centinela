@@ -18,6 +18,8 @@ agregar_si_falta() {
 agregar_si_falta POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 agregar_si_falta JWT_SECRET "$(openssl rand -hex 32)"
 agregar_si_falta MASTER_KEY "$(openssl rand -base64 32)"
+# Contraseña de la cuenta de demostración (/demo, datos simulados). Viaja a Web-redes por una tubería, sin mostrarse.
+agregar_si_falta DEMO_CLAVE "$(openssl rand -hex 12)"
 PG=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)
 agregar_si_falta DATABASE_URL "postgresql://centinela:$PG@postgres:5432/centinela"
 unset PG

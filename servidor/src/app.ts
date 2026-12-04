@@ -10,6 +10,7 @@ import { rutasAuth } from './auth/rutas'
 import { rutasPublicas } from './rutas/publico'
 import { rutasWebhooks } from './rutas/webhooks'
 import { rutasAdmin } from './rutas/admin'
+import { rutasDemoTelemet } from './rutas/demoTelemet'
 import { manejadorErrores, noEncontrado } from './lib/errores'
 import { crearAlertaErrores } from './lib/alertaErrores'
 import { crearUsosIntegraciones } from './lib/integraciones'
@@ -50,6 +51,8 @@ export function crearApp(deps: Deps) {
   api.use('/webhooks', rutasWebhooks(ctx))
   api.use('/auth', rutasAuth(ctx))
   api.use('/admin', rutasAdmin(ctx))
+  // API simulada de Telemet para la app de demostración (/demo): datos 100 % simulados, nunca la API real.
+  api.use('/demo', rutasDemoTelemet(ctx))
   api.use(noEncontrado)
   app.use('/api', api)
   app.use(noEncontrado)

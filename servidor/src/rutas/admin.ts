@@ -10,6 +10,7 @@ import {
   asuntoBase, asuntoRespuesta, claveHilo, completarContenido, contraparte, direccionDe, htmlDeTexto, type AdjuntoCasilla, type FilaMensaje,
 } from '../lib/casilla'
 import { filas, una } from '../lib/db'
+import { ESCENARIOS, type Escenario } from '../lib/demo'
 import { AppError } from '../lib/errores'
 import { isoDeInstante } from '../lib/fecha'
 import { cargarIntegraciones, estadoIntegraciones } from '../lib/integraciones'
@@ -263,7 +264,8 @@ export function rutasAdmin(ctx: Contexto): Router {
   // ─── Configuración (parámetros) ──────────────────────────────────────────────────────────
   r.get('/configuracion', async (_req, res) => {
     const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
-    res.json({ casilla, avisos, medicion, codigos })
+    const demo = await leerParametro(db, 'demo')
+    res.json({ casilla, avisos, medicion, codigos, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
   })
 
   const configSchema = z.object({
@@ -274,8 +276,29 @@ export function rutasAdmin(ctx: Contexto): Router {
       horas: z.number().int().min(1).max(720),
       servicios: z.array(z.object({
         nombre: z.string().trim().min(1).max(60),
-        dominios: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+.[a-z]{2,}$/, 'Dominio inválido')).min(1).max(10),
+        dominios: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Dominio inválido')).min(1).max(10),
       })).max(30),
+    }).optional(),
+    demo: z.object({
+      mail: z.string().trim().toLowerCase().email(),
+      nombre: z.string().trim().min(1).max(40),
+      apellido: z.string().trim().max(40),
+      telefono: z.string().trim().max(30),
+      equipos: z.array(z.object({
+        id: z.string().trim().regex(/^[A-Za-z0-9_-]{1,30}$/, 'El código del equipo lleva letras, números, - o _'),
+        nombre: z.string().trim().min(1).max(30),
+        descripcion: z.string().trim().max(50),
+        ubicacion: z.string().trim().max(40),
+        modelo: z.string().trim().max(40),
+        minima: z.number().finite(),
+        maxima: z.number().finite(),
+        setPoint: z.number().finite(),
+        retardo: z.number().int().min(0).max(240),
+        escenario: z.enum(ESCENARIOS as [Escenario, ...Escenario[]]),
+        minutosEscenario: z.number().int().min(0).max(7 * 24 * 60),
+      }).refine(e => e.minima < e.setPoint && e.setPoint < e.maxima, 'El punto de ajuste tiene que quedar entre la mínima y la máxima'))
+        .min(1).max(6)
+        .refine(l => new Set(l.map(e => e.id)).size === l.length, 'Los códigos de los equipos no se pueden repetir'),
     }).optional(),
     medicion: z.object({ altoqueadsUrl: z.string().trim().url(), ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
   })
@@ -286,6 +309,7 @@ export function rutasAdmin(ctx: Contexto): Router {
     if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
     if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
+    if (d.demo) await guardarParametro(db, 'demo', d.demo)
     await bitacora(req, 'configuracion_editada', 'parametros', null, { ...d })
     res.json({ ok: true })
   })
