@@ -39,7 +39,7 @@ describe('landing servida por la API', () => {
   })
 
   it('valores con caracteres de control se descartan; una landing que no existe o un nombre raro, 404', async () => {
-    expect(cookieDe(await request(a.app).get('/api/landing/martin?gclid=%0Amalo').expect(200))).toBeUndefined()
+    expect(cookieDe(await request(a.app).get('/api/landing/martin?gclid=ma%07lo').expect(200))).toBeUndefined()
     await request(a.app).get('/api/landing/no-existe').expect(404)
     await request(a.app).get('/api/landing/..%2Fetc').expect(404)
   })

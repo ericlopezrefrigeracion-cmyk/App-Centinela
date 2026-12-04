@@ -161,7 +161,7 @@ describe('servidor', () => {
   })
 
   it('cookieDeLlegada: valores con caracteres de control se descartan; los largos se cortan a 300', () => {
-    expect(cookieDeLlegada('/?gclid=%0Aotro', undefined, CFG, '2026-12-04T12:00:00.000Z')).toBeNull()
+    expect(cookieDeLlegada('/?gclid=ot%07ro', undefined, CFG, '2026-12-04T12:00:00.000Z')).toBeNull()
     const c = cookieDeLlegada(`/?gclid=${'a'.repeat(400)}`, undefined, CFG, '2026-12-04T12:00:00.000Z')!
     const v = JSON.parse(decodeURIComponent(c.split(';')[0]!.slice('el_campana='.length))) as Record<string, string>
     expect(v.gclid).toBe('a'.repeat(300))
