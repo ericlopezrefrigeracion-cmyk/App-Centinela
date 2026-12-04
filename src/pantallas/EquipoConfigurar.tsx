@@ -126,7 +126,7 @@ export default function EquipoConfigurar({ id }: { id: string }) {
         <div style={e(s.filaDoble)}>
           <div style={e(s.campo, { flex: 1 })}>
             <span style={e(s.label)}>Mínima (°C)</span>
-            <CampoTemperatura error={!!errores.minima} valor={form.minima} onCambio={(t) => setField('minima', t)} placeholder="-25" />
+            <CampoTemperatura error={!!errores.minima} valor={form.minima} onCambio={(t) => setField('minima', t)} placeholder="-25" etiqueta="Mínima (°C)" />
             {error('minima')}
           </div>
 
@@ -134,7 +134,7 @@ export default function EquipoConfigurar({ id }: { id: string }) {
 
           <div style={e(s.campo, { flex: 1 })}>
             <span style={e(s.label)}>Máxima (°C)</span>
-            <CampoTemperatura error={!!errores.maxima} valor={form.maxima} onCambio={(t) => setField('maxima', t)} placeholder="0" />
+            <CampoTemperatura error={!!errores.maxima} valor={form.maxima} onCambio={(t) => setField('maxima', t)} placeholder="0" etiqueta="Máxima (°C)" />
             {error('maxima')}
           </div>
         </div>
@@ -144,7 +144,7 @@ export default function EquipoConfigurar({ id }: { id: string }) {
         <div style={e(s.campo)}>
           <span style={e(s.label)}>Temperatura deseada / Setpoint (°C)</span>
           <span style={e(s.labelSub)}>Temperatura objetivo de trabajo</span>
-          <CampoTemperatura error={!!errores.setpoint} valor={form.setpoint} onCambio={(t) => setField('setpoint', t)} placeholder="-18" />
+          <CampoTemperatura error={!!errores.setpoint} valor={form.setpoint} onCambio={(t) => setField('setpoint', t)} placeholder="-18" etiqueta="Setpoint (°C)" />
           {error('setpoint')}
         </div>
 
@@ -153,7 +153,7 @@ export default function EquipoConfigurar({ id }: { id: string }) {
         <div style={e(s.campo)}>
           <span style={e(s.label)}>Calibración (°C)</span>
           <span style={e(s.labelSub)}>Corrección de offset del sensor. Suma o resta este valor a la lectura real.</span>
-          <CampoTemperatura error={!!errores.calibracion} valor={form.calibracion} onCambio={(t) => setField('calibracion', t)} placeholder="0.0" />
+          <CampoTemperatura error={!!errores.calibracion} valor={form.calibracion} onCambio={(t) => setField('calibracion', t)} placeholder="0.0" etiqueta="Calibración (°C)" />
           {error('calibracion')}
         </div>
       </div>
@@ -184,7 +184,7 @@ export default function EquipoConfigurar({ id }: { id: string }) {
         <div style={e(s.campo)}>
           <span style={e(s.label)}>Retardo para el aviso (minutos)</span>
           <span style={e(s.labelSub)}>Tiempo que debe permanecer fuera de rango antes de enviar la alerta</span>
-          <Campo estilo={[s.input, !!errores.retardo && s.inputError]} valor={form.retardo} onCambio={(t) => setField('retardo', t)} placeholder="5" inputMode="numeric" />
+          <Campo estilo={[s.input, !!errores.retardo && s.inputError]} valor={form.retardo} onCambio={(t) => setField('retardo', t)} placeholder="5" inputMode="numeric" etiqueta="Retardo para el aviso (minutos)" />
           {error('retardo')}
         </div>
       </div>
@@ -212,11 +212,11 @@ export default function EquipoConfigurar({ id }: { id: string }) {
  * Campo de temperatura: teclado decimal y un botón ± para el signo (el teclado numérico del iPhone no tiene el menos
  * y las cámaras de frío trabajan bajo cero). La coma decimal se pasa a punto al escribir.
  */
-function CampoTemperatura({ valor, onCambio, placeholder, error }: { valor: string; onCambio: (t: string) => void; placeholder: string; error: boolean }) {
+function CampoTemperatura({ valor, onCambio, placeholder, error, etiqueta }: { valor: string; onCambio: (t: string) => void; placeholder: string; error: boolean; etiqueta: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'row', gap: Spacing.xs }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <Campo estilo={[s.input, error && s.inputError]} valor={valor} onCambio={(t) => onCambio(normalizarTemperatura(t))} placeholder={placeholder} inputMode="decimal" />
+        <Campo estilo={[s.input, error && s.inputError]} valor={valor} onCambio={(t) => onCambio(normalizarTemperatura(t))} placeholder={placeholder} inputMode="decimal" etiqueta={etiqueta} />
       </div>
       <Tocable estilo={s.botonSigno} onPress={() => onCambio(cambiarSigno(valor))} etiqueta="Cambiar signo" opacidadActiva={0.6}>
         <span style={e(s.botonSignoTexto)}>±</span>

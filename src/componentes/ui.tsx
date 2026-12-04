@@ -73,7 +73,7 @@ export const Desplazable = forwardRef<HTMLDivElement, {
 // ── Campo de texto (TextInput) ──────────────────────
 export function Campo({
   estilo, valor, onCambio, placeholder, colorPlaceholder, tipo = 'text', multilinea, lineas, maxLength,
-  autoCapitalize, autoComplete, inputMode, autoFocus, autoCorrect,
+  autoCapitalize, autoComplete, inputMode, autoFocus, autoCorrect, etiqueta,
 }: {
   estilo?: ListaEstilos;
   valor: string;
@@ -89,6 +89,8 @@ export function Campo({
   inputMode?: 'text' | 'email' | 'tel' | 'numeric' | 'decimal';
   autoFocus?: boolean;
   autoCorrect?: boolean;
+  /** Nombre accesible del campo cuando la etiqueta visible no es un <label> (lectores de pantalla y pruebas). */
+  etiqueta?: string;
 }) {
   const style = { ...e(estilo), ...(colorPlaceholder ? { ['--color-placeholder' as string]: colorPlaceholder } : {}) } as CSSProperties;
   const comunes = {
@@ -102,6 +104,7 @@ export function Campo({
     spellCheck: autoCorrect === false ? false : undefined,
     dir: 'auto',
     style,
+    'aria-label': etiqueta,
   };
   if (multilinea) {
     return <textarea {...comunes} rows={lineas} onChange={(ev) => onCambio(ev.target.value)} />;
