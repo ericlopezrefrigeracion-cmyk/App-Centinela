@@ -83,7 +83,8 @@ export async function estadoIntegraciones(ctx: Contexto) {
       actualizada: cuando(SECRETOS.resendApiKey),
     },
     casilla: {
-      ...est(conLoDeLaBase(VACIO, { ok: iso(ultimoRecibido?.creado_en) }), cargados.has(SECRETOS.resendWebhook)),
+      // Lo anota la conexión automática (al guardar la clave, al arrancar y cada hora) y lo confirma cada recibido.
+      ...est(conLoDeLaBase(mem('casilla'), { ok: iso(ultimoRecibido?.creado_en) }), cargados.has(SECRETOS.resendWebhook) || resendCargada),
       direcciones: casilla.map(c => c.direccion), webhookActualizado: cuando(SECRETOS.resendWebhook),
       urlWebhook: `${config.APP_URL}/api/webhooks/resend`, ultimoRecibido: iso(ultimoRecibido?.creado_en),
     },

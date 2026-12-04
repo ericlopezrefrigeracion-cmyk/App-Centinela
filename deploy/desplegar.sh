@@ -60,6 +60,15 @@ for i in $(seq 1 40); do
   sleep 2
 done
 
+echo "== Casilla: webhook único en Resend con su secreto (lo conecta la API sola al arrancar)"
+# Solo lee e imprime cantidades y true/false. La conexión corre en segundo plano al arrancar: se espera hasta 60 s.
+# No corta el deploy: si queda mal, el semáforo de Integraciones lo muestra, se avisa a Eric y se reintenta cada hora.
+for i in $(seq 1 12); do
+  if docker compose exec -T api node dist/verificarCasilla.js; then break; fi
+  [ "$i" = 12 ] && echo "AVISO: la casilla no quedó con un solo webhook y su secreto (ver Integraciones)" >&2
+  sleep 5
+done
+
 echo "== Clave de Resend para los avisos del monitor y del backup"
 CLAVE_NUEVA=$(mktemp)
 chmod 600 "$CLAVE_NUEVA"

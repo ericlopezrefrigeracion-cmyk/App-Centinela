@@ -3,6 +3,33 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Casilla que se conecta sola, sin webhooks duplicados, y sincronizada con Resend (04/12/2026)
+
+- **Qué pasó**: a las 19:39 UTC, cuatro toques seguidos de "Conectar" (más uno anterior, a las 19:39:19) dejaron **5
+  webhooks iguales** `email.received` en Resend apuntando a `/api/webhooks/resend`; solo el secreto del último quedó
+  guardado, así que los otros 4 iban a fallar la firma en cada correo. Ninguno de otro proyecto se tocó.
+- **Ahora** (`servidor/src/lib/conexionCasilla.ts`): la conexión es idempotente. Si ya hay un webhook de la cuenta con
+  exactamente nuestra URL se reutiliza (su secreto se lee con `GET /webhooks/{id}`); si hay varios queda el del secreto
+  guardado (o el más viejo) y se borran los sobrantes; un candado de Postgres (`pg_advisory_xact_lock`) pone en fila a
+  dos conexiones simultáneas. Nunca se miran ni se tocan webhooks de otra URL (la cuenta es de todos los proyectos).
+- **Sin botones de Probar ni Conectar** (pedido de Eric, ESTANDARES D4): la API key de Resend se verifica al guardarla
+  (`webhooks.list`, que además exige acceso completo; si no vale, no se guarda) y en el mismo guardado se conecta la
+  casilla. También se conecta sola al arrancar la API (cada deploy) y cada hora; si falla, queda "Con error" en el
+  semáforo con el motivo, se avisa a Eric por email una vez por tanda y aparece "Reintentar la casilla" (único botón
+  manual, para no esperar la vuelta de la hora después de arreglar algo). El token de AltoqueAds se verifica con un
+  latido al guardarlo (antes había un "Probar"). El secreto de GA4 no se puede verificar (Google no lo confirma): se
+  dice en la ayuda. Se sacaron "Conectar", "Mandar un email de prueba", el "Probar" de AltoqueAds y el formulario para
+  pegar a mano el secreto del webhook; los botones se deshabilitan mientras hay un pedido en curso.
+- **Sincronización** (`sincronizarCasilla` en `servidor/src/lib/casilla.ts`): al conectar, al arrancar y cada hora se
+  traen de `GET /emails/receiving` (últimos 30 días) los recibidos para las direcciones de la casilla que falten en
+  `mensajes_casilla`, deduplicados por el id de Resend y con la hora en que llegaron. Mismo tratamiento que el webhook
+  (contenido, código resaltado); los códigos de más de una hora no se avisan de nuevo. El webhook es para la
+  inmediatez, no la única vía.
+- **Deploy**: `dist/verificarCasilla.js` (solo lee) imprime cuántos webhooks hay, cuántos son nuestros, si está
+  habilitado y si el secreto guardado coincide; nunca la clave ni el secreto.
+- Tests: `servidor/test/conexionCasilla.test.ts` (dos seguidas = uno, duplicados, cuatro a la vez, clave rechazada no se
+  guarda, rutas viejas 404, sincronización) y `sitio/test/integraciones.test.ts`.
+
 ## Arreglos de la revisión del 04/12/2026 (registro público, disco, Node 26, pedido a Telemet)
 
 - **El registro público ya no pisa registros ajenos** (ESTANDARES "Endpoints públicos"): `POST /api/registro` reescribía
@@ -84,7 +111,7 @@ TypeScript el 2026-11-19.
   común (D11), tirar para actualizar (D6), temas (G1).
 - **Casilla del personaje: `martin@altoque.pro`** (editable en Configuración). El dominio de la landing no se pudo
   sumar a Resend: el plan llegó al límite de dominios (3). Funciona en cuanto se carga la API key de Resend de
-  Centinela en Integraciones y se toca "Conectar" (Tareas de Eric).
+  Centinela en Integraciones (la casilla se conecta sola).
 - **Host mixto**: robots solo bloquea `/api/`; la app, `/admin` y `/api` con `X-Robots-Tag: noindex`; `/martin` sin.
 
 ## Estado (al 2026-11-21)
@@ -172,8 +199,6 @@ TypeScript el 2026-11-19.
 
 ## Pendientes conocidos
 
-- **Casilla y correo**: falta la API key de Resend de Centinela (Eric la crea y la pega en Integraciones; después
-  "Conectar" crea el webhook). Hasta entonces no salen los avisos de registro ni las alertas, y la casilla no recibe.
 - **Dominio mejor (decide Eric)**: dominio propio (compra) + Resend con un plan que admita un dominio más, con MX/SPF/
   DKIM/DMARC en el DNS del dominio. Alternativa sin compra: que Telemet cargue en Cloudflare los registros de Resend para
   `clientes.telemet.com.ar` (casilla `martin@clientes.telemet.com.ar`), también con el plan de Resend ampliado.

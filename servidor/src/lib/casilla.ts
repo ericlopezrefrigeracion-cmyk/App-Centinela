@@ -9,7 +9,8 @@
 import { Resend } from 'resend'
 import type { Contexto } from '../contexto'
 import { textoPlano, type Recibido } from './correo'
-import { una } from './db'
+import { filas, una } from './db'
+import { ahora, desdeAhora, instanteDeISO, msEntre } from './fecha'
 import { detectarCodigo } from './codigosVerificacion'
 import { leerParametro } from './parametros'
 
@@ -103,8 +104,15 @@ export async function completarContenido(ctx: Contexto, m: FilaMensaje): Promise
   }
 }
 
-/** Guarda un email recibido (una sola vez aunque Resend reintente). Los de otras direcciones se descartan. */
-export async function guardarRecibido(ctx: Contexto, e: EventoRecibido): Promise<{ nuevo: boolean; ajeno?: boolean }> {
+/** Pasada una hora, un código ya no sirve: los que llegan tarde (por la sincronización) no se avisan. */
+export const MINUTOS_AVISO_CODIGO = 60
+
+/**
+ * Guarda un email recibido (una sola vez aunque Resend reintente o la sincronización lo vuelva a traer: único por el
+ * id de Resend). Los de otras direcciones se descartan. `creadoEn` es cuándo llegó a Resend (si viene de la
+ * sincronización); si pasó más de una hora, el código se resalta igual pero no se avisa de nuevo.
+ */
+export async function guardarRecibido(ctx: Contexto, e: EventoRecibido, creadoEn?: Date): Promise<{ nuevo: boolean; ajeno?: boolean }> {
   const d = e.data
   const propias = (await leerParametro(ctx.db, 'casilla')).map(c => c.direccion)
   const casilla = casillaDestino(d, propias)
@@ -120,15 +128,39 @@ export async function guardarRecibido(ctx: Contexto, e: EventoRecibido): Promise
   const config = await leerParametro(ctx.db, 'codigos')
   const hallado = detectarCodigo({ de: d.from, asunto: d.subject ?? '', texto }, config.servicios)
   const r = await ctx.db.query(
-    `INSERT INTO mensajes_casilla (direccion, casilla, resend_id, de, para, cc, asunto, texto, message_id, en_respuesta_a, referencias, adjuntos, codigo, codigo_servicio)
-     VALUES ('entrante', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (resend_id) DO NOTHING`,
+    `INSERT INTO mensajes_casilla (direccion, casilla, resend_id, de, para, cc, asunto, texto, message_id, en_respuesta_a, referencias, adjuntos, codigo, codigo_servicio, creado_en)
+     VALUES ('entrante', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, coalesce($14, now())) ON CONFLICT (resend_id) DO NOTHING`,
     [casilla, d.email_id, d.from, d.to.join(', '), d.cc?.length ? d.cc.join(', ') : null, d.subject ?? '', texto,
       d.message_id ?? null, recibido?.encabezados['in-reply-to'] ?? null, recibido?.encabezados['references'] ?? null, JSON.stringify(adjuntos),
-      hallado?.codigo ?? null, hallado?.servicio ?? null],
+      hallado?.codigo ?? null, hallado?.servicio ?? null, creadoEn ?? null],
   )
   const nuevo = (r.rowCount ?? 0) > 0
-  if (nuevo && hallado && config.avisar) await avisarCodigo(ctx, casilla, hallado.servicio, hallado.codigo)
+  const reciente = !creadoEn || msEntre(creadoEn, ahora()) < MINUTOS_AVISO_CODIGO * 60_000
+  if (nuevo && hallado && config.avisar && reciente) await avisarCodigo(ctx, casilla, hallado.servicio, hallado.codigo)
   return { nuevo }
+}
+
+/** Cuántos días para atrás mira la sincronización (lo que Resend todavía guarda). */
+export const DIAS_SINCRONIZACION = 30
+
+/**
+ * Sincroniza la casilla contra la API de Resend: trae lo recibido para las direcciones de la casilla que no esté en
+ * mensajes_casilla (por ejemplo, lo que llegó antes de que hubiera webhook o mientras el webhook falló). Idempotente:
+ * deduplica por el id de Resend. Mismo tratamiento que el webhook (contenido, código resaltado).
+ */
+export async function sincronizarCasilla(ctx: Contexto): Promise<{ nuevos: number }> {
+  if (!ctx.correo.listarRecibidos) return { nuevos: 0 }
+  const propias = (await leerParametro(ctx.db, 'casilla')).map(c => c.direccion)
+  const lista = (await ctx.correo.listarRecibidos(desdeAhora({ dias: -DIAS_SINCRONIZACION }))).filter(e => casillaDestino(e, propias))
+  if (!lista.length) return { nuevos: 0 }
+  const ya = new Set((await filas<{ resend_id: string }>(ctx.db, 'SELECT resend_id FROM mensajes_casilla WHERE resend_id = ANY($1)', [lista.map(e => e.email_id)])).map(f => f.resend_id))
+  let nuevos = 0
+  // De lo más viejo a lo más nuevo, para que la casilla quede en orden.
+  for (const e of lista.filter(x => !ya.has(x.email_id)).sort((a, b) => a.creado.localeCompare(b.creado))) {
+    const { creado, ...data } = e
+    if ((await guardarRecibido(ctx, { type: 'email.received', data }, instanteDeISO(creado))).nuevo) nuevos++
+  }
+  return { nuevos }
 }
 
 /** Aviso a Eric (la dirección de avisos de Configuración) con el código, para copiarlo. Nunca frena el webhook. */

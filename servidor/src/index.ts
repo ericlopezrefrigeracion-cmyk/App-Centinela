@@ -10,6 +10,7 @@ import { crearDb } from './lib/db'
 import { enSegundoPlano } from './lib/errores'
 import { ahora, isoDeInstante, selloBsAs } from './lib/fecha'
 import { cargarIntegraciones } from './lib/integraciones'
+import { mantenerCasilla } from './lib/conexionCasilla'
 import { latidoMedicion, limpiarMedicion, procesarMedicion } from './lib/medicion'
 import { leerParametro, remitenteDe } from './lib/parametros'
 
@@ -29,6 +30,12 @@ const servidor = app.listen(config.PORT, () => log.info({ puerto: config.PORT },
 const ctx = app.contexto
 
 await cargarIntegraciones(ctx).catch(err => log.error({ err }, 'No se pudieron cargar las integraciones'))
+
+// Casilla: se conecta sola (webhook único e idempotente) y se sincroniza contra Resend al arrancar (cada deploy) y
+// cada hora; si falla, queda en el semáforo, se avisa a Eric una vez y se reintenta en la próxima vuelta.
+const casillaAlDia = (motivo: string) => enSegundoPlano(log, 'casilla', () => mantenerCasilla(ctx, { motivo }))
+casillaAlDia('arranque')
+setInterval(() => casillaAlDia('cada_hora'), 60 * 60_000).unref()
 
 setInterval(() => enSegundoPlano(log, 'cola de medición', () => procesarMedicion(ctx)), 60_000).unref()
 setTimeout(() => enSegundoPlano(log, 'latido AltoqueAds', () => latidoMedicion(ctx)), 2 * 60_000).unref()

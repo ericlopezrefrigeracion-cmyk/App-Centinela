@@ -1,5 +1,7 @@
 // Integraciones (ESTANDARES.md D4): semáforo arriba de todo (Funciona / Con error / Falta cargar / Cargada, sin uso
-// todavía) y, debajo, cargar o reemplazar cada clave (se guarda cifrada y nunca se muestra) y probarla.
+// todavía) y, debajo, cargar o reemplazar cada clave (se guarda cifrada y nunca se muestra). Cada clave se verifica
+// al guardarla y lo que se deriva de ella se configura solo (con la de Resend, la casilla se conecta y se sincroniza):
+// no hay botones de Probar ni Conectar. Solo aparece "Reintentar" en la casilla cuando quedó con error.
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
 import { api } from '../lib/api'
@@ -26,12 +28,29 @@ function detalle(u: Uso): string {
 export function Integraciones() {
   const [d, setD] = useState<Datos | null>(null)
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
+  // Un pedido a la vez: los botones quedan deshabilitados mientras hay uno en curso.
+  const [ocupado, setOcupado] = useState(false)
   const cargar = useCallback(async () => { setD(await api<Datos>('/admin/integraciones')) }, [])
   const act = useActualizacion(cargar)
 
-  async function hacer(ruta: string, metodo: string, cuerpo: unknown, exito: string) {
+  async function hacer(ruta: string, metodo: string, cuerpo: unknown, exito: string): Promise<boolean> {
+    if (ocupado) return false
     setMensaje(null)
-    try { await api(ruta, { metodo, cuerpo }); setMensaje({ tipo: 'ok', texto: exito }); await cargar() } catch (e) { setMensaje({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo' }) }
+    setOcupado(true)
+    try {
+      const r = await api<{ casilla?: { ok: boolean; error?: string; sincronizados?: number } }>(ruta, { metodo, cuerpo })
+      const c = r?.casilla
+      setMensaje(c && !c.ok
+        ? { tipo: 'error', texto: `${exito} Pero la casilla no se pudo conectar: ${c.error ?? 'error'}. Se reintenta sola cada hora.` }
+        : { tipo: 'ok', texto: c ? `${exito} La casilla quedó conectada${c.sincronizados ? ` y se trajeron ${c.sincronizados} emails` : ''}.` : exito })
+      await cargar()
+      return true
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo' })
+      return false
+    } finally {
+      setOcupado(false)
+    }
   }
 
   const filas: [string, Base, string][] = d ? [
@@ -64,22 +83,18 @@ export function Integraciones() {
         ))}
       </section>
 
-      <Secreto titulo="Resend: API key" clave="resend_api_key" ayuda="La de la cuenta de Resend (empieza con re_, con acceso completo para leer la casilla)." alGuardar={hacer}
-        extra={<button type="button" className="boton" onClick={() => void hacer('/admin/integraciones/resend/probar', 'POST', undefined, 'Te mandamos un email de prueba a la dirección de avisos.')}>Mandar un email de prueba</button>} />
-      <section className="tarjeta">
-        <h2>Casilla</h2>
-        <p className="sub">Crea en Resend el webhook de los emails recibidos ({d?.casilla.urlWebhook}) y guarda su secreto. Si lo creaste a mano, pegá el secreto (whsec_…).</p>
-        <button type="button" className="boton boton-principal" onClick={() => void hacer('/admin/integraciones/casilla/conectar', 'POST', undefined, 'Casilla conectada.')}>Conectar</button>
-      </section>
-      <Secreto titulo="Casilla: secreto del webhook" clave="resend_webhook_secret" ayuda="Solo si el webhook se creó a mano en Resend (empieza con whsec_)." alGuardar={hacer} />
-      <Secreto titulo="AltoqueAds: token de eventos" clave="altoqueads_token" ayuda="AltoqueAds → Configuración → Proyectos → Centinela → Eventos del producto (empieza con ak_ev_)." alGuardar={hacer}
-        extra={<button type="button" className="boton" onClick={() => void hacer('/admin/integraciones/altoqueads/probar', 'POST', undefined, 'AltoqueAds aceptó el token.')}>Probar</button>} />
-      <Secreto titulo="Google Analytics: secreto de Measurement Protocol" clave="ga4_api_secret" ayuda="El que creó el alta de AltoqueAds (Analytics → Flujo web → Secretos de Measurement Protocol)." alGuardar={hacer} />
+      <Secreto titulo="Resend: API key" clave="resend_api_key" ocupado={ocupado} alGuardar={hacer}
+        ayuda={`La de la cuenta de Resend (empieza con re_, con acceso completo). Se verifica al guardarla y la casilla se conecta sola: webhook ${d?.casilla.urlWebhook ?? ''} y su secreto, sin duplicados.`}
+        extra={d?.casilla.estado === 'error'
+          ? <button type="button" className="boton" disabled={ocupado} onClick={() => void hacer('/admin/integraciones/casilla/reintentar', 'POST', undefined, 'Casilla conectada.')}>Reintentar la casilla</button>
+          : null} />
+      <Secreto titulo="AltoqueAds: token de eventos" clave="altoqueads_token" ocupado={ocupado} alGuardar={hacer} ayuda="AltoqueAds → Configuración → Proyectos → Centinela → Eventos del producto (empieza con ak_ev_). Se verifica con AltoqueAds al guardarlo." />
+      <Secreto titulo="Google Analytics: secreto de Measurement Protocol" clave="ga4_api_secret" ocupado={ocupado} alGuardar={hacer} ayuda="El que creó el alta de AltoqueAds (Analytics → Flujo web → Secretos de Measurement Protocol). Google no permite verificarlo: el semáforo se pone en Funciona con el primer envío." />
     </>
   )
 }
 
-function Secreto({ titulo, clave, ayuda, alGuardar, extra }: { titulo: string; clave: string; ayuda: string; alGuardar: (r: string, m: string, c: unknown, e: string) => Promise<void>; extra?: React.ReactNode }) {
+function Secreto({ titulo, clave, ayuda, alGuardar, extra, ocupado }: { titulo: string; clave: string; ayuda: string; alGuardar: (r: string, m: string, c: unknown, e: string) => Promise<boolean>; extra?: React.ReactNode; ocupado: boolean }) {
   const [valor, setValor] = useState('')
   return (
     <section className="tarjeta">
@@ -88,7 +103,7 @@ function Secreto({ titulo, clave, ayuda, alGuardar, extra }: { titulo: string; c
       <label htmlFor={`s-${clave}`}>Cargar o reemplazar</label>
       <input id={`s-${clave}`} type="password" autoComplete="off" value={valor} onChange={e => setValor(e.target.value)} />
       <div className="fila" style={{ marginTop: 8 }}>
-        <button type="button" className="boton boton-principal" disabled={valor.trim().length < 8} onClick={() => void alGuardar(`/admin/integraciones/${clave}`, 'PUT', { valor }, 'Guardado (cifrado).').then(() => setValor(''))}>Guardar</button>
+        <button type="button" className="boton boton-principal" disabled={ocupado || valor.trim().length < 8} onClick={() => void alGuardar(`/admin/integraciones/${clave}`, 'PUT', { valor }, 'Verificada y guardada (cifrada).').then(ok => { if (ok) setValor('') })}>{ocupado ? 'Verificando…' : 'Guardar'}</button>
         {extra}
       </div>
     </section>

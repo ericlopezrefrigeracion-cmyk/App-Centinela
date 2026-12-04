@@ -14,7 +14,8 @@ import { ESCENARIOS, type Escenario } from '../lib/demo'
 import { AppError } from '../lib/errores'
 import { isoDeInstante } from '../lib/fecha'
 import { cargarIntegraciones, estadoIntegraciones } from '../lib/integraciones'
-import { latidoMedicion } from '../lib/medicion'
+import { verificarTokenAltoqueads } from '../lib/medicion'
+import { mantenerCasilla } from '../lib/conexionCasilla'
 import {
   CLAVES_SECRETOS, guardarParametro, guardarSecreto, leerParametro, remitenteDe, SECRETOS, type ClaveSecreto,
 } from '../lib/parametros'
@@ -223,42 +224,43 @@ export function rutasAdmin(ctx: Contexto): Router {
   })
 
   const secretoSchema = z.object({ valor: z.string().trim().min(8, 'El valor es muy corto').max(2000) })
-  // Cargar o reemplazar un secreto (cifrado). Nunca se devuelve.
+  // Cargar o reemplazar un secreto (cifrado). Nunca se devuelve. Cada clave se verifica ANTES de guardarla (si no
+  // vale, no se guarda) y lo que se deriva de ella se configura solo: con la de Resend, la casilla se conecta y se
+  // sincroniza en el mismo guardado (ESTANDARES.md D4). No hay botones de Probar ni Conectar.
   r.put('/integraciones/:clave', async (req, res) => {
     const clave = z.enum(CLAVES_SECRETOS as [ClaveSecreto, ...ClaveSecreto[]]).parse(req.params.clave)
     const { valor } = secretoSchema.parse(req.body)
-    if (clave === SECRETOS.resendWebhook && !valor.startsWith('whsec_')) throw new AppError(400, 'El secreto del webhook empieza con whsec_')
-    if (clave === SECRETOS.resendApiKey && !valor.startsWith('re_')) throw new AppError(400, 'La API key de Resend empieza con re_')
+    if (clave === SECRETOS.resendWebhook) throw new AppError(400, 'El secreto del webhook se configura solo al guardar la API key de Resend')
+    if (clave === SECRETOS.resendApiKey) {
+      if (!valor.startsWith('re_')) throw new AppError(400, 'La API key de Resend empieza con re_')
+      if (!correo.verificarClave) throw new AppError(503, 'No se puede verificar la API key en este momento')
+      await correo.verificarClave(valor)
+    }
+    if (clave === SECRETOS.altoqueadsToken && !(await verificarTokenAltoqueads(ctx, valor))) {
+      throw new AppError(400, 'AltoqueAds no aceptó ese token (o la dirección de Configuración). No se guardó.')
+    }
     await guardarSecreto(db, cifrador, clave, valor)
-    if (clave === SECRETOS.resendApiKey) await cargarIntegraciones(ctx)
-    await bitacora(req, 'integracion_cargada', 'integracion', clave)
-    res.json({ ok: true })
+    await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret })
+    if (clave === SECRETOS.altoqueadsToken) ctx.integraciones.ok('altoqueads')
+    if (clave !== SECRETOS.resendApiKey) return void res.json({ ok: true })
+    await cargarIntegraciones(ctx)
+    ctx.integraciones.ok('resend')
+    // La clave ya quedó guardada (es válida); si la casilla no conecta, se ve en el estado y se reintenta sola.
+    try {
+      const m = await mantenerCasilla(ctx, { usuarioId: req.usuario!.id, ip: req.ip ?? null, motivo: 'clave_guardada' })
+      res.json({ ok: true, casilla: { ok: true, sincronizados: m?.nuevos ?? 0 } })
+    } catch (e) {
+      res.json({ ok: true, casilla: { ok: false, error: e instanceof Error ? e.message : 'No se pudo conectar' } })
+    }
   })
 
-  // Conectar la casilla: crea en Resend el webhook propio (con la key en uso) y guarda su secreto cifrado.
-  r.post('/integraciones/casilla/conectar', async (req, res) => {
-    if (!correo.crearWebhook) throw new AppError(503, 'No se puede conectar la casilla en este momento')
-    const url = `${ctx.config.APP_URL}/api/webhooks/resend`
-    await guardarSecreto(db, cifrador, SECRETOS.resendWebhook, await correo.crearWebhook(url))
-    await bitacora(req, 'casilla_conectada', 'integracion', SECRETOS.resendWebhook, { url })
-    res.json({ ok: true, urlWebhook: url })
-  })
-
-  // Probar AltoqueAds: un latido (lote vacío) con el token cargado.
-  r.post('/integraciones/altoqueads/probar', async (req, res) => {
-    const ok = await latidoMedicion(ctx)
-    await bitacora(req, 'altoqueads_probado', 'integracion', SECRETOS.altoqueadsToken, { ok })
-    if (ok === null) throw new AppError(400, 'Falta cargar el token de AltoqueAds')
-    if (!ok) throw new AppError(502, 'AltoqueAds no aceptó el token: revisalo')
-    res.json({ ok: true })
-  })
-
-  // Probar Resend: un email a la dirección de avisos, desde la casilla.
-  r.post('/integraciones/resend/probar', async (req, res) => {
-    const [casilla, avisos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos')])
-    await correo.enviar({ para: avisos.para, ...(casilla[0] ? { de: remitenteDe(casilla[0]) } : {}), asunto: 'Prueba de correo de Centinela', html: '<p>El correo saliente de Centinela funciona.</p>' })
-    await bitacora(req, 'resend_probado', 'integracion', SECRETOS.resendApiKey)
-    res.json({ ok: true })
+  // Solo aparece en el panel cuando la casilla quedó con error: la conexión se reintenta sola cada hora; esto es para
+  // no esperar después de arreglar algo en Resend. Es la misma conexión idempotente.
+  r.post('/integraciones/casilla/reintentar', async (req, res) => {
+    const m = await mantenerCasilla(ctx, { usuarioId: req.usuario!.id, ip: req.ip ?? null, motivo: 'reintento' })
+    if (!m) throw new AppError(400, 'Falta cargar la API key de Resend')
+    await bitacora(req, 'casilla_reintentada', 'integracion', SECRETOS.resendWebhook, { sincronizados: m.nuevos, borrados: m.conexion.borrados })
+    res.json({ ok: true, sincronizados: m.nuevos })
   })
 
   // ─── Configuración (parámetros) ──────────────────────────────────────────────────────────

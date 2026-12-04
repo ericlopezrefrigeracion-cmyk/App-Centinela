@@ -50,7 +50,7 @@ export function Casilla({ alCambiar }: { alCambiar: () => void }) {
         <IndicadorActualizacion {...act} />
       </div>
       {error && <p className="aviso aviso-error" role="alert">{error}</p>}
-      {bandeja && !bandeja.conectada && <p className="aviso aviso-info">La casilla todavía no está conectada: andá a Integraciones → Casilla → "Conectar".</p>}
+      {bandeja && !bandeja.conectada && <p className="aviso aviso-info">La casilla todavía no está conectada: se conecta sola cuando se guarda la API key de Resend en Integraciones (y se reintenta cada hora).</p>}
       {bandeja && bandeja.codigos.length > 0 && <Codigos codigos={bandeja.codigos} alAbrir={id => void abrir(id)} />}
       <div className="filtros" role="group" aria-label="Dirección">
         {bandeja?.direcciones.map(d => (

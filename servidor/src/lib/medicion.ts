@@ -52,6 +52,12 @@ export async function latidoMedicion(ctx: Contexto): Promise<boolean | null> {
   return ok
 }
 
+/** Verifica un token de AltoqueAds ANTES de guardarlo: un latido (lote vacío) con la URL en uso y ese token. */
+export async function verificarTokenAltoqueads(ctx: Contexto, token: string): Promise<boolean> {
+  const c = await configMedicion(ctx)
+  return cliente(ctx, { ...c, token }).latido()
+}
+
 export async function limpiarMedicion(ctx: Contexto): Promise<void> {
   await limpiarColaPg(ctx.db, ahoraMs())
 }
