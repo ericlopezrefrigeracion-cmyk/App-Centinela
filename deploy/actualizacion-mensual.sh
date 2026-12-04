@@ -186,7 +186,7 @@ ejecutar() {
   log "contenedores corriendo: $(tr '\n' ' ' < "$DIR_ESTADO/contenedores")"
   if ! apt_update; then avisar "falló la actualización mensual" "apt-get update falló tres veces: no se instaló nada."; exit 1; fi
   pendientes=$(simulacion | grep -c '^Inst ')
-  retenidos=$(simulacion | sed -n '/kept back:/,/^[^ ]/p' | grep '^ ' | tr -s ' \n' ' ')
+  retenidos=$(simulacion | sed -nE '/(kept back|deferred due to phasing):/,/^[^ ]/p' | grep '^ ' | tr -s ' \n' ' ')
   log "paquetes para actualizar: $pendientes"
   [ -n "$retenidos" ] && log "retenidos (apt no los instala sin quitar otros paquetes, o los difiere por fases de Ubuntu):$retenidos"
 
@@ -252,7 +252,7 @@ simular() {
   lista=$(grep '^Inst ' <<<"$salida" | sed 's/^Inst //')
   echo "$PROYECTO: $(grep -c . <<<"$lista") paquetes para actualizar (apt-get upgrade --with-new-pkgs, simulado; no se instaló nada):"
   [ -n "$lista" ] && sed 's/^/  /' <<<"$lista"
-  sed -n '/kept back:/,/^[^ ]/p' <<<"$salida" | grep '^ ' | sed 's/^/  retenido: /'
+  sed -nE '/(kept back|deferred due to phasing):/,/^[^ ]/p' <<<"$salida" | grep '^ ' | sed 's/^/  retenido: /'
   [ -f /var/run/reboot-required ] && echo "Ahora mismo el servidor ya pide reiniciar (lo hace A8 a las 04:30)."
   systemctl list-timers actualizacion-mensual.timer --no-pager 2>/dev/null | head -2
 }
