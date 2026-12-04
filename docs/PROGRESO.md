@@ -3,6 +3,27 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Arreglos de la revisión del 04/12/2026 (registro público, disco, Node 26, pedido a Telemet)
+
+- **El registro público ya no pisa registros ajenos** (ESTANDARES "Endpoints públicos"): `POST /api/registro` reescribía
+  el nombre, el teléfono y la atribución de un registro pendiente de cualquier mail. Ahora, si el mail ya tiene registro
+  (pendiente o confirmado), no se toca nada, ni siquiera la atribución: la que vale es la del momento del alta (F2), y
+  dejar que un pedido sin verificar la cambie permitiría colgarle una campaña ajena. La respuesta es la misma en los dos
+  casos (no sirve para averiguar mails registrados). Test en `servidor/test/registros.test.ts`.
+- **Disco al 71 %** (8,7 GB): lo ocupan el sistema (2,1 GB), `/var` (2,1 GB, con 891 MB de Docker y el journal topeado
+  en 300 MB) y el swap de 2 GB (A5). El monitor ya avisa por disco desde el 85 % (igual en los 6 monitores); con 2,6 GB
+  libres hay margen. Los backups locales (14 copias, la base es chica) no pesan. El monitor marcaba "falta el backup
+  diario" porque la base es del 04/12 y la primera copia era recién a las 03:30: el deploy ahora hace la primera copia si
+  no hay ninguna.
+- **Node 26 en la API y el CI**: el PR #28 de Dependabot (Node 22 → 26) se había cerrado con "ignore" diciendo que los
+  demás seguían en 22, pero Al toque y Ticketya ya usan 26, y Node 26 es LTS activa desde el 28/10/2026 (calendario
+  oficial `nodejs/Release`), con soporte hasta el 30/04/2029. Se pasó a mano (Dockerfile, `node-version` del CI y
+  target de tsup). Regla en `.github/dependabot.yml`: las mayores de la imagen de Node no entran por Dependabot (propone
+  impares y pares antes de octubre); se adoptan a mano cuando el calendario las marca LTS activa.
+- **`docs/pedido-telemet.md`**: lo que Eric le tiene que pedir a Carlos (API entre servidores, estado de cuenta,
+  webhooks firmados con HMAC) y las preguntas de seguridad (código de vinculación adivinable, doble factor del `/admin`,
+  sesión en cookie `HttpOnly`).
+
 ## Cuenta de demostración, códigos de verificación y revisión de seguridad (04/12/2026, Web-redes/docs/centinela-correo-landing-demo.md)
 
 - **Seguridad ("clientes.telemet.com.ar abre el panel de Pedro Revol")**: revisado, **no hay fuga**. Sin sesión, `/`, `/equipo/1`

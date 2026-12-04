@@ -85,6 +85,12 @@ ROT
 
 echo "== Backups y monitoreo"
 bash /opt/centinela/backup/backup.sh instalar
+# Servidor (o base) recién estrenado: sin ninguna copia, el monitor avisa "falta el backup diario" hasta la primera
+# corrida de las 03:30. Se hace la primera acá; si falla, el deploy no se corta (el aviso del monitor queda).
+if ! ls /var/backups/centinela/centinela-[0-9]*.sql.gz.enc >/dev/null 2>&1; then
+  echo "Primer backup (no había ninguno)"
+  bash /opt/scripts/centinela-backup.sh backup >> /var/log/centinela-backup.log 2>&1 || echo "AVISO: falló el primer backup (ver /var/log/centinela-backup.log)"
+fi
 bash /opt/centinela/deploy/monitor.sh instalar
 
 # Imágenes viejas de la API: quedan la actual y las dos anteriores (el disco es chico).
