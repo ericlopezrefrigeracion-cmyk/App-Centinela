@@ -21,9 +21,25 @@ describe('registro desde la landing', () => {
     await request(a.app).post('/api/registro').send({ mail: 'Ana@Prueba.com', nombre: 'Ana', apellido: 'Paz', atribucion: instagram }).expect(200)
     await request(a.app).post('/api/registro').send({ mail: 'ana@prueba.com', nombre: 'Ana María', apellido: 'Paz', atribucion: { utm: { source: 'tiktok', campaign: 'martin' } } }).expect(200)
     const r = await registro('ana@prueba.com')
-    expect(r.nombre).toBe('Ana María')
     expect(r.estado).toBe('pendiente')
     expect(r.atribucion).toEqual(instagram)
+  })
+
+  it('un pedido público con el mail de un registro pendiente ajeno no le cambia nada (ni nombre, ni teléfono, ni atribución)', async () => {
+    // Valores del registro original, escritos a mano (no leídos de lo que guarda el código).
+    await request(a.app).post('/api/registro').send({ mail: 'carla@prueba.com', nombre: 'Carla', apellido: 'Ruiz', telefono: '1155550000' }).expect(200)
+    const antes = await registro('carla@prueba.com')
+    // Un tercero manda el mismo mail con otros datos y una campaña de anuncios: responde igual (no revela nada)…
+    await request(a.app).post('/api/registro')
+      .send({ mail: 'CARLA@prueba.com', nombre: 'Intruso', apellido: 'X', telefono: '1199999999', atribucion: { gclid: 'PRUEBA-ajeno', utm: { source: 'google', campaign: 'ajena' } } })
+      .expect(200)
+    // …y el registro queda exactamente como estaba.
+    const despues = await registro('carla@prueba.com')
+    expect(despues.nombre).toBe('Carla')
+    expect(despues.apellido).toBe('Ruiz')
+    expect(despues.telefono).toBe('1155550000')
+    expect(despues.atribucion).toBeNull()
+    expect(despues).toEqual(antes)
   })
 
   it('sin atribución en el cuerpo, la toma de la cookie ak_atrib (y el client_id de _ga)', async () => {

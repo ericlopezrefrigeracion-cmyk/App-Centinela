@@ -4,7 +4,7 @@
 // registro como resultado (AltoqueAds y GA4) y le avisa al superadmin, que lo sigue en la sección Registros.
 import { z } from 'zod'
 import type { Contexto } from '../contexto'
-import { atribucionDePedido, primerContacto, type Atribucion } from './altoqueads/index'
+import { atribucionDePedido, type Atribucion } from './altoqueads/index'
 import { registrarBitacora } from './bitacora'
 import { una } from './db'
 import { AppError, enSegundoPlano } from './errores'
@@ -33,17 +33,22 @@ export function redDe(a: Atribucion | null | undefined): string {
   return a?.utm?.source?.toLowerCase() || (a?.gclid || a?.gbraid || a?.wbraid ? 'google' : 'directo')
 }
 
-/** Guarda (o completa) el registro pendiente. Si ya confirmó, no lo toca. La atribución es la del primer contacto. */
+/**
+ * Guarda el registro pendiente de un mail nuevo. Es un pedido público sin verificar (cualquiera puede mandar cualquier
+ * mail), así que **nunca modifica un registro que ya existe**, ni pendiente ni confirmado: ni el nombre, ni el
+ * teléfono, ni la atribución (ESTANDARES.md "Endpoints públicos"). La atribución es la del primer contacto en el
+ * momento del alta (F2) y ahí queda; refrescarla con un pedido posterior dejaría que un tercero le cuelgue a otra
+ * persona la campaña que quiera. Si la persona se equivocó de nombre, la cuenta real (la de Telemet) la corrige
+ * ella al registrarse allá; lo de acá es solo para el aviso al superadmin.
+ */
 export async function guardarRegistro(ctx: Contexto, cuerpo: unknown, cookie: string | undefined): Promise<void> {
   const d = registroSchema.parse(cuerpo)
-  const nueva = atribucionDePedido(cookie, (d.atribucion ?? null) as Atribucion | null)
-  const previo = await una<FilaRegistro>(ctx.db, 'SELECT * FROM registros WHERE mail = $1', [d.mail])
-  if (previo?.estado === 'confirmado') return
-  const atribucion = primerContacto(previo?.atribucion ?? null, nueva)
+  const atribucion = atribucionDePedido(cookie, (d.atribucion ?? null) as Atribucion | null)
+  // ON CONFLICT DO NOTHING: si el mail ya tiene registro (pendiente o confirmado), no se toca nada. La respuesta es la
+  // misma en los dos casos, así no sirve para averiguar qué mails se registraron.
   await ctx.db.query(
     `INSERT INTO registros (mail, nombre, apellido, telefono, atribucion) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (mail) DO UPDATE SET nombre = EXCLUDED.nombre, apellido = EXCLUDED.apellido, telefono = EXCLUDED.telefono, atribucion = EXCLUDED.atribucion
-     WHERE registros.estado = 'pendiente'`,
+     ON CONFLICT (mail) DO NOTHING`,
     [d.mail, d.nombre, d.apellido, d.telefono || null, atribucion ? JSON.stringify(atribucion) : null],
   )
 }
