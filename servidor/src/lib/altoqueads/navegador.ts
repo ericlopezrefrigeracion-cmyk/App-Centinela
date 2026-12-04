@@ -2,6 +2,10 @@
 // gbraid, wbraid o utm_*, guarda la atribución de PRIMER contacto en la cookie ak_atrib (90 días, legible por el
 // servidor) y en localStorage. Un contacto posterior nunca la pisa. Los bots (navigator.webdriver) se saltean; las
 // pruebas de punta a punta lo fuerzan a false. Sin dependencias.
+// Una cookie que ya tiene una atribución con anuncio o campaña NUNCA se reescribe desde acá: si la puso el servidor al
+// servir la página (ESTANDARES F15, cookieDeLlegada de plantillas/atribucion-anuncios), dura sus 90 días, y Safari (ITP)
+// recorta a 24 h la vida de una cookie escrita por JavaScript en una llegada con parámetros de seguimiento
+// (https://webkit.org/tracking-prevention/).
 import { atribucionDeUrl, codificarAtribucion, COOKIE_ATRIBUCION, decodificarAtribucion, DIAS_ATRIBUCION, primerContacto, type Atribucion } from './atribucion'
 
 export interface EntornoNavegador {
@@ -20,12 +24,14 @@ export interface EntornoNavegador {
 export function capturarAtribucion(e: EntornoNavegador): Atribucion | null {
   if (e.esBot) return null
   const cookie = new Map(e.leerCookie().split(';').map(p => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()] as const }))
-  let previa = decodificarAtribucion(cookie.get(COOKIE_ATRIBUCION))
+  const enCookie = decodificarAtribucion(cookie.get(COOKIE_ATRIBUCION))
+  let previa = enCookie
   if (!previa) { try { previa = decodificarAtribucion(e.almacen?.getItem(COOKIE_ATRIBUCION)) } catch { /* sin localStorage */ } }
   const queda = primerContacto(previa, atribucionDeUrl(e.url))
   if (!queda) return null
   const valor = codificarAtribucion(queda)
-  e.escribirCookie(`${COOKIE_ATRIBUCION}=${valor}; Max-Age=${DIAS_ATRIBUCION * 86400}; Path=/; SameSite=Lax; Secure${e.dominio ? `; Domain=${e.dominio}` : ''}`)
+  const conCampana = !!enCookie && !!(enCookie.gclid || enCookie.gbraid || enCookie.wbraid || enCookie.utm)
+  if (!conCampana) e.escribirCookie(`${COOKIE_ATRIBUCION}=${valor}; Max-Age=${DIAS_ATRIBUCION * 86400}; Path=/; SameSite=Lax; Secure${e.dominio ? `; Domain=${e.dominio}` : ''}`)
   try { e.almacen?.setItem(COOKIE_ATRIBUCION, valor) } catch { /* sin localStorage */ }
   return queda
 }

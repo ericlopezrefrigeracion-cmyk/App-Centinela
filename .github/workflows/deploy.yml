@@ -219,6 +219,8 @@ jobs:
           LJS=$(grep -o 'recursos/martin-[^"]*\.js' dist/martin/index.html)
           curl -fsS $B/martin | grep -q "$LJS" || { echo "✗ /martin no sirve la versión nueva"; exit 1; }
           curl -fsSI $B/martin | grep -qi 'x-robots-tag' && { echo "✗ /martin tiene X-Robots-Tag"; exit 1; }
+          # Llegada desde un anuncio: la cookie del primer contacto la pone el servidor, 90 días (ESTANDARES F15).
+          curl -fsS -o /dev/null -D - "$B/martin?gclid=PRUEBA-deploy" | grep -qi '^set-cookie: ak_atrib=[^;]*; Max-Age=7776000; Path=/; SameSite=Lax; Secure' || { echo "✗ /martin no pone la cookie del primer contacto"; exit 1; }
           curl -fsS $B/sitemap.xml | grep -q "$B/martin" || { echo "✗ sitemap sin /martin"; exit 1; }
           curl -fsS $B/robots.txt | grep -q "Disallow: /api/" || { echo "✗ robots.txt"; exit 1; }
           # Privados: noindex por cabecera (app, superadmin y API) y por meta (app y superadmin); cabeceras de seguridad

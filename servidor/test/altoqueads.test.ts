@@ -39,6 +39,24 @@ describe('atribución', () => {
     expect(capturarAtribucion(entorno('https://a.com/otra?gclid=G2'))).toEqual({ gclid: 'G1', landing: '/precios' })
     expect(atribucionGuardada({ leerCookie: () => cookie, almacen: null })).toEqual({ gclid: 'G1', landing: '/precios' })
   })
+  it('navegador: la cookie que puso el servidor (con anuncio) no se reescribe (Safari la recortaría a 24 h); si falta, se repone', () => {
+    const delServidor = codificarAtribucion({ gclid: 'PRUEBA-servidor', landing: '/martin' })
+    const escritas: string[] = []
+    const almacen = new Map<string, string>()
+    let cookie = `ak_atrib=${delServidor}`
+    const entorno = (url: string) => ({
+      url, leerCookie: () => cookie, escribirCookie: (v: string) => { escritas.push(v); cookie = v.split(';')[0]! },
+      almacen: { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => { almacen.set(k, v) } },
+    })
+    expect(capturarAtribucion(entorno('https://a.com/martin?gclid=PRUEBA-servidor'))).toEqual({ gclid: 'PRUEBA-servidor', landing: '/martin' })
+    expect(capturarAtribucion(entorno('https://a.com/registro'))).toEqual({ gclid: 'PRUEBA-servidor', landing: '/martin' })
+    expect(escritas).toEqual([])
+    expect(almacen.get('ak_atrib')).toBe(delServidor)
+    // Se borró la cookie: la copia local la repone (escrita por el navegador).
+    cookie = ''
+    expect(capturarAtribucion(entorno('https://a.com/registro'))).toEqual({ gclid: 'PRUEBA-servidor', landing: '/martin' })
+    expect(escritas).toHaveLength(1)
+  })
   it('servidor: la de la cookie (o la del cuerpo, que manda) con el client_id de _ga; una cookie rota no rompe', () => {
     const valor = codificarAtribucion({ gclid: 'G1', landing: '/precios' })
     expect(atribucionDePedido(`ak_atrib=${valor}; _ga=GA1.1.1234567890.1700000000`)).toEqual({ gclid: 'G1', landing: '/precios', gaClientId: '1234567890.1700000000' })

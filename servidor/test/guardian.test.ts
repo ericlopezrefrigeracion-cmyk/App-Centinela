@@ -9,7 +9,9 @@ const archivos = (dir: string): string[] => readdirSync(dir).flatMap(n => {
   const p = join(dir, n)
   return statSync(p).isDirectory() ? archivos(p) : p.endsWith('.ts') ? [p] : []
 })
-const PERMITIDOS = new Set(['lib/fecha.ts', 'lib/altoqueads/cliente.ts'])
+// atribucionAnuncios.ts es el módulo común copiado tal cual de Proyectos/plantillas/atribucion-anuncios (F15): una parte
+// corre en el navegador y en el servidor solo lee instantes ISO con zona y recibe el "ahora" por parámetro.
+const PERMITIDOS = new Set(['lib/fecha.ts', 'lib/altoqueads/cliente.ts', 'lib/atribucionAnuncios.ts'])
 
 describe('guardián de fechas', () => {
   it('nadie fuera de fecha.ts usa new Date, Date.now, toLocale* ni Intl', () => {

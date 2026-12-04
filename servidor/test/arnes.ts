@@ -1,6 +1,8 @@
 // Arnés de los tests de la API: una base Postgres real nueva por archivo (TEST_PG_URL, el Postgres del CI, la misma
 // versión que producción) con las migraciones, un correo en memoria y un Telemet falso.
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
 import pino from 'pino'
@@ -40,6 +42,8 @@ export async function crearArnes(o: { fetch?: typeof fetch } = {}) {
   const config = leerConfig({
     NODE_ENV: 'test', DATABASE_URL: url, JWT_SECRET: 'x'.repeat(40), MASTER_KEY: randomBytes(32).toString('base64'),
     APP_URL: 'https://clientes.telemet.com.ar', TELEMET_API_URL: 'https://api.telemet.prueba',
+    // Lo publicado del sitio (las landings que sirve la API): una carpeta temporal por archivo de tests.
+    SITIO_DIR: mkdtempSync(join(tmpdir(), 'sitio-')),
   })
   const correo = crearCorreoMemoria()
   const log = pino({ level: 'silent' })

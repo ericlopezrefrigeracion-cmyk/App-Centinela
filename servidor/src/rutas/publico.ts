@@ -1,9 +1,13 @@
 // Lo público: salud (ESTANDARES.md E2), el registro que arranca en la landing o en /registro (después de que la API
-// de Telemet creó la cuenta) y la confirmación (después de verificar el email e ingresar). Con límite por IP.
+// de Telemet creó la cuenta) y la confirmación (después de verificar el email e ingresar). Con límite por IP. Y la
+// landing (/martin), que Nginx pide acá para que el servidor ponga la cookie del primer contacto (ESTANDARES F15).
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
 import type { Contexto } from '../contexto'
 import { confirmarRegistro, guardarRegistro } from '../lib/registros'
+import { cookieAtribucionDeLlegada } from '../lib/llegadaAtribucion'
 
 export function rutasPublicas(ctx: Contexto): Router {
   const r = Router()
@@ -25,6 +29,24 @@ export function rutasPublicas(ctx: Contexto): Router {
 
   r.post('/registro/confirmar', limite, async (req, res) => {
     res.json(await confirmarRegistro(ctx, req.body))
+  })
+
+  // La landing tal cual se publicó (SITIO_DIR/<slug>/index.html, la misma dist/ que sirve Nginx). Si la dirección trae
+  // un anuncio y no hay un primer contacto con anuncio, el servidor pone la cookie ak_atrib (Safari recorta a 24 h la
+  // escrita por JavaScript); esa respuesta, privada. 404 si no existe: Nginx sirve el archivo estático.
+  r.get('/landing/:slug', async (req, res) => {
+    const slug = String(req.params.slug)
+    if (!/^[a-z0-9-]{1,40}$/.test(slug)) { res.status(404).end(); return }
+    let html: string
+    try {
+      html = await readFile(path.join(ctx.config.SITIO_DIR, slug, 'index.html'), 'utf8')
+    } catch {
+      res.status(404).end()
+      return
+    }
+    const cookie = cookieAtribucionDeLlegada(req.originalUrl.replace(/^\/api\/landing/, ''), req.headers.cookie, req.secure)
+    if (cookie) res.append('Set-Cookie', cookie)
+    res.set('Cache-Control', cookie ? 'private, no-cache' : 'no-cache').type('html').send(html)
   })
 
   return r

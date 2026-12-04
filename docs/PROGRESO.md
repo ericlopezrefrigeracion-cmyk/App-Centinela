@@ -21,6 +21,16 @@ TypeScript el 2026-11-19.
   + FAQPage), sitemap, FAQ honestas, botón "Registrate" → `/registro`. Quien escribe `/martin` a mano (sin referente
   externo) cuenta como `utm_source=martin`. GA4 `G-8RZ81W5V2G` (propiedad 567397312, creada por AltoqueAds) en la meta
   `ga4`; sin aviso de cookies (F13).
+- **La cookie del primer contacto la pone el servidor (ESTANDARES F15, 04/12/2026)**: Safari (ITP) recorta a 24 h la
+  cookie escrita por JavaScript cuando la visita llega desde un anuncio (gclid/utm en la dirección). Nginx pasa
+  `/martin` a la API (`GET /api/landing/martin`, que sirve el mismo `dist/martin/index.html`, montado solo lectura en
+  `SITIO_DIR`); si la dirección trae un anuncio y no hay una atribución con anuncio, la API pone `ak_atrib` con
+  `Set-Cookie` (90 días, `Path=/`, `SameSite=Lax`, `Secure`; esa respuesta `Cache-Control: private, no-cache`). Si la
+  API no responde, Nginx sirve el archivo tal cual. Reglas del módulo común `servidor/src/lib/atribucionAnuncios.ts`
+  (copia de `Proyectos/plantillas/atribucion-anuncios`) con el formato de siempre (`servidor/src/lib/llegadaAtribucion.ts`):
+  el registro lee lo mismo. El navegador (`navegador.ts`, de la plantilla cliente-altoqueads) ya no reescribe una
+  `ak_atrib` con anuncio. El deploy verifica el `Set-Cookie` con `/martin?gclid=PRUEBA-deploy`. Centinela todavía no
+  tiene Google Ads: la landing queda lista.
 - **API propia** (`servidor/`): Express + Postgres (pg, migraciones SQL propias, `timestamptz` en todo), imagen en GHCR,
   superadmin único con Google Authenticator obligatorio (D1), bitácora inmutable (D2), integraciones cifradas con
   semáforo (D4), casilla (D5), alerta de errores 500 (E4), backup cifrado local (E6, `backup/`), monitor (E3).

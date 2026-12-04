@@ -21,6 +21,11 @@ const esquema = z.object({
   PANEL_ANUNCIOS_TOKEN: z.string().optional(),
   GA4_MEASUREMENT_ID: z.string().optional(),
   GA4_API_SECRET: z.string().optional(),
+  /**
+   * Carpeta con lo publicado del sitio (la misma dist/ que sirve Nginx, montada solo lectura): la API sirve desde ahí
+   * las landings (/martin) para poner la cookie del primer contacto al llegar desde un anuncio (ESTANDARES F15).
+   */
+  SITIO_DIR: z.string().min(1).default('/var/www/sitio'),
   /** El superadmin que crea el seed (Eric). Entra la primera vez con "Olvidé mi contraseña". */
   EMAIL_SUPERADMIN: z.string().email().default('ericlopezrefrigeracion@gmail.com'),
 })

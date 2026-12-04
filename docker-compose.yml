@@ -70,6 +70,11 @@ services:
       NODE_ENV: production
       APP_URL: https://clientes.telemet.com.ar
       TZ: America/Argentina/Buenos_Aires
+      # Lo publicado del sitio (la misma dist/ que sirve nginx): la API sirve /martin para poner la cookie del primer
+      # contacto al llegar desde un anuncio (ESTANDARES F15).
+      SITIO_DIR: /var/www/sitio
+    volumes:
+      - ./dist:/var/www/sitio:ro
     logging: *logs
     depends_on:
       postgres:
