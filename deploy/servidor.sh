@@ -14,6 +14,7 @@
 #   A7 Docker: logs json-file de 10 MB × 3 y limpieza semanal (domingo 04:30).
 #   A8 unattended-upgrades con reinicio automático a las 04:30 si hace falta.
 #   A9 zona horaria de Buenos Aires en el host.
+#   A12 actualización mensual completa (deploy/actualizacion-mensual.sh, común a los 6), con su horario.
 # A4 (claves SSH) y A10 (reemplazo de servidores) no son configuración: ver ESTANDARES.md.
 # Lo corre el deploy (.github/workflows/deploy.yml) con "bash deploy/servidor.sh" después de actualizar el repo.
 set -euo pipefail
@@ -44,6 +45,10 @@ instalar_paquetes() {
     DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq "${faltan[@]}" >/dev/null
   fi
 }
+
+# A12: si la actualización mensual está corriendo (madrugada, una vez por mes), el deploy espera a que termine.
+AQUI=$(dirname "$(readlink -f "$0")")
+bash "$AQUI/actualizacion-mensual.sh" esperar
 
 instalar_paquetes ufw fail2ban unattended-upgrades
 
@@ -156,5 +161,19 @@ Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
 Unattended-Upgrade::Remove-Unused-Dependencies "true";
 EOF
 systemctl enable --now unattended-upgrades >/dev/null 2>&1 || true
+
+# A12: actualización mensual completa, de madrugada (lo que unattended-upgrades no instala: noble-updates y
+# Docker de su repositorio), con reinicio si hace falta y verificación de que todo vuelva; si algo falla, avisa
+# por email. El script es común a los 6 proyectos (deploy/actualizacion-mensual.sh); lo de este servidor va acá.
+# Horario escalonado entre servidores y justificado en ESTANDARES.md A12.
+escribir /etc/actualizacion-mensual.conf <<'EOF' || true
+PROYECTO="Centinela"
+CUANDO="Mon *-*-02..08 02:00 America/Argentina/Buenos_Aires"
+ULTIMO_INICIO="02:45"
+PATRON_DEPLOY='cd /opt/centinela'
+AVISO=""
+SALUD='https://clientes.telemet.com.ar/|id="root"'
+EOF
+bash "$AQUI/actualizacion-mensual.sh" instalar
 
 if [ "${#CAMBIOS[@]}" -gt 0 ]; then echo "Servidor: cambió ${CAMBIOS[*]}"; else echo "Servidor: todo en orden"; fi

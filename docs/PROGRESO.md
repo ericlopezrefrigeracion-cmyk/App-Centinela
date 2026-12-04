@@ -26,6 +26,7 @@ TypeScript el 2026-11-19.
 
 ## Decisiones
 
+- **2026-12-03 — Actualización mensual completa (ESTANDARES A12)**: además de la seguridad diaria (A8), una vez por mes de madrugada se instala el resto (noble-updates y Docker) con `deploy/actualizacion-mensual.sh` (común a los 6; lo instala `servidor.sh`, timer `actualizacion-mensual.timer`), reinicia si hace falta, verifica contenedores y salud, y avisa por email si algo no vuelve. Este servidor: 1.er lunes del mes (días 2 a 8), 02:00, el primero de los 6 (de canario). Centinela no tiene email propio: un problema queda en el registro y la vigilancia del Mayorista avisa si el sitio no vuelve. Prueba sin instalar: `/opt/scripts/actualizacion-mensual.sh --simular`; registro `/var/log/actualizacion-mensual.log`.
 - **2026-09-18/21 — De app Android a webapp** (pedido de Eric): se borró la distribución Android y las
   notificaciones push; no conviven. Hoy es regla para todos los proyectos (ESTANDARES H1: solo web).
 - **2026-09-21 — Sin acceso al backend de Telemet**: la sesión queda en `localStorage` (deuda de seguridad aceptada,
