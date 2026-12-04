@@ -117,6 +117,8 @@ export async function guardarRecibido(ctx: Contexto, e: EventoRecibido, creadoEn
   const propias = (await leerParametro(ctx.db, 'casilla')).map(c => c.direccion)
   const casilla = casillaDestino(d, propias)
   if (!casilla) return { nuevo: false, ajeno: true }
+  // Lo que Eric borró no vuelve (ni por un reintento del webhook ni por la sincronización).
+  if (await una(ctx.db, 'SELECT 1 FROM casilla_borrados WHERE resend_id = $1', [d.email_id])) return { nuevo: false }
   let recibido: Recibido | null = null
   try {
     recibido = ctx.correo.leerRecibido ? await ctx.correo.leerRecibido(d.email_id) : null
@@ -145,7 +147,7 @@ export const DIAS_SINCRONIZACION = 30
 
 /**
  * Sincroniza la casilla contra la API de Resend: trae lo recibido para las direcciones de la casilla que no esté en
- * mensajes_casilla (por ejemplo, lo que llegó antes de que hubiera webhook o mientras el webhook falló). Idempotente:
+ * mensajes_casilla ni se haya borrado (por ejemplo, lo que llegó antes de que hubiera webhook o mientras el webhook falló). Idempotente:
  * deduplica por el id de Resend. Mismo tratamiento que el webhook (contenido, código resaltado).
  */
 export async function sincronizarCasilla(ctx: Contexto): Promise<{ nuevos: number }> {
@@ -153,7 +155,9 @@ export async function sincronizarCasilla(ctx: Contexto): Promise<{ nuevos: numbe
   const propias = (await leerParametro(ctx.db, 'casilla')).map(c => c.direccion)
   const lista = (await ctx.correo.listarRecibidos(desdeAhora({ dias: -DIAS_SINCRONIZACION }))).filter(e => casillaDestino(e, propias))
   if (!lista.length) return { nuevos: 0 }
-  const ya = new Set((await filas<{ resend_id: string }>(ctx.db, 'SELECT resend_id FROM mensajes_casilla WHERE resend_id = ANY($1)', [lista.map(e => e.email_id)])).map(f => f.resend_id))
+  const ya = new Set((await filas<{ resend_id: string }>(ctx.db,
+    'SELECT resend_id FROM mensajes_casilla WHERE resend_id = ANY($1) UNION SELECT resend_id FROM casilla_borrados WHERE resend_id = ANY($1)',
+    [lista.map(e => e.email_id)])).map(f => f.resend_id))
   let nuevos = 0
   // De lo más viejo a lo más nuevo, para que la casilla quede en orden.
   for (const e of lista.filter(x => !ya.has(x.email_id)).sort((a, b) => a.creado.localeCompare(b.creado))) {

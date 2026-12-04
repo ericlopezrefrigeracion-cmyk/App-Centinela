@@ -162,4 +162,13 @@ describe('sincronización de la casilla contra Resend', () => {
     const avisos = a.correo.enviados.filter(m => m.asunto.startsWith('Código de')).slice(avisosAntes)
     expect(avisos.map(m => m.asunto)).toEqual(['Código de Instagram para martin@altoque.pro: 333444'])
   })
+
+  it('lo que Eric borra no vuelve con la sincronización', async () => {
+    const fila = (await a.db.query("SELECT id FROM mensajes_casilla WHERE resend_id = 'rec-viejo'")).rows[0]
+    await request(a.app).delete(`/api/admin/casilla/${fila.id}`).set('Cookie', cookies).expect(200)
+    const r = await mantenerCasilla(a.ctx, { motivo: 'prueba' })
+    expect(r?.nuevos).toBe(0)
+    const quedan = await a.db.query("SELECT count(*)::int AS n FROM mensajes_casilla WHERE resend_id = 'rec-viejo'")
+    expect(quedan.rows[0].n).toBe(0)
+  })
 })

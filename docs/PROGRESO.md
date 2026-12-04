@@ -29,6 +29,15 @@ TypeScript el 2026-11-19.
   habilitado y si el secreto guardado coincide; nunca la clave ni el secreto.
 - Tests: `servidor/test/conexionCasilla.test.ts` (dos seguidas = uno, duplicados, cuatro a la vez, clave rechazada no se
   guarda, rutas viejas 404, sincronización) y `sitio/test/integraciones.test.ts`.
+- **En producción** (deploy de `a1820ef`): había 5 webhooks con nuestra URL (10 en la cuenta); al arrancar, la API
+  reutilizó el del secreto guardado y borró los otros 4 (quedan 6 en la cuenta, ninguno ajeno tocado); el deploy
+  confirmó 1 webhook, habilitado, con `email.received` y el secreto coincidiendo. La sincronización trajo el email de
+  Instagram de las 19:37 UTC (llegó antes de que hubiera webhook). Prueba de punta a punta: un email de
+  martin@altoque.pro a sí mismo entró por el webhook en un segundo (un solo 200, antes eran 4 × 401 + 1 × 200).
+- **Borrados que volvían** (arreglado en el commit siguiente): el webhook bueno sí andaba y Eric había borrado 5 emails
+  entre las 20:08 y las 20:32 UTC; la primera sincronización los devolvió (y pudo repetir el aviso del código 215150 de
+  TikTok, que tenía menos de una hora). Ahora borrar anota el id de Resend en `casilla_borrados` y ni la sincronización
+  ni el webhook lo vuelven a guardar; la migración 003 reconoce esos 5 por la bitácora y los vuelve a borrar.
 
 ## Arreglos de la revisión del 04/12/2026 (registro público, disco, Node 26, pedido a Telemet)
 

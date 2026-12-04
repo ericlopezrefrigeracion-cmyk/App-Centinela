@@ -9,7 +9,7 @@ import { registrarBitacora } from '../lib/bitacora'
 import {
   asuntoBase, asuntoRespuesta, claveHilo, completarContenido, contraparte, direccionDe, htmlDeTexto, type AdjuntoCasilla, type FilaMensaje,
 } from '../lib/casilla'
-import { filas, una } from '../lib/db'
+import { filas, transaccion, una } from '../lib/db'
 import { ESCENARIOS, type Escenario } from '../lib/demo'
 import { AppError } from '../lib/errores'
 import { isoDeInstante } from '../lib/fecha'
@@ -164,7 +164,11 @@ export function rutasAdmin(ctx: Contexto): Router {
 
   r.delete('/casilla/:id', async (req, res) => {
     const { base, mensajes } = await delHilo(req.params.id)
-    await db.query('DELETE FROM mensajes_casilla WHERE id = ANY($1::uuid[])', [mensajes.map(m => m.id)])
+    // Queda anotado por el id de Resend: la sincronización de la casilla no lo vuelve a traer.
+    await transaccion(db, async tx => {
+      await tx.query('INSERT INTO casilla_borrados (resend_id) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING', [mensajes.map(m => m.resend_id).filter((x): x is string => !!x)])
+      await tx.query('DELETE FROM mensajes_casilla WHERE id = ANY($1::uuid[])', [mensajes.map(m => m.id)])
+    })
     await bitacora(req, 'email_eliminado', 'casilla', base.id, { con: contraparte(base), asunto: base.asunto, mensajes: mensajes.length })
     res.json({ ok: true })
   })
