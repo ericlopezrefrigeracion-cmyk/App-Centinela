@@ -7,7 +7,7 @@ import { codificarAtribucion } from '../src/lib/altoqueads/index'
 import { guardarParametro, guardarSecreto, SECRETOS } from '../src/lib/parametros'
 import { crearArnes, telemetFalso, type Arnes } from './arnes'
 
-const tokens = new Map<string, string>([['tok-ana', 'ana@prueba.com'], ['tok-cliente-viejo', 'viejo@prueba.com'], ['tok-beto', 'beto@prueba.com']])
+const tokens = new Map<string, string>([['tok-ana-de-prueba', 'ana@prueba.com'], ['tok-cliente-viejo', 'viejo@prueba.com'], ['tok-beto-de-prueba', 'beto@prueba.com']])
 let a: Arnes
 beforeAll(async () => { a = await crearArnes({ fetch: telemetFalso(tokens) }) })
 afterAll(async () => { await a.cerrar() })
@@ -51,8 +51,8 @@ describe('confirmación', () => {
   })
 
   it('confirma una sola vez y encola un registro para AltoqueAds con la red de origen', async () => {
-    expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-ana' }).expect(200)).body).toEqual({ confirmado: true })
-    expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-ana' }).expect(200)).body).toEqual({ confirmado: false })
+    expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-ana-de-prueba' }).expect(200)).body).toEqual({ confirmado: true })
+    expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-ana-de-prueba' }).expect(200)).body).toEqual({ confirmado: false })
     const r = await registro('ana@prueba.com')
     expect(r.estado).toBe('confirmado')
     const filas = await cola()
@@ -67,7 +67,7 @@ describe('confirmación', () => {
     await guardarSecreto(a.db, a.ctx.cifrador, SECRETOS.ga4ApiSecret, 'secreto-ga4-de-prueba')
     await a.db.query("UPDATE registros SET prueba = true WHERE mail = 'beto@prueba.com'")
     const antes = (await cola()).length
-    expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-beto' }).expect(200)).body).toEqual({ confirmado: true })
+    expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-beto-de-prueba' }).expect(200)).body).toEqual({ confirmado: true })
     expect((await cola()).length).toBe(antes)
   })
 })
