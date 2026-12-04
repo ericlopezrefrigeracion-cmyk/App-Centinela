@@ -96,6 +96,7 @@ export default function Login() {
                 tipo="email"
                 autoCapitalize="none"
                 autoComplete="email"
+                etiqueta="Email"
               />
               {errores.email && <span style={e(s.errorText)}>{errores.email}</span>}
             </div>
@@ -110,6 +111,7 @@ export default function Login() {
                   onCambio={(t) => { setPassword(t); setErrores((er) => ({ ...er, password: undefined })); }}
                   tipo={verPass ? 'text' : 'password'}
                   autoComplete="current-password"
+                  etiqueta="Contraseña"
                 />
                 <Tocable
                   estilo={[s.eyeBtn, !!errores.password && s.inputError]}
