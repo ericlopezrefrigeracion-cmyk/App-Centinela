@@ -1,7 +1,14 @@
+import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import medicion from './src/landing/medicion.json'
+import { aplicarLema } from '../servidor/src/lib/lema'
+
+// Pedido del 04/12/2026 (lema): la landing se publica dos veces. martin/plantilla.html, con las marcas del lema, la usa
+// la API para servir /martin con el lema de Configuración → Marca (la misma función, servidor/src/lib/lema.ts);
+// martin/index.html, sin lema, es la copia estática que sirve Nginx si la API no responde (nunca quedan marcas a la vista).
+let plantillaLanding: string | null = null
 
 // Dos páginas: el superadmin (/admin/, React) y la landing (/martin/, HTML estático con un JS chico). Los archivos van
 // a /recursos/ para no mezclarse con /assets/ de la app de clientes. El deploy copia dist/ dentro del dist/ de la app.
@@ -10,6 +17,19 @@ export default defineConfig({
     // El ID de Analytics de la landing va en el HTML (ESTANDARES.md F13 b): sale de src/landing/medicion.json (público).
     name: 'medicion-landing',
     transformIndexHtml: html => html.replace('%GA4_ID%', medicion.ga4),
+  }, {
+    name: 'lema-landing',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, ctx) => {
+        if (!ctx.filename.replace(/\\/g, '/').endsWith('/martin/index.html')) return html
+        plantillaLanding = html
+        return aplicarLema(html, '')
+      },
+    },
+    writeBundle(opciones) {
+      if (plantillaLanding && opciones.dir) writeFileSync(resolve(opciones.dir, 'martin', 'plantilla.html'), plantillaLanding)
+    },
   }],
   base: '/',
   build: {

@@ -270,13 +270,18 @@ export function rutasAdmin(ctx: Contexto): Router {
   // ─── Configuración (parámetros) ──────────────────────────────────────────────────────────
   r.get('/configuracion', async (_req, res) => {
     const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
-    const demo = await leerParametro(db, 'demo')
-    res.json({ casilla, avisos, medicion, codigos, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
+    const [demo, marca] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca')])
+    res.json({ casilla, avisos, medicion, codigos, marca, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
   })
 
   const configSchema = z.object({
     casilla: z.array(z.object({ direccion: z.string().trim().toLowerCase().email(), nombre: z.string().trim().min(1).max(80) })).min(1, 'La casilla necesita al menos una dirección').max(10).optional(),
     avisos: z.object({ para: z.string().trim().toLowerCase().email() }).optional(),
+    // Pedido del 04/12/2026: el nombre y el lema (landing, firma de los emails y app). Lema vacío: no se muestra.
+    marca: z.object({
+      nombre: z.string().trim().min(1, 'Escribí el nombre').max(60),
+      lema: z.string().max(120, 'El lema: como máximo 120 caracteres').transform(v => v.replace(/\s+/g, ' ').trim()),
+    }).optional(),
     codigos: z.object({
       avisar: z.boolean(),
       horas: z.number().int().min(1).max(720),
@@ -313,6 +318,7 @@ export function rutasAdmin(ctx: Contexto): Router {
     const d = configSchema.parse(req.body)
     if (d.casilla) await guardarParametro(db, 'casilla', d.casilla)
     if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
+    if (d.marca) await guardarParametro(db, 'marca', d.marca)
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
     if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
     if (d.demo) await guardarParametro(db, 'demo', d.demo)

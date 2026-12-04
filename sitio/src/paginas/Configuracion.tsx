@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react'
 import { SelectorTema } from '../componentes/SelectorTema'
 import { Icono } from '../componentes/iconos'
 import { api } from '../lib/api'
+import { textoFirma } from '../../../servidor/src/lib/lema'
 import type { Tema } from '../lib/tema'
 
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+interface Marca { nombre: string; lema: string }
+interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
 type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
 interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
 interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
@@ -48,6 +50,16 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
       <section className="tarjeta">
         <h2>Tema</h2>
         <SelectorTema actual={tema} alCambiar={t => alCambiarTema(t)} />
+      </section>
+      <section className="tarjeta">
+        <h2>Marca</h2>
+        <p className="sub">El lema es el eje de toda la comunicación: va en la landing (título, descripción y portada), en la firma de cada email que sale y en el ingreso y el registro de la app. Vacío: no se muestra en ningún lado. La imagen para compartir de la landing lo tiene escrito: si cambia, hay que rehacerla (docs/PROGRESO.md).</p>
+        <label htmlFor="marca-nombre">Nombre</label>
+        <input id="marca-nombre" value={c.marca.nombre} onChange={e => setC({ ...c, marca: { ...c.marca, nombre: e.target.value } })} />
+        <label htmlFor="marca-lema">Lema</label>
+        <input id="marca-lema" maxLength={120} value={c.marca.lema} onChange={e => setC({ ...c, marca: { ...c.marca, lema: e.target.value } })} />
+        <p className="sub">Firma de los emails: {textoFirma(c.marca) || '—'}</p>
+        <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ marca: c.marca })}>Guardar la marca</button></div>
       </section>
       <section className="tarjeta">
         <h2>Direcciones de la casilla</h2>

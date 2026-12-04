@@ -219,6 +219,12 @@ jobs:
           LJS=$(grep -o 'recursos/martin-[^"]*\.js' dist/martin/index.html)
           curl -fsS $B/martin | grep -q "$LJS" || { echo "✗ /martin no sirve la versión nueva"; exit 1; }
           curl -fsSI $B/martin | grep -qi 'x-robots-tag' && { echo "✗ /martin tiene X-Robots-Tag"; exit 1; }
+          # El lema (Configuración → Marca) en el título de /martin y ninguna marca de la plantilla a la vista.
+          curl -fsS $B/martin > /tmp/martin.html
+          grep -q '{{' /tmp/martin.html && { echo "✗ /martin muestra marcas de la plantilla"; exit 1; }
+          LEMA=$(curl -fsS $B/api/marca | sed -n 's/.*"lema":"\([^"]*\)".*/\1/p')
+          if [ -n "$LEMA" ]; then grep -qF "<title>$LEMA " /tmp/martin.html || { echo "✗ /martin sin el lema en el título"; exit 1; }; fi
+          curl -sS -o /dev/null -w '%{http_code}' $B/martin/plantilla.html | grep -q 404 || { echo "✗ /martin/plantilla.html se ve"; exit 1; }
           # Llegada desde un anuncio: la cookie del primer contacto la pone el servidor, 90 días (ESTANDARES F15).
           curl -fsS -o /dev/null -D - "$B/martin?gclid=PRUEBA-deploy" | grep -qi '^set-cookie: ak_atrib=[^;]*; Max-Age=7776000; Path=/; SameSite=Lax; Secure' || { echo "✗ /martin no pone la cookie del primer contacto"; exit 1; }
           curl -fsS $B/sitemap.xml | grep -q "$B/martin" || { echo "✗ sitemap sin /martin"; exit 1; }

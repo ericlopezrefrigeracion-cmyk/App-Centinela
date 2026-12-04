@@ -119,6 +119,7 @@ summary { cursor: pointer; font-weight: 700; padding: 14px 16px; min-height: 48p
 details p { padding: 0 16px 14px; color: var(--texto-sub); margin: 0; }
 
 .cierre { padding: 64px 0; text-align: center; }
+.cierre-bajada { color: var(--texto-sub); font-size: 1.15rem; margin: 0 0 20px; }
 
 .pie { border-top: 1px solid var(--borde); padding: 28px 0 40px; color: var(--texto-sub); font-size: 0.95rem; }
 .pie a { color: var(--texto); }

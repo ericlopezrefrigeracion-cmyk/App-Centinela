@@ -3,6 +3,35 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Lema "La tranquilidad de saber." en todos lados (04/12/2026, Web-redes/docs/centinela-lema.md)
+
+Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
+
+- **Dónde vive:** superadmin → Configuración → **Marca** (parámetro `marca`: nombre "Centinela" y lema "La tranquilidad de
+  saber.", lo carga el seed una vez y queda en la actividad al editarlo). Lema vacío: no se muestra en ningún lado.
+  Lógica en `servidor/src/lib/lema.ts` (sin dependencias: la usan la API, el build del sitio y el panel).
+- **Landing /martin:** `sitio/martin/index.html` es una plantilla con `{{lema}}`, `{{#lema}}…{{/lema}}` y
+  `{{^lema}}…{{/lema}}`. El build publica `martin/plantilla.html` (con las marcas) y `martin/index.html` (sin lema,
+  la copia estática que sirve Nginx si la API no responde). La API sirve /martin aplicando el lema de Configuración.
+  `<title>`: "La tranquilidad de saber. Centinela, monitoreo de temperatura de cámaras y heladeras"; la meta description
+  y el og:title arrancan con el lema; el h1 del hero es el lema (bajada: minuto a minuto, aviso al instante por WhatsApp
+  o email, también si deja de reportar, aunque no estés) y el cierre también ("Dormí tranquilo: si algo pasa, te avisa."
+  pasa a bajada). Lo que promete no cambia (minuto a minuto, aviso al instante, historial, sin precio). Antes el h1 era
+  "Si tu cámara se sale de temperatura, te enterás al instante. No el lunes." y el og:title, "si tu cámara se sale de
+  temperatura, te enterás al instante". `/martin/plantilla.html` da 404 (nginx).
+- **Imagen para compartir** (`sitio/public/martin/compartir.png`): rehecha con el lema. Lo tiene escrito: si el lema
+  cambia, rehacerla con `node sitio/scripts/imagen-compartir.mjs "<lema>"` (Playwright en la PC; el diseño está en
+  `sitio/scripts/imagen-compartir.html`) y commitearla.
+- **Emails:** todo email que sale (la casilla de Martín martin@altoque.pro, los avisos de registro, códigos y errores, y
+  recuperar la contraseña) lleva al final la firma "Centinela. La tranquilidad de saber." (`lib/firmaCorreo.ts`,
+  aplicada en un solo lugar: el envío de `app.ts`). En la casilla se guarda lo escrito, sin la firma. Los avisos de
+  temperatura y el email de verificación del registro los manda la API de Telemet: no se tocan desde acá.
+- **App de clientes** (cambio mínimo en la raíz): `src/lib/lema.ts` pide `GET /api/marca` una vez y muestra el lema en
+  Ingresar (en lugar de "Monitoreo de temperatura 24/7", que queda si no hay lema o falla) y en Registro ("La
+  tranquilidad de saber. Completá tus datos para empezar.").
+- **Deploy:** verifica que /martin no muestre marcas de la plantilla, que su `<title>` arranque con el lema de
+  `/api/marca` y que la plantilla dé 404.
+
 ## Casilla que se conecta sola, sin webhooks duplicados, y sincronizada con Resend (04/12/2026)
 
 - **Qué pasó**: a las 19:39 UTC, cuatro toques seguidos de "Conectar" (más uno anterior, a las 19:39:19) dejaron **5

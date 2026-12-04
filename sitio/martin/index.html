@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Centinela: te avisa al instante si tu cámara o heladera se sale de temperatura</title>
-  <meta name="description" content="Centinela mide la temperatura de tu cámara o heladera minuto a minuto y te avisa por WhatsApp o por email si se sale de rango o si se corta la luz o el WiFi. Historial exportable. Se instala en 5 minutos.">
+  <!-- El lema ({{lema}}, {{#lema}}…{{/lema}} y {{^lema}}…{{/lema}}) sale de Configuración → Marca: lo pone la API al
+       servir la página (servidor/src/lib/lema.ts). La copia estática (si la API no responde) va sin lema. -->
+  <title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura de cámaras y heladeras</title>
+  <meta name="description" content="{{#lema}}{{lema}} {{/lema}}Centinela mide tu cámara o heladera minuto a minuto y te avisa al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial exportable.">
   <link rel="canonical" href="https://clientes.telemet.com.ar/martin">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f8">
@@ -15,8 +17,8 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="es_AR">
   <meta property="og:site_name" content="Centinela">
-  <meta property="og:title" content="Centinela: si tu cámara se sale de temperatura, te enterás al instante">
-  <meta property="og:description" content="Minuto a minuto, con aviso por WhatsApp o email. También si se corta la luz o el WiFi.">
+  <meta property="og:title" content="Centinela{{#lema}}: {{lema}}{{/lema}}">
+  <meta property="og:description" content="Tu cámara o heladera, minuto a minuto, con aviso al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial.">
   <meta property="og:url" content="https://clientes.telemet.com.ar/martin">
   <meta property="og:image" content="https://clientes.telemet.com.ar/martin/compartir.png">
   <meta property="og:image:width" content="1200">
@@ -68,8 +70,8 @@
       <div class="ancho portada-grilla">
         <div>
           <p class="antetitulo">Monitoreo de temperatura para cámaras y heladeras</p>
-          <h1>Si tu cámara se sale de temperatura, te enterás al instante. No el lunes.</h1>
-          <p class="bajada">Centinela mide minuto a minuto y te avisa por <strong>WhatsApp, por email o por los dos</strong>. También si se corta la luz o el WiFi y el equipo deja de reportar.</p>
+          <h1>{{#lema}}{{lema}}{{/lema}}{{^lema}}Lo que pasa con tu cámara, minuto a minuto.{{/lema}}</h1>
+          <p class="bajada">Centinela mide tu cámara o heladera minuto a minuto y, si se sale de rango, te avisa al instante por <strong>WhatsApp, por email o por los dos</strong>. También si se corta la luz o el WiFi y el equipo deja de reportar. Aunque no estés.</p>
           <div class="acciones">
             <a class="boton" href="/registro" data-registro>Registrate</a>
             <a class="enlace-suave" href="#como-funciona">Cómo funciona</a>
@@ -181,7 +183,8 @@
 
     <section class="cierre">
       <div class="ancho angosto">
-        <h2>Dormí tranquilo: si algo pasa, te avisa.</h2>
+        {{#lema}}<h2>{{lema}}</h2>
+        <p class="cierre-bajada">Dormí tranquilo: si algo pasa, te avisa.</p>{{/lema}}{{^lema}}<h2>Dormí tranquilo: si algo pasa, te avisa.</h2>{{/lema}}
         <a class="boton" href="/registro" data-registro>Registrate</a>
       </div>
     </section>

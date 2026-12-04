@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { urlParaAtribucion } from '../src/landing/atribucionLanding'
+import { aplicarLema } from '../../servidor/src/lib/lema'
 
 describe('atribución de la landing', () => {
   it('sin parámetros y sin sitio de referencia: canal martin escrito a mano', () => {
@@ -34,6 +35,23 @@ describe('contenido de la landing', () => {
     expect(texto).toContain('necesita wifi y electricidad')
     expect(texto).toContain('dejó de reportar')
     expect(texto).toContain('no certifica ninguna norma')
+  })
+  it('el lema (pedido del 04/12/2026) en el título, la descripción, el og:title, el hero y el cierre; el mensaje viejo ya no', () => {
+    expect(html).toContain('<title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura de cámaras y heladeras</title>')
+    expect(html).toContain('<meta name="description" content="{{#lema}}{{lema}} {{/lema}}Centinela mide')
+    expect(html).toContain('<meta property="og:title" content="Centinela{{#lema}}: {{lema}}{{/lema}}">')
+    expect(html).toContain('<h1>{{#lema}}{{lema}}{{/lema}}{{^lema}}')
+    expect(html).toContain('{{#lema}}<h2>{{lema}}</h2>')
+    expect(texto).not.toContain('si tu cámara se sale de temperatura, te enterás al instante')
+    // Lo que promete no cambia: minuto a minuto, aviso al instante e historial.
+    expect(texto).toContain('minuto a minuto')
+    expect(texto).toContain('te avisa al instante')
+    expect(texto).toContain('historial')
+  })
+  it('la copia estática (sin lema) no deja ninguna marca a la vista', () => {
+    expect(aplicarLema(html, '')).not.toContain('{{')
+    expect(aplicarLema(html, '')).toContain('<title>Centinela, monitoreo de temperatura de cámaras y heladeras</title>')
+    expect(aplicarLema(html, 'La tranquilidad de saber.')).toContain('<h1>La tranquilidad de saber.</h1>')
   })
   it('nunca: precio, "cumple con", ANMAT ni porcentajes; y no promete evitar la pérdida', () => {
     expect(texto).not.toMatch(/\$\s?\d|precio|cuesta|anmat|cumple con|\d+\s?%/)

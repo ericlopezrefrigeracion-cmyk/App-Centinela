@@ -15,15 +15,18 @@ import { manejadorErrores, noEncontrado } from './lib/errores'
 import { crearAlertaErrores } from './lib/alertaErrores'
 import { crearUsosIntegraciones } from './lib/integraciones'
 import { leerParametro } from './lib/parametros'
+import { conFirma } from './lib/firmaCorreo'
 
 export function crearApp(deps: Deps) {
   const integraciones = crearUsosIntegraciones()
-  // Cada email que sale (o falla) queda en el semáforo de Resend.
+  // Cada email que sale (o falla) queda en el semáforo de Resend. Y sale con la firma de la marca (nombre y lema de
+  // Configuración → Marca, pedido del 04/12/2026); si no se puede leer, sale igual, sin firma.
   const enviar = deps.correo.enviar
   const correo = {
     ...deps.correo,
     async enviar(m: Parameters<typeof enviar>[0]) {
-      try { const id = await enviar(m); integraciones.ok('resend'); return id } catch (e) { integraciones.error('resend', e); throw e }
+      const marca = await leerParametro(deps.db, 'marca').catch(() => null)
+      try { const id = await enviar(conFirma(m, marca)); integraciones.ok('resend'); return id } catch (e) { integraciones.error('resend', e); throw e }
     },
   }
   const ctx: Contexto = {

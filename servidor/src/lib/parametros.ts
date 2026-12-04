@@ -3,6 +3,7 @@
 import type { Cifrador } from './cifrado'
 import type { ConfigCodigos } from './codigosVerificacion'
 import type { ConfigDemo } from './demo'
+import type { MarcaTextos } from './lema'
 import { filas, una, type Consultor } from './db'
 
 /** Los secretos que se cargan en Integraciones (cifrados, nunca se devuelven). */
@@ -22,6 +23,10 @@ export const PARAMETROS_INICIALES = {
   // Casilla del personaje (ESTANDARES.md D5). Hoy en altoque.pro (dominio de Eric, ya verificado en Resend): el
   // dominio de la landing no se pudo sumar a Resend sin subir de plan (ver docs/PROGRESO.md). Editable.
   casilla: [{ direccion: 'martin@altoque.pro', nombre: 'Martín de Centinela' }] as DireccionCasilla[],
+  // La marca que se ve en los textos (pedido de Eric del 04/12/2026, Web-redes/docs/centinela-lema.md): el nombre y el
+  // lema. Los usan la landing /martin, la firma de cada email y la app de clientes (GET /api/marca). Editable en
+  // Configuración; lema vacío: no se muestra en ningún lado.
+  marca: { nombre: 'Centinela', lema: 'La tranquilidad de saber.' } as MarcaTextos,
   // A quién se avisa cada registro confirmado (y los errores 500).
   avisos: { para: 'ericlopezrefrigeracion@gmail.com' },
   // Medición: AltoqueAds (URL del ingreso de eventos) y el ID de Analytics (público; el secreto va en SECRETOS).

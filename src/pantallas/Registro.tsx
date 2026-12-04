@@ -9,12 +9,14 @@ import { C, FontSizes, FontWeights, Spacing, TOQUE } from '../lib/tema';
 import { avisarRegistro } from '../lib/medicionRegistro';
 import { guardarRegistroPendiente } from '../lib/registroPendiente';
 import { validarRegistro } from '../lib/validaciones';
+import { useLema } from '../lib/lema';
 
 type Clave = 'nombre' | 'apellido' | 'mail' | 'password' | 'confirmar' | 'telefono';
 
 export default function Registro() {
   const { registro } = useAuth();
   const navigate = useNavigate();
+  const lema = useLema();
   const [form, setForm] = useState<Record<Clave, string>>({ nombre: '', apellido: '', mail: '', password: '', confirmar: '', telefono: '' });
   const [cargando, setCargando] = useState(false);
   const set = (k: Clave, v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -50,7 +52,7 @@ export default function Registro() {
     <Desplazable estilo={s.scroll} estiloContenido={s.container}>
       <span style={e(s.logo)}>tele<span style={{ color: C.logoMet }}>met</span></span>
       <span style={e(s.title)}>Crear cuenta</span>
-      <span style={e(s.sub)}>Completá tus datos para empezar</span>
+      <span style={e(s.sub)}>{lema ? `${lema} Completá tus datos para empezar.` : 'Completá tus datos para empezar'}</span>
 
       <div style={e(s.row)}>
         <div style={e(s.field, { flex: 1, marginRight: 8 })}>

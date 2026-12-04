@@ -8,10 +8,12 @@ import { e, type Estilo } from '../lib/estilo';
 import { authService } from '../lib/servicios';
 import { C, FontSizes, FontWeights, Radius, Spacing, TOQUE } from '../lib/tema';
 import { validarLogin } from '../lib/validaciones';
+import { useLema } from '../lib/lema';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const lema = useLema();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -79,7 +81,7 @@ export default function Login() {
               <span style={e(s.logoMet)}>met</span>
             </div>
             <span style={e(s.logoSub)}>Centinela</span>
-            <span style={e(s.logoTagline)}>Monitoreo de temperatura 24/7</span>
+            <span style={e(s.logoTagline)}>{lema ?? 'Monitoreo de temperatura 24/7'}</span>
           </div>
 
           {/* Formulario */}

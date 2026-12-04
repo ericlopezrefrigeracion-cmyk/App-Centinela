@@ -8,6 +8,8 @@ import rateLimit from 'express-rate-limit'
 import type { Contexto } from '../contexto'
 import { confirmarRegistro, guardarRegistro } from '../lib/registros'
 import { cookieAtribucionDeLlegada } from '../lib/llegadaAtribucion'
+import { aplicarLema, lemaLimpio } from '../lib/lema'
+import { leerParametro } from '../lib/parametros'
 
 export function rutasPublicas(ctx: Contexto): Router {
   const r = Router()
@@ -20,6 +22,13 @@ export function rutasPublicas(ctx: Contexto): Router {
     let db = false
     try { await ctx.db.query('SELECT 1'); db = true } catch { /* sin base */ }
     res.status(db ? 200 : 503).json({ ok: db, db })
+  })
+
+  // Pedido del 04/12/2026: el nombre y el lema de la marca, para la app de clientes (lo muestra en el ingreso y el
+  // registro). Público y sin datos de nadie; cache corto.
+  r.get('/marca', async (_req, res) => {
+    const m = await leerParametro(ctx.db, 'marca')
+    res.set('Cache-Control', 'public, max-age=300').json({ nombre: m.nombre, lema: lemaLimpio(m.lema) || null })
   })
 
   r.post('/registro', limite, async (req, res) => {
@@ -37,9 +46,13 @@ export function rutasPublicas(ctx: Contexto): Router {
   r.get('/landing/:slug', async (req, res) => {
     const slug = String(req.params.slug)
     if (!/^[a-z0-9-]{1,40}$/.test(slug)) { res.status(404).end(); return }
+    // La plantilla (con las marcas del lema, la arma el build del sitio) con el lema de Configuración → Marca; si no
+    // está (un build de antes), el index.html tal cual.
     let html: string
     try {
-      html = await readFile(path.join(ctx.config.SITIO_DIR, slug, 'index.html'), 'utf8')
+      const dir = path.join(ctx.config.SITIO_DIR, slug)
+      const plantilla = await readFile(path.join(dir, 'plantilla.html'), 'utf8').catch(() => null)
+      html = plantilla !== null ? aplicarLema(plantilla, (await leerParametro(ctx.db, 'marca')).lema) : await readFile(path.join(dir, 'index.html'), 'utf8')
     } catch {
       res.status(404).end()
       return
