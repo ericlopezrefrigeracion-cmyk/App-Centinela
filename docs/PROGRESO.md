@@ -3,6 +3,30 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Cuenta de demostración, códigos de verificación y revisión de seguridad (04/12/2026, Web-redes/docs/centinela-correo-landing-demo.md)
+
+- **Seguridad ("clientes.telemet.com.ar abre el panel de Pedro Revol")**: revisado, **no hay fuga**. Sin sesión, `/`, `/equipo/1`
+  y `/alertas` llevan al ingreso (prueba con un navegador limpio: ningún pedido a la API de Telemet); el paquete publicado no
+  trae tokens ni datos; la API de Telemet responde 401 sin token (`/app/perfil`, `/app/equipos`, `/app/alertas`). Lo que se
+  vio fue una sesión guardada en el `localStorage` de ese navegador (alguien había entrado con esa cuenta). Por eso la
+  demostración tiene su propia app y sus propias claves de sesión (abajo).
+- **Cuenta de demostración** (`https://clientes.telemet.com.ar/demo`, usuario `demo@centinela.demo`): la misma app compilada
+  con `.env.demo` (`npm run build` arma también `dist/demo`, base `/demo/`) le habla a `/api/demo`
+  (`servidor/src/rutas/demoTelemet.ts`), una API simulada con la forma de la de Telemet. Datos 100 % simulados
+  (`servidor/src/lib/demo.ts`, una lectura por minuto calculada, sin guardar nada): Cámara de carnes (normal), Cámara de
+  lácteos (salida de rango hace 45 min y su alerta) y Freezer de helados (sin conexión hace 2 h y su alerta). Equipos,
+  rangos y escenarios: parámetro `demo`, editable en Configuración → Cuenta de demostración. Contraseña `DEMO_CLAVE` en el
+  `.env` (la genera el deploy) y cifrada en Web-redes → Integraciones (pasó por una tubería, sin mostrarse). No hay alta,
+  recuperación ni emails; lo que se cambia desde la app queda en memoria hasta reiniciar la API. En modo demo la app no
+  mide nada (no es un registro ni una visita) y guarda la sesión con el prefijo `centinela_demo_`. El deploy verifica
+  `/demo` (versión, noindex, que el paquete no apunte a api.telemet.com.ar) y que `/api/demo` rechace un ingreso inválido.
+- **Códigos de verificación en la casilla**: lo que llega de los servicios del parámetro `codigos` (Instagram, Facebook,
+  TikTok, YouTube/Google, Upload-Post, HeyGen, por dominio del remitente) con un código queda arriba de todo en la Casilla
+  (grande, "Copiar", "Ver email") durante las horas configuradas y se avisa por email a la dirección de Avisos
+  (`servidor/src/lib/codigosVerificacion.ts`, migración 002). Editable en Configuración → Códigos de verificación.
+- **Configurar equipo**: los campos de temperatura y el retardo tienen nombre accesible (`aria-label`); lo usa el medidor
+  de demostraciones de Web-redes.
+
 ## Landing /martin, registro medido, superadmin y casilla (04/12/2026, Parte B de Web-redes/docs/centinela-proyecto.md)
 
 - **Dominio elegido: ruta `https://clientes.telemet.com.ar/martin`** (en este VPS, A11). Por qué: es la única opción
@@ -132,9 +156,9 @@ TypeScript el 2026-11-19.
 - **Dominio mejor (decide Eric)**: dominio propio (compra) + Resend con un plan que admita un dominio más, con MX/SPF/
   DKIM/DMARC en el DNS del dominio. Alternativa sin compra: que Telemet cargue en Cloudflare los registros de Resend para
   `clientes.telemet.com.ar` (casilla `martin@clientes.telemet.com.ar`), también con el plan de Resend ampliado.
-- **Usuario de demostración** (Parte A): con la API actual no se pueden crear equipos con datos simulados: hace falta que
-  Telemet dé de alta una cuenta demo con 3 equipos virtuales (en rango, fuera de rango y desconectado) que reciban datos
-  simulados. Pedido detallado en Tareas de Eric.
+- ~~Usuario de demostración~~: resuelto el 04/12 con la API simulada propia (`/demo`), sin pedirle nada a Telemet.
+- **Dominio propio (decide Eric)**: no hay dominio de Centinela en este servidor; la casilla es `martin@altoque.pro`
+  (dominio de Eric ya verificado en Resend). Recomendado: seguir así hasta que Centinela tenga marca propia.
 - La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
   se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
 - Servidor (D3, pestaña con CPU/memoria/backups) no está en el superadmin: lo cubre el monitor por email.
