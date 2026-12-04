@@ -1,6 +1,6 @@
 # Imagen de la API de Centinela. Se arma en GitHub Actions (nunca en el VPS: tiene 512 MB) y se publica en GHCR
 # (ESTANDARES.md B1); el VPS solo la descarga. Contexto: la carpeta servidor/.
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS base
+FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS base
 RUN npm install -g npm@11.11.0
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -14,7 +14,7 @@ COPY tsconfig.json tsup.config.ts ./
 COPY src src
 RUN npm run build
 
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
 LABEL org.opencontainers.image.source="https://github.com/ericlopezrefrigeracion-cmyk/App-Centinela"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tzdata && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

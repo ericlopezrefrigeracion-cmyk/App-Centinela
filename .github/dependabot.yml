@@ -56,6 +56,14 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "America/Argentina/Buenos_Aires"
+    # Regla de Node (04/12/2026): en producción solo versiones LTS. Dependabot propone cada mayor apenas sale (las
+    # impares, como la 27, nunca son LTS, y las pares recién lo son en octubre), así que las mayores no se aceptan
+    # por acá: se pasa a mano cuando el calendario oficial (github.com/nodejs/Release, schedule.json) la marca
+    # "Active LTS", junto con el node-version del CI y el target de tsup. Node 26 (Lithium) es LTS activa desde el
+    # 28/10/2026 y se adoptó así. Los digest y parches de la misma mayor sí los trae Dependabot.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencias"
 
