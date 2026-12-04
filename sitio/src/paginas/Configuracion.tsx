@@ -6,7 +6,14 @@ import { Icono } from '../componentes/iconos'
 import { api } from '../lib/api'
 import type { Tema } from '../lib/tema'
 
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; medicion: { altoqueadsUrl: string; ga4MeasurementId: string } }
+interface Servicio { nombre: string; dominios: string[] }
+interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
+interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos }
+
+/** "instagram.com, mail.instagram.com" → ["instagram.com", "mail.instagram.com"] */
+export function dominiosDeTexto(t: string): string[] {
+  return t.split(/[s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean)
+}
 
 export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTema: (t: Tema) => void }) {
   const [c, setC] = useState<Config | null>(null)
@@ -43,6 +50,7 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
           <button type="button" className="boton boton-principal" onClick={() => void guardar({ casilla: c.casilla })}>Guardar direcciones</button>
         </div>
       </section>
+      <SeccionCodigos codigos={c.codigos} alCambiar={codigos => setC({ ...c, codigos })} alGuardar={() => void guardar({ codigos: c.codigos })} />
       <section className="tarjeta">
         <h2>Avisos</h2>
         <label htmlFor="avisos">Email que recibe cada registro nuevo y los errores</label>
@@ -59,5 +67,34 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
         <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ medicion: c.medicion })}>Guardar</button></div>
       </section>
     </>
+  )
+}
+
+/** Códigos de verificación: de qué servicios (por el dominio del remitente), cuántas horas quedan arriba y si se avisa. */
+function SeccionCodigos({ codigos, alCambiar, alGuardar }: { codigos: Codigos; alCambiar: (c: Codigos) => void; alGuardar: () => void }) {
+  const [textos, setTextos] = useState(() => codigos.servicios.map(s => s.dominios.join(', ')))
+  const cambiar = (i: number, campo: 'nombre' | 'dominios', v: string) => {
+    if (campo === 'dominios') setTextos(textos.map((t, j) => (j === i ? v : t)))
+    alCambiar({ ...codigos, servicios: codigos.servicios.map((s, j) => (j !== i ? s : campo === 'nombre' ? { ...s, nombre: v } : { ...s, dominios: dominiosDeTexto(v) })) })
+  }
+  return (
+    <section className="tarjeta">
+      <h2>Códigos de verificación</h2>
+      <p className="sub">Cuando un email de estos servicios trae un código, se muestra arriba de la Casilla y se avisa al email de Avisos.</p>
+      <label className="fila" style={{ gap: 8 }}><input type="checkbox" checked={codigos.avisar} onChange={e => alCambiar({ ...codigos, avisar: e.target.checked })} style={{ width: 'auto' }} /> Avisar por email cada código</label>
+      <label htmlFor="horas">Horas que el código queda arriba de la Casilla</label>
+      <input id="horas" inputMode="numeric" value={String(codigos.horas)} onChange={e => alCambiar({ ...codigos, horas: Number(e.target.value.replace(/D/g, '')) || 0 })} />
+      {codigos.servicios.map((s, i) => (
+        <div key={i} className="fila" style={{ alignItems: 'flex-end' }}>
+          <div style={{ flex: 1, minWidth: 150 }}><label htmlFor={`srv-${i}`}>Servicio</label><input id={`srv-${i}`} value={s.nombre} onChange={e => cambiar(i, 'nombre', e.target.value)} /></div>
+          <div style={{ flex: 2, minWidth: 200 }}><label htmlFor={`dom-${i}`}>Dominios del remitente (separados por coma)</label><input id={`dom-${i}`} value={textos[i] ?? ''} onChange={e => cambiar(i, 'dominios', e.target.value)} /></div>
+          <button type="button" className="boton boton-icono boton-peligro" aria-label={`Quitar ${s.nombre}`} onClick={() => { setTextos(textos.filter((_, j) => j !== i)); alCambiar({ ...codigos, servicios: codigos.servicios.filter((_, j) => j !== i) }) }}><Icono nombre="basura" /></button>
+        </div>
+      ))}
+      <div className="fila" style={{ marginTop: 10 }}>
+        <button type="button" className="boton" onClick={() => { setTextos([...textos, '']); alCambiar({ ...codigos, servicios: [...codigos.servicios, { nombre: '', dominios: [] }] }) }}><Icono nombre="mas" /> Agregar servicio</button>
+        <button type="button" className="boton boton-principal" onClick={alGuardar}>Guardar</button>
+      </div>
+    </section>
   )
 }

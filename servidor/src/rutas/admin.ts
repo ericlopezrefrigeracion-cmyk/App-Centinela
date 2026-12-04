@@ -111,8 +111,14 @@ export function rutasAdmin(ctx: Contexto): Router {
       hilos.set(clave, h)
     }
     const bandeja = [...hilos.values()].filter(h => !h.archivado)
+    // Códigos de verificación de las últimas horas (de todas las direcciones), arriba de todo.
+    const { horas } = await leerParametro(db, 'codigos')
+    const codigos = await filas<FilaMensaje>(db,
+      "SELECT * FROM mensajes_casilla WHERE codigo IS NOT NULL AND archivado_en IS NULL AND creado_en > now() - make_interval(hours => $1) ORDER BY creado_en DESC LIMIT 20",
+      [horas])
     res.json({
       direccion: casilla, conectada,
+      codigos: codigos.map(m => ({ id: m.id, servicio: m.codigo_servicio, codigo: m.codigo, casilla: m.casilla, asunto: m.asunto, llego: isoDeInstante(m.creado_en) })),
       direcciones: direcciones.map(d => ({ ...d, sinLeer: Number(sinLeerPorDireccion.find(x => x.casilla === d.direccion)?.n ?? 0) })),
       sinLeer: bandeja.reduce((s, h) => s + h.sinLeer, 0), archivados: hilos.size - bandeja.length,
       hilos: verArchivados ? [...hilos.values()].filter(h => h.archivado) : bandeja,
@@ -256,13 +262,21 @@ export function rutasAdmin(ctx: Contexto): Router {
 
   // ─── Configuración (parámetros) ──────────────────────────────────────────────────────────
   r.get('/configuracion', async (_req, res) => {
-    const [casilla, avisos, medicion] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion')])
-    res.json({ casilla, avisos, medicion })
+    const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
+    res.json({ casilla, avisos, medicion, codigos })
   })
 
   const configSchema = z.object({
     casilla: z.array(z.object({ direccion: z.string().trim().toLowerCase().email(), nombre: z.string().trim().min(1).max(80) })).min(1, 'La casilla necesita al menos una dirección').max(10).optional(),
     avisos: z.object({ para: z.string().trim().toLowerCase().email() }).optional(),
+    codigos: z.object({
+      avisar: z.boolean(),
+      horas: z.number().int().min(1).max(720),
+      servicios: z.array(z.object({
+        nombre: z.string().trim().min(1).max(60),
+        dominios: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+.[a-z]{2,}$/, 'Dominio inválido')).min(1).max(10),
+      })).max(30),
+    }).optional(),
     medicion: z.object({ altoqueadsUrl: z.string().trim().url(), ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
   })
 
@@ -271,6 +285,7 @@ export function rutasAdmin(ctx: Contexto): Router {
     if (d.casilla) await guardarParametro(db, 'casilla', d.casilla)
     if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
+    if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
     await bitacora(req, 'configuracion_editada', 'parametros', null, { ...d })
     res.json({ ok: true })
   })

@@ -9,7 +9,8 @@ import { api } from '../lib/api'
 import { fechaHora } from '../lib/fecha'
 
 interface Hilo { id: string; con: string; asunto: string; ultimo: string; extracto: string; cantidad: number; sinLeer: number }
-interface Bandeja { direccion: string; conectada: boolean; direcciones: { direccion: string; nombre: string; sinLeer: number }[]; sinLeer: number; archivados: number; hilos: Hilo[] }
+interface CodigoRecibido { id: string; servicio: string; codigo: string; casilla: string; asunto: string; llego: string }
+interface Bandeja { direccion: string; conectada: boolean; codigos: CodigoRecibido[]; direcciones: { direccion: string; nombre: string; sinLeer: number }[]; sinLeer: number; archivados: number; hilos: Hilo[] }
 interface Mensaje { id: string; direccion: 'entrante' | 'saliente'; de: string; para: string; asunto: string; texto: string; creadoEn: string; adjuntos: { id: string; nombre: string | null; tipo: string }[] }
 interface Conversacion { casilla: string; con: string; asunto: string; archivado: boolean; mensajes: Mensaje[] }
 
@@ -50,6 +51,7 @@ export function Casilla({ alCambiar }: { alCambiar: () => void }) {
       </div>
       {error && <p className="aviso aviso-error" role="alert">{error}</p>}
       {bandeja && !bandeja.conectada && <p className="aviso aviso-info">La casilla todavía no está conectada: andá a Integraciones → Casilla → "Conectar".</p>}
+      {bandeja && bandeja.codigos.length > 0 && <Codigos codigos={bandeja.codigos} alAbrir={id => void abrir(id)} />}
       <div className="filtros" role="group" aria-label="Dirección">
         {bandeja?.direcciones.map(d => (
           <button key={d.direccion} type="button" className="filtro" aria-pressed={actual === d.direccion} onClick={() => { setDireccion(d.direccion); setAbierta(null) }}>
@@ -126,5 +128,33 @@ function Redactar({ desde, para: paraInicial = '', asunto: asuntoInicial = '', r
         {alCancelar && <button type="button" className="boton" onClick={alCancelar}>Cancelar</button>}
       </div>
     </div>
+  )
+}
+
+/** Códigos de verificación de las últimas horas, arriba de todo y bien grandes, con "Copiar". */
+function Codigos({ codigos, alAbrir }: { codigos: CodigoRecibido[]; alAbrir: (id: string) => void }) {
+  const [copiado, setCopiado] = useState('')
+  async function copiar(c: CodigoRecibido) {
+    try { await navigator.clipboard.writeText(c.codigo); setCopiado(c.id) } catch { setCopiado('') }
+  }
+  return (
+    <section className="tarjeta codigos" aria-label="Códigos de verificación">
+      <h2>Códigos de verificación</h2>
+      <ul className="codigos-lista">
+        {codigos.map(c => (
+          <li key={c.id} className="codigo-fila">
+            <div>
+              <span className="codigo-servicio">{c.servicio}</span>
+              <span className="sub chico" style={{ display: 'block' }}>{c.casilla} · {fechaHora(c.llego)}</span>
+            </div>
+            <span className="codigo-numero" aria-label={`Código ${c.codigo.split('').join(' ')}`}>{c.codigo}</span>
+            <div className="fila">
+              <button type="button" className="boton boton-principal" onClick={() => void copiar(c)}>{copiado === c.id ? 'Copiado' : 'Copiar'}</button>
+              <button type="button" className="boton" onClick={() => alAbrir(c.id)}>Ver email</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

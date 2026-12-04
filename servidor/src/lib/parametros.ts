@@ -1,6 +1,7 @@
 // Parámetros editables desde el panel y secretos cifrados (Integraciones). Nada fijo en el código: lo de entrada lo
 // carga el seed (idempotente) y después se cambia desde el superadmin.
 import type { Cifrador } from './cifrado'
+import type { ConfigCodigos } from './codigosVerificacion'
 import { filas, una, type Consultor } from './db'
 
 /** Los secretos que se cargan en Integraciones (cifrados, nunca se devuelven). */
@@ -24,6 +25,20 @@ export const PARAMETROS_INICIALES = {
   avisos: { para: 'ericlopezrefrigeracion@gmail.com' },
   // Medición: AltoqueAds (URL del ingreso de eventos) y el ID de Analytics (público; el secreto va en SECRETOS).
   medicion: { altoqueadsUrl: 'https://ads.altoque.pro/api/ingest/events', ga4MeasurementId: '' },
+  // Códigos de verificación de las redes (lib/codigosVerificacion.ts): de qué remitentes se buscan, cuántas horas
+  // quedan arriba de la Casilla y si se avisa por email. Editable en Configuración.
+  codigos: {
+    avisar: true,
+    horas: 24,
+    servicios: [
+      { nombre: 'Instagram', dominios: ['instagram.com'] },
+      { nombre: 'Facebook', dominios: ['facebookmail.com', 'facebook.com', 'meta.com'] },
+      { nombre: 'TikTok', dominios: ['tiktok.com', 'tiktokv.com'] },
+      { nombre: 'YouTube / Google', dominios: ['google.com', 'youtube.com'] },
+      { nombre: 'Upload-Post', dominios: ['upload-post.com'] },
+      { nombre: 'HeyGen', dominios: ['heygen.com'] },
+    ],
+  } as ConfigCodigos,
 }
 export type Parametros = typeof PARAMETROS_INICIALES
 export type ClaveParametro = keyof Parametros

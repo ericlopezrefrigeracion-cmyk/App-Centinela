@@ -10,6 +10,7 @@ import { Resend } from 'resend'
 import type { Contexto } from '../contexto'
 import { textoPlano, type Recibido } from './correo'
 import { una } from './db'
+import { detectarCodigo } from './codigosVerificacion'
 import { leerParametro } from './parametros'
 
 const MAXIMO_TEXTO = 100_000
@@ -33,6 +34,7 @@ export interface FilaMensaje {
   id: string; direccion: 'entrante' | 'saliente'; casilla: string; resend_id: string | null; de: string; para: string; cc: string | null
   asunto: string; texto: string | null; message_id: string | null; en_respuesta_a: string | null; referencias: string | null
   adjuntos: AdjuntoCasilla[]; leido_en: Date | null; archivado_en: Date | null; creado_en: Date
+  codigo: string | null; codigo_servicio: string | null
 }
 
 /** La dirección de un "Nombre <email>" (o el email solo), en minúsculas. */
@@ -114,11 +116,33 @@ export async function guardarRecibido(ctx: Contexto, e: EventoRecibido): Promise
     ctx.log.warn({ err }, 'No se pudo leer el contenido de un email recibido (¿la API key no tiene acceso completo?)')
   }
   const adjuntos: AdjuntoCasilla[] = (d.attachments ?? []).map(a => ({ id: a.id, nombre: a.filename ?? null, tipo: a.content_type, tamanio: a.size ?? null }))
+  const texto = recibido ? textoDeRecibido(recibido) : null
+  const config = await leerParametro(ctx.db, 'codigos')
+  const hallado = detectarCodigo({ de: d.from, asunto: d.subject ?? '', texto }, config.servicios)
   const r = await ctx.db.query(
-    `INSERT INTO mensajes_casilla (direccion, casilla, resend_id, de, para, cc, asunto, texto, message_id, en_respuesta_a, referencias, adjuntos)
-     VALUES ('entrante', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (resend_id) DO NOTHING`,
-    [casilla, d.email_id, d.from, d.to.join(', '), d.cc?.length ? d.cc.join(', ') : null, d.subject ?? '', recibido ? textoDeRecibido(recibido) : null,
-      d.message_id ?? null, recibido?.encabezados['in-reply-to'] ?? null, recibido?.encabezados['references'] ?? null, JSON.stringify(adjuntos)],
+    `INSERT INTO mensajes_casilla (direccion, casilla, resend_id, de, para, cc, asunto, texto, message_id, en_respuesta_a, referencias, adjuntos, codigo, codigo_servicio)
+     VALUES ('entrante', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (resend_id) DO NOTHING`,
+    [casilla, d.email_id, d.from, d.to.join(', '), d.cc?.length ? d.cc.join(', ') : null, d.subject ?? '', texto,
+      d.message_id ?? null, recibido?.encabezados['in-reply-to'] ?? null, recibido?.encabezados['references'] ?? null, JSON.stringify(adjuntos),
+      hallado?.codigo ?? null, hallado?.servicio ?? null],
   )
-  return { nuevo: (r.rowCount ?? 0) > 0 }
+  const nuevo = (r.rowCount ?? 0) > 0
+  if (nuevo && hallado && config.avisar) await avisarCodigo(ctx, casilla, hallado.servicio, hallado.codigo)
+  return { nuevo }
+}
+
+/** Aviso a Eric (la dirección de avisos de Configuración) con el código, para copiarlo. Nunca frena el webhook. */
+async function avisarCodigo(ctx: Contexto, casilla: string, servicio: string, codigo: string): Promise<void> {
+  try {
+    const { para } = await leerParametro(ctx.db, 'avisos')
+    await ctx.correo.enviar({
+      para,
+      asunto: `Código de ${servicio} para ${casilla}: ${codigo}`,
+      html: `<p>Llegó un código de verificación de <strong>${escapar(servicio)}</strong> a ${escapar(casilla)}:</p>`
+        + `<p style="font-size:28px;font-weight:700;letter-spacing:4px">${escapar(codigo)}</p>`
+        + '<p>También está arriba de todo en la Casilla del superadmin de Centinela: https://clientes.telemet.com.ar/admin</p>',
+    })
+  } catch (err) {
+    ctx.log.warn({ err, servicio }, 'No se pudo avisar el código de verificación')
+  }
 }

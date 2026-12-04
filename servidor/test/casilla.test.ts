@@ -74,3 +74,32 @@ describe('casilla', () => {
     expect(otra.body.sinLeer).toBe(0)
   })
 })
+
+describe('códigos de verificación', () => {
+  it('el código queda arriba de la casilla y se le avisa a Eric por email', async () => {
+    const e = evento('martin@altoque.pro', '271845 es tu código de Instagram')
+    a.correo.recibidos.set(e.emailId, { texto: 'Alguien intentó crear una cuenta.', html: null, encabezados: {} })
+    const antes = a.correo.enviados.length
+    await webhook(e.cuerpo, firmar(e.cuerpo)).expect(200)
+    // Resend reintenta: el aviso sale una sola vez.
+    await webhook(e.cuerpo, firmar(e.cuerpo)).expect(200)
+    const avisos = a.correo.enviados.slice(antes)
+    expect(avisos).toHaveLength(1)
+    expect(avisos[0]!.asunto).toBe('Código de Instagram para martin@altoque.pro: 271845')
+    expect(avisos[0]!.para).toBe('ericlopezrefrigeracion@gmail.com')
+    const bandeja = await request(a.app).get('/api/admin/casilla').set('Cookie', cookies).expect(200)
+    expect(bandeja.body.codigos[0]).toMatchObject({ servicio: 'Instagram', codigo: '271845', casilla: 'martin@altoque.pro' })
+  })
+
+  it('con el aviso apagado en Configuración, el código se muestra pero no se manda email', async () => {
+    const conf = await request(a.app).get('/api/admin/configuracion').set('Cookie', cookies).expect(200)
+    await request(a.app).put('/api/admin/configuracion').set('Cookie', cookies).send({ codigos: { ...conf.body.codigos, avisar: false } }).expect(200)
+    const e = evento('martin@altoque.pro', '993120 es tu código de Instagram')
+    a.correo.recibidos.set(e.emailId, { texto: '', html: null, encabezados: {} })
+    const antes = a.correo.enviados.length
+    await webhook(e.cuerpo, firmar(e.cuerpo)).expect(200)
+    expect(a.correo.enviados.length).toBe(antes)
+    const bandeja = await request(a.app).get('/api/admin/casilla').set('Cookie', cookies).expect(200)
+    expect(bandeja.body.codigos.map((c: { codigo: string }) => c.codigo)).toContain('993120')
+  })
+})

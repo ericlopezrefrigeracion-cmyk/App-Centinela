@@ -121,3 +121,11 @@ textarea { min-height: 110px; resize: vertical; }
 
 /* Tirar para actualizar (D6): colores del tema */
 :root { --tpa-fondo: var(--tarjeta); --tpa-texto: var(--texto-sub); --tpa-listo: var(--verde); --tpa-borde: var(--borde); --tpa-sombra: rgba(0, 0, 0, 0.3); }
+
+/* Códigos de verificación arriba de la Casilla */
+.codigos { border-color: var(--marca); }
+.codigos-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.codigo-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--borde); }
+.codigo-fila:first-child { border-top: 0; padding-top: 0; }
+.codigo-servicio { font-weight: 700; }
+.codigo-numero { font-size: 2rem; font-weight: 800; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; color: var(--texto); user-select: all; }
