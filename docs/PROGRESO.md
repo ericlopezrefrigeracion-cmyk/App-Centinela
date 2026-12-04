@@ -3,6 +3,35 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Landing /martin, registro medido, superadmin y casilla (04/12/2026, Parte B de Web-redes/docs/centinela-proyecto.md)
+
+- **Dominio elegido: ruta `https://clientes.telemet.com.ar/martin`** (en este VPS, A11). Por qué: es la única opción
+  sin terceros (el DNS de telemet.com.ar está en Cloudflare y lo administra Telemet; un subdominio o un dominio propio
+  necesitan DNS o compra) y la landing queda en el mismo origen que `/registro`: la cookie de atribución llega sola y no
+  hace falta CORS de la API de Telemet. Mejor a futuro: un dominio propio de Eric (p. ej. centinelafrio.com.ar) con la
+  casilla en ese dominio; ver "Pendientes".
+- **Registro**: la cuenta la sigue creando la API de Telemet (`POST /auth/registro`, la que usa la app). La app avisa a
+  la API propia (`POST /api/registro`: nombre, mail, teléfono; la atribución sale de la cookie `ak_atrib` de la landing,
+  primer contacto, F1/F2). Al verificar el email la app entra sola y manda el token de acceso una vez
+  (`POST /api/registro/confirmar`): el servidor pregunta `GET /app/perfil` a Telemet (solo lectura), y si ese mail tenía
+  un registro pendiente lo confirma y lo cuenta: evento `registro` a AltoqueAds (proyecto "centinela", canal "Martín",
+  utm_campaign `martin`, red = utm_source) y `sign_up` a GA4 por Measurement Protocol (cola `altoqueads_cola`). Un
+  cliente de antes que inicia sesión no cuenta nada. El token no se guarda ni se loguea. Aviso por email al superadmin.
+- **Landing** (`sitio/martin/index.html`, `sitio/src/landing/`): estática, indexable, canonical, OG, JSON-LD (Product
+  + FAQPage), sitemap, FAQ honestas, botón "Registrate" → `/registro`. Quien escribe `/martin` a mano (sin referente
+  externo) cuenta como `utm_source=martin`. GA4 `G-8RZ81W5V2G` (propiedad 567397312, creada por AltoqueAds) en la meta
+  `ga4`; sin aviso de cookies (F13).
+- **API propia** (`servidor/`): Express + Postgres (pg, migraciones SQL propias, `timestamptz` en todo), imagen en GHCR,
+  superadmin único con Google Authenticator obligatorio (D1), bitácora inmutable (D2), integraciones cifradas con
+  semáforo (D4), casilla (D5), alerta de errores 500 (E4), backup cifrado local (E6, `backup/`), monitor (E3).
+- **Superadmin** `https://clientes.telemet.com.ar/admin` (`sitio/`): Registros (seguimiento, notas, prueba, borrar),
+  Casilla, Integraciones, Configuración (direcciones de la casilla, avisos, medición, tema) y Actividad. Menú lateral
+  común (D11), tirar para actualizar (D6), temas (G1).
+- **Casilla del personaje: `martin@altoque.pro`** (editable en Configuración). El dominio de la landing no se pudo
+  sumar a Resend: el plan llegó al límite de dominios (3). Funciona en cuanto se carga la API key de Resend de
+  Centinela en Integraciones y se toca "Conectar" (Tareas de Eric).
+- **Host mixto**: robots solo bloquea `/api/`; la app, `/admin` y `/api` con `X-Robots-Tag: noindex`; `/martin` sin.
+
 ## Estado (al 2026-11-21)
 
 - **Pantallas** (`src/pantallas/`): Equipos (estado, ordenados por urgencia, resumen), Detalle de equipo (gráfico SVG
@@ -87,6 +116,19 @@ TypeScript el 2026-11-19.
   la app (manifest y apple-touch-icon) no cambiaron.
 
 ## Pendientes conocidos
+
+- **Casilla y correo**: falta la API key de Resend de Centinela (Eric la crea y la pega en Integraciones; después
+  "Conectar" crea el webhook). Hasta entonces no salen los avisos de registro ni las alertas, y la casilla no recibe.
+- **Dominio mejor (decide Eric)**: dominio propio (compra) + Resend con un plan que admita un dominio más, con MX/SPF/
+  DKIM/DMARC en el DNS del dominio. Alternativa sin compra: que Telemet cargue en Cloudflare los registros de Resend para
+  `clientes.telemet.com.ar` (casilla `martin@clientes.telemet.com.ar`), también con el plan de Resend ampliado.
+- **Usuario de demostración** (Parte A): con la API actual no se pueden crear equipos con datos simulados: hace falta que
+  Telemet dé de alta una cuenta demo con 3 equipos virtuales (en rango, fuera de rango y desconectado) que reciban datos
+  simulados. Pedido detallado en Tareas de Eric.
+- La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
+  se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
+- Servidor (D3, pestaña con CPU/memoria/backups) no está en el superadmin: lo cubre el monitor por email.
+- Backups solo en el servidor (DESTINO=local); para subirlos a Spaces hacen falta credenciales.
 
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.
