@@ -260,6 +260,14 @@ export function insertarBloque(html: string, bloque: string, marca: string = MAR
 
 // ─── Navegador: medición del clic ─────────────────────────────────────────────────────────
 
+// Tipos mínimos del navegador: el módulo también compila en servidores sin la librería "dom" de TypeScript (como
+// atribucion-anuncios). Dentro de un módulo tapan a los globales, así que en un front con "dom" compila igual.
+interface ElementoClicRed { closest?(selector: string): ElementoClicRed | null; getAttribute(nombre: string): string | null }
+declare const document: { addEventListener(tipo: 'click', fn: (ev: { target: unknown }) => void, captura: boolean): void }
+declare const window: unknown
+declare const location: { pathname: string }
+declare const navigator: { sendBeacon?: (url: string, datos: Blob) => boolean }
+
 export interface ConfigClicRed {
   /**
    * El backend propio que reenvía el evento a AltoqueAds con su token (mismo sitio: sin CORS), por sendBeacon con
@@ -292,7 +300,7 @@ export function escucharClicsRed(cfg: ConfigClicRed): void {
   }
   document.addEventListener('click', function (ev) {
     try {
-      var t = ev.target as Element | null
+      var t = ev.target as ElementoClicRed | null
       var a = t && t.closest ? t.closest('[data-redes-proyecto] a[data-red]') : null
       if (!a) return
       var red = (a.getAttribute('data-red') || '').slice(0, 30)
