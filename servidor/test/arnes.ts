@@ -44,6 +44,8 @@ export async function crearArnes(o: { fetch?: typeof fetch; env?: Record<string,
     APP_URL: 'https://clientes.telemet.com.ar', TELEMET_API_URL: 'https://api.telemet.prueba',
     // Lo publicado del sitio (las landings que sirve la API): una carpeta temporal por archivo de tests.
     SITIO_DIR: mkdtempSync(join(tmpdir(), 'sitio-')),
+    // Las redes del pie de las landings: un dominio reservado (.invalid), así ningún test sale a Web-redes de verdad.
+    REDES_URL: 'https://redes.invalid/api/publico/redes/centinela',
     ...o.env,
   })
   const correo = crearCorreoMemoria()

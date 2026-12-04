@@ -16,6 +16,7 @@ import { crearAlertaErrores } from './lib/alertaErrores'
 import { crearUsosIntegraciones } from './lib/integraciones'
 import { leerParametro } from './lib/parametros'
 import { conFirma } from './lib/firmaCorreo'
+import { crearRedesCentinela } from './lib/redesLanding'
 
 export function crearApp(deps: Deps) {
   const integraciones = crearUsosIntegraciones()
@@ -31,6 +32,10 @@ export function crearApp(deps: Deps) {
   }
   const ctx: Contexto = {
     ...deps, correo, integraciones, fetch: deps.fetch ?? fetch,
+    // Las redes del pie de las landings: se refrescan solas en segundo plano (index.ts las inicia al arrancar).
+    redes: deps.redes ?? crearRedesCentinela({
+      url: deps.config.REDES_URL, db: deps.db, fetch: deps.fetch ?? fetch, avisar: motivo => deps.log.warn({ redes: deps.config.REDES_URL }, motivo),
+    }),
     sesiones: crearSesiones(deps.db, { jwtSecret: deps.config.JWT_SECRET, produccion: deps.config.NODE_ENV === 'production' }),
   }
 

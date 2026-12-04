@@ -4,6 +4,7 @@
 import './landing.css'
 import { capturarAtribucion } from '../../../servidor/src/lib/altoqueads/navegador'
 import { urlParaAtribucion } from './atribucionLanding'
+import { escucharClicsRed } from '../../../servidor/src/lib/redesProyecto'
 
 let almacen: Storage | null = null
 try { almacen = window.localStorage } catch { /* bloqueado */ }
@@ -31,3 +32,8 @@ if (/^G-[A-Z0-9]+$/.test(id)) {
   s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`
   document.head.appendChild(s)
 }
+
+// Clics a las redes del pie (el bloque lo pone el servidor con los datos de Web-redes, ESTANDARES F16): evento
+// 'clic_red' con la red a GA4 (gtag, si está) y a AltoqueAds por la API propia (mismo sitio, sin CORS; el CSP solo
+// permite scripts propios: va dentro de este JS).
+escucharClicsRed({ endpoint: '/api/clic-red' })

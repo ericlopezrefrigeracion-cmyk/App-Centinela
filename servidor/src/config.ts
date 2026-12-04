@@ -26,6 +26,11 @@ const esquema = z.object({
    * las landings (/martin) para poner la cookie del primer contacto al llegar desde un anuncio (ESTANDARES F15).
    */
   SITIO_DIR: z.string().min(1).default('/var/www/sitio'),
+  /**
+   * Las redes del proyecto para el pie de las landings (Web-redes, endpoint público de solo lectura; ESTANDARES F16).
+   * Si no responde, la landing sale igual, con lo último que había o sin el bloque.
+   */
+  REDES_URL: z.string().url().default('https://redes.altoque.pro/api/publico/redes/centinela'),
   /** Contraseña de la cuenta de demostración (rutas/demoTelemet.ts). La genera el deploy; sin ella nadie entra a la demo. */
   DEMO_CLAVE: z.string().min(12).optional(),
   /** El superadmin que crea el seed (Eric). Entra la primera vez con "Olvidé mi contraseña". */

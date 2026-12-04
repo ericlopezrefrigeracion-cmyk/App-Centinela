@@ -26,6 +26,8 @@ function cliente(ctx: Contexto, c: ConfigMedicion) {
   return crearClienteAltoqueads({
     url: c.url, token: c.token ?? '', ga4: c.ga4, cola: crearColaPg(ctx.db, ahoraMs), ahoraMs, isoDeMs, fetch: ctx.fetch,
     log: (mensaje, datos) => ctx.log.warn(datos ?? {}, mensaje),
+    // El clic a una red ya lo manda a GA4 el navegador (gtag 'clic_red'): por Measurement Protocol saldría doble.
+    sinGa4: ['clic_red'],
   })
 }
 
@@ -33,6 +35,16 @@ function cliente(ctx: Contexto, c: ConfigMedicion) {
 export async function medirRegistro(ctx: Contexto, r: { id: string; atribucion: Atribucion | null; confirmadoMs: number }): Promise<void> {
   const c = await configMedicion(ctx)
   await cliente(ctx, c).registrar({ id: `registro:${r.id}`, tipo: 'registro', usuario: r.id, orderId: r.id, atribucion: r.atribucion, ocurridoMs: r.confirmadoMs })
+}
+
+/**
+ * Encola el clic a una red del pie de una landing (ESTANDARES F16): tipo "clic_red" con la red como subtipo, la landing
+ * donde fue el clic y el primer contacto de la cookie ak_atrib. AltoqueAds no lo sube a Google Ads (no es conversión).
+ */
+export async function medirClicRed(ctx: Contexto, c: { id: string; red: string; landing: string | null; atribucion: Atribucion | null }): Promise<void> {
+  const cfg = await configMedicion(ctx)
+  const atribucion: Atribucion | null = c.landing ? { ...(c.atribucion ?? {}), landing: c.landing } : c.atribucion
+  await cliente(ctx, cfg).registrar({ id: `clic_red:${c.id}`, tipo: 'clic_red', subtipo: c.red, atribucion })
 }
 
 /** Una vuelta de la cola (cada minuto). Sin token de AltoqueAds, lo pendiente espera en la cola. */

@@ -8,6 +8,7 @@ import type { Cifrador } from './lib/cifrado'
 import type { Sesiones } from './auth/sesiones'
 import type { UsosIntegraciones } from './lib/integraciones'
 import type { AlertaErrores } from './lib/alertaErrores'
+import type { FuenteRedes } from './lib/redesProyecto'
 
 export interface Deps {
   config: Config
@@ -18,12 +19,15 @@ export interface Deps {
   /** fetch para hablar con Telemet, AltoqueAds y GA4 (los tests pasan uno falso). */
   fetch?: typeof fetch
   alertaErrores?: AlertaErrores
+  /** Las redes del proyecto (Web-redes) para el pie de las landings; si no viene, la arma crearApp con REDES_URL. */
+  redes?: FuenteRedes
 }
 
 export interface Contexto extends Deps {
   fetch: typeof fetch
   sesiones: Sesiones
   integraciones: UsosIntegraciones
+  redes: FuenteRedes
 }
 
 declare global {

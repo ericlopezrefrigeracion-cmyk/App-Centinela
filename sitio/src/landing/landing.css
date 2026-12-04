@@ -132,3 +132,13 @@ details p { padding: 0 16px 14px; color: var(--texto-sub); margin: 0; }
 .pie { border-top: 1px solid var(--borde); padding: 28px 0 40px; color: var(--texto-sub); font-size: 0.95rem; }
 .pie a { color: var(--texto); }
 .ia { font-size: 0.9rem; }
+
+/* Redes del proyecto en el pie (las pone el servidor con los datos de Web-redes, ESTANDARES F16). */
+.redes-proyecto { margin-top: 20px; }
+.redes-proyecto__personaje + .redes-proyecto__personaje { margin-top: 14px; }
+.redes-proyecto__texto { margin: 0 0 10px; color: var(--texto-sub); }
+.redes-proyecto__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pie .redes-proyecto__enlace { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--borde); border-radius: 999px; background: var(--tarjeta); color: var(--texto); text-decoration: none; font-weight: 600; }
+.pie .redes-proyecto__enlace:hover { border-color: var(--marca); }
+.pie .redes-proyecto__enlace:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.redes-proyecto__icono { flex: none; }

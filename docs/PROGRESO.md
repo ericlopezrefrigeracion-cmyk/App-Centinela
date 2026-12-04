@@ -3,6 +3,24 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Redes del proyecto en el pie de la landing (04/12/2026, Web-redes/docs/enlaces-redes-landings.md, ESTANDARES F16)
+
+- Única landing pública: `/martin` (la sirve la API; si no responde, Nginx sirve la estática). Las demás páginas del
+  dominio son la app, `/demo` y `/admin` (privadas, sin bloque).
+- Datos solo de Web-redes: `GET https://redes.altoque.pro/api/publico/redes/centinela` (`REDES_URL`, con ese valor por
+  defecto). Módulo común `servidor/src/lib/redesProyecto.ts` (copia tal cual de `plantillas/redes-proyecto`);
+  lo propio en `servidor/src/lib/redesLanding.ts`: íconos SVG de trazo (instagram, tiktok, youtube, facebook y enlace
+  genérico), copia del último dato en `parametros` (clave `redes_copia`; la API no tiene volumen con escritura) y
+  `aplicarRedes` (bloque en la marca `<!--redes-proyecto-->` del pie y `sameAs` en el JSON-LD). Refresco en segundo
+  plano cada 10 min (se inicia en `index.ts`); si Web-redes no responde, sale con lo último o sin el bloque.
+- JSON-LD de `/martin`: se sumó un nodo `Organization` (Centinela) que recibe el `sameAs`; el `Product` queda igual.
+- La copia estática (caída de la API) sale sin bloque: la marca es un comentario HTML.
+- Clic: `escucharClicsRed` dentro de `sitio/src/landing/landing.ts` (CSP solo `'self'`): GA4 `clic_red` con `red`
+  (gtag) y `POST /api/clic-red` (límite 60 cada 15 min por IP, cuerpo de hasta 2 KB) que encola
+  `{ id: 'clic_red:<uuid>', tipo: 'clic_red', subtipo: <red>, landing, ...primer contacto de ak_atrib }` para AltoqueAds
+  (cola de medición; `sinGa4: ['clic_red']` para no duplicar GA4). No es conversión de Google Ads.
+- Tests: `servidor/test/redesProyecto.test.ts` (los de la plantilla) y `servidor/test/redesLanding.test.ts`.
+
 ## Para todo lo que depende de una temperatura, no solo cámaras y heladeras (04/12/2026, Web-redes/docs/centinela-todo-lo-que-depende-de-temperatura.md)
 
 Tests: `servidor/test/casos.test.ts`, `servidor/test/demo.test.ts`, `sitio/test/landing.test.ts`, `sitio/test/configuracionCodigos.test.ts`.

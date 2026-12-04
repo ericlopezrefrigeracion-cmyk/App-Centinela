@@ -29,6 +29,10 @@ const app = crearApp({ config, log, db, correo: crearCorreoResend(config.RESEND_
 const servidor = app.listen(config.PORT, () => log.info({ puerto: config.PORT }, 'API escuchando'))
 const ctx = app.contexto
 
+// Las redes del proyecto (Web-redes) para el pie de las landings: la copia guardada y un primer pedido, sin esperar
+// (la landing sale igual mientras tanto).
+void ctx.redes.iniciar()
+
 await cargarIntegraciones(ctx).catch(err => log.error({ err }, 'No se pudieron cargar las integraciones'))
 
 // Casilla: se conecta sola (webhook único e idempotente) y se sincroniza contra Resend al arrancar (cada deploy) y
