@@ -68,7 +68,8 @@ describe('API simulada (/api/demo)', () => {
     const eqs = await request(a.app).get('/api/demo/app/equipos').set(auth).expect(200)
     expect(eqs.body.map((x: { equipo: { id: string } }) => x.equipo.id)).toEqual(['DEMO-01', 'DEMO-02', 'DEMO-03'])
     expect(eqs.body[1].equipo.estado_temp).toBe('critico')
-    expect(eqs.body[2].ultimo_dato).toBeNull()
+    // El del corte conserva su última lectura, de hace más de 15 minutos: la app lo muestra desconectado.
+    expect(Date.now() - Date.parse(eqs.body[2].equipo.ultima_conexion)).toBeGreaterThan(15 * 60_000)
     const al = await request(a.app).get('/api/demo/app/alertas').query({ limit: 100 }).set(auth).expect(200)
     expect(al.body.items.map((x: { tipo: string }) => x.tipo).sort()).toEqual(['desconexion', 'temperatura'])
     // Marcar como leída queda en memoria
