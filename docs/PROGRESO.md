@@ -37,7 +37,9 @@ TypeScript el 2026-11-19.
 - **Borrados que volvían** (arreglado en el commit siguiente): el webhook bueno sí andaba y Eric había borrado 5 emails
   entre las 20:08 y las 20:32 UTC; la primera sincronización los devolvió (y pudo repetir el aviso del código 215150 de
   TikTok, que tenía menos de una hora). Ahora borrar anota el id de Resend en `casilla_borrados` y ni la sincronización
-  ni el webhook lo vuelven a guardar; la migración 003 reconoce esos 5 por la bitácora y los vuelve a borrar.
+  ni el webhook lo vuelven a guardar. Entre los dos deploys Eric volvió a borrar los 7 con la versión vieja, así que la
+  migración 003 no encontró nada y la API los volvió a traer al arrancar; la 004 los reconoce por la bitácora
+  (`email_eliminado` posterior, misma contraparte y asunto), los anota como borrados y los borra.
 
 ## Arreglos de la revisión del 04/12/2026 (registro público, disco, Node 26, pedido a Telemet)
 
