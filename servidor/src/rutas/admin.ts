@@ -11,6 +11,7 @@ import {
 } from '../lib/casilla'
 import { filas, transaccion, una } from '../lib/db'
 import { ESCENARIOS, type Escenario } from '../lib/demo'
+import { TIPOS_AVISO, type TipoAviso } from '../lib/casos'
 import { AppError } from '../lib/errores'
 import { isoDeInstante } from '../lib/fecha'
 import { cargarIntegraciones, estadoIntegraciones } from '../lib/integraciones'
@@ -270,8 +271,8 @@ export function rutasAdmin(ctx: Contexto): Router {
   // ─── Configuración (parámetros) ──────────────────────────────────────────────────────────
   r.get('/configuracion', async (_req, res) => {
     const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
-    const [demo, marca] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca')])
-    res.json({ casilla, avisos, medicion, codigos, marca, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
+    const [demo, marca, casos] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca'), leerParametro(db, 'casos')])
+    res.json({ casilla, avisos, medicion, codigos, marca, casos, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
   })
 
   const configSchema = z.object({
@@ -282,6 +283,20 @@ export function rutasAdmin(ctx: Contexto): Router {
       nombre: z.string().trim().min(1, 'Escribí el nombre').max(60),
       lema: z.string().max(120, 'El lema: como máximo 120 caracteres').transform(v => v.replace(/\s+/g, ' ').trim()),
     }).optional(),
+    // Pedido del 04/12/2026 (lib/casos.ts): los casos de uso que muestra la landing, con su riesgo y su aviso de ejemplo.
+    casos: z.array(z.object({
+      nombre: z.string().trim().min(1, 'Escribí el nombre del caso').max(60),
+      riesgo: z.string().trim().min(1, 'Escribí el riesgo del caso').max(240, 'El riesgo: como máximo 240 caracteres'),
+      portada: z.boolean(),
+      aviso: z.object({
+        tipo: z.enum(TIPOS_AVISO as [TipoAviso, ...TipoAviso[]]),
+        titulo: z.string().trim().min(1, 'Escribí el título del aviso').max(60),
+        valor: z.string().trim().max(12),
+        detalle: z.string().trim().min(1, 'Escribí el detalle del aviso').max(80),
+      }),
+    })).min(1, 'Tiene que haber al menos un caso').max(12)
+      .refine(l => l.filter(c => c.portada).length <= 3, 'En la portada van como máximo 3 avisos')
+      .optional(),
     codigos: z.object({
       avisar: z.boolean(),
       horas: z.number().int().min(1).max(720),
@@ -319,6 +334,7 @@ export function rutasAdmin(ctx: Contexto): Router {
     if (d.casilla) await guardarParametro(db, 'casilla', d.casilla)
     if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
     if (d.marca) await guardarParametro(db, 'marca', d.marca)
+    if (d.casos) await guardarParametro(db, 'casos', d.casos)
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
     if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
     if (d.demo) await guardarParametro(db, 'demo', d.demo)

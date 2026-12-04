@@ -4,10 +4,13 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import medicion from './src/landing/medicion.json'
 import { aplicarLema } from '../servidor/src/lib/lema'
+import { aplicarCasos, CASOS_INICIALES } from '../servidor/src/lib/casos'
 
 // Pedido del 04/12/2026 (lema): la landing se publica dos veces. martin/plantilla.html, con las marcas del lema, la usa
 // la API para servir /martin con el lema de Configuración → Marca (la misma función, servidor/src/lib/lema.ts);
 // martin/index.html, sin lema, es la copia estática que sirve Nginx si la API no responde (nunca quedan marcas a la vista).
+// Lo mismo con los casos de uso ({{casos}} y {{avisos}}, Configuración → Casos de uso): la copia estática lleva los de
+// entrada (servidor/src/lib/casos.ts).
 let plantillaLanding: string | null = null
 
 // Dos páginas: el superadmin (/admin/, React) y la landing (/martin/, HTML estático con un JS chico). Los archivos van
@@ -24,7 +27,7 @@ export default defineConfig({
       handler: (html, ctx) => {
         if (!ctx.filename.replace(/\\/g, '/').endsWith('/martin/index.html')) return html
         plantillaLanding = html
-        return aplicarLema(html, '')
+        return aplicarCasos(aplicarLema(html, ''), CASOS_INICIALES)
       },
     },
     writeBundle(opciones) {

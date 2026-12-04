@@ -3,6 +3,33 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Para todo lo que depende de una temperatura, no solo cámaras y heladeras (04/12/2026, Web-redes/docs/centinela-todo-lo-que-depende-de-temperatura.md)
+
+Tests: `servidor/test/casos.test.ts`, `servidor/test/demo.test.ts`, `sitio/test/landing.test.ts`, `sitio/test/configuracionCodigos.test.ts`.
+
+- **Casos de uso como datos** (superadmin → Configuración → **Casos de uso**, parámetro `casos`, cada cambio queda en la
+  actividad como `configuracion_editada`): nombre, riesgo concreto, si va en la portada y su aviso de ejemplo (fuera de
+  rango con temperatura, o "dejó de reportar"). Agregar, editar, ordenar y quitar; mínimo 1, máximo 12, hasta 3 en la
+  portada. De entrada (seed, `servidor/src/lib/casos.ts`): Sala de servidores, Heladera de medicamentos y vacunas, Cámara
+  de frío, Freezer y "Depósito, laboratorio o lo que tengas que cuidar". Una sola fuente: la landing lee este parámetro.
+- **Landing /martin**: la plantilla tiene dos marcas nuevas, casos (sección "Para todo lo que depende de una
+  temperatura") y avisos (las tarjetas de la portada, de los casos marcados: hoy "Sala de servidores fuera de rango, 31 °C"
+  y "Heladera de vacunas: dejó de reportar"). La API las aplica al servir /martin; la copia estática lleva los de entrada.
+  Textos que cambiaron: antetítulo "Monitoreo de temperatura para lo que no puede fallar" (antes "…para cámaras y
+  heladeras"); `<title>` "La tranquilidad de saber. Centinela, monitoreo de temperatura para lo que no puede fallar";
+  meta description, og:description y JSON-LD (descripción del producto y `category`) nombran los casos; bajada del hero
+  con los cuatro casos; "Tenés con qué demostrarlo… ante una inspección" pasó a "Tenés el historial" (podía leerse como
+  cumplimiento); momentos sin "negocio" ni "cámaras"; FAQ nueva "¿Sirve para algo que no sea una heladera?"; "¿Certifica
+  alguna norma?" ahora dice que no certifica ni reemplaza los controles que te pidan; "¿Evita que se me eche a perder la
+  mercadería?" pasó a "¿Evita que algo se eche a perder o que falle un equipo?". Sin cambios: minuto a minuto, aviso por
+  WhatsApp o email (también si deja de reportar), rango y retardo, historial exportable, 5 minutos, WiFi y luz, sin precio.
+- **Imagen para compartir** rehecha ("Lo que depende de una temperatura, minuto a minuto: servidores, cámaras de frío,
+  vacunas, freezers"). El script necesita Playwright: se usó el de `App-Ticketya/node_modules`.
+- **Cuenta de demostración**: suma "Sala de servidores" (DEMO-04, 18 a 27 °C, fuera de rango hace 75 min) y "Heladera de
+  vacunas" (DEMO-05, 2 a 8 °C, sin conexión hace 40 min), por el mismo mecanismo (parámetro `demo`). Como el seed no pisa
+  un parámetro existente, en producción los agrega la migración 005 (solo si su código no está).
+- **Deploy**: además verifica que /martin tenga los casos y los avisos de la portada.
+
 ## Lema "La tranquilidad de saber." en todos lados (04/12/2026, Web-redes/docs/centinela-lema.md)
 
 Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.

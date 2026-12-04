@@ -3,10 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- El lema ({{lema}}, {{#lema}}…{{/lema}} y {{^lema}}…{{/lema}}) sale de Configuración → Marca: lo pone la API al
-       servir la página (servidor/src/lib/lema.ts). La copia estática (si la API no responde) va sin lema. -->
-  <title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura de cámaras y heladeras</title>
-  <meta name="description" content="{{#lema}}{{lema}} {{/lema}}Centinela mide tu cámara o heladera minuto a minuto y te avisa al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial exportable.">
+  <!-- El lema ({{lema}}, {{#lema}}…{{/lema}} y {{^lema}}…{{/lema}}) sale de Configuración → Marca y los casos de uso
+       (las marcas "casos" y "avisos", entre llaves dobles) de Configuración → Casos de uso: los pone la API al servir la página
+       (servidor/src/lib/lema.ts y casos.ts). La copia estática (si la API no responde) va sin lema y con los casos de
+       entrada. -->
+  <title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura para lo que no puede fallar</title>
+  <meta name="description" content="{{#lema}}{{lema}} {{/lema}}Centinela mide la temperatura minuto a minuto (salas de servidores, cámaras de frío, heladeras de medicamentos y vacunas, freezers) y te avisa al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial exportable.">
   <link rel="canonical" href="https://clientes.telemet.com.ar/martin">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f8">
@@ -18,7 +20,7 @@
   <meta property="og:locale" content="es_AR">
   <meta property="og:site_name" content="Centinela">
   <meta property="og:title" content="Centinela{{#lema}}: {{lema}}{{/lema}}">
-  <meta property="og:description" content="Tu cámara o heladera, minuto a minuto, con aviso al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial.">
+  <meta property="og:description" content="Todo lo que depende de una temperatura, minuto a minuto: sala de servidores, cámara de frío, heladera de vacunas o freezer. Aviso al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial.">
   <meta property="og:url" content="https://clientes.telemet.com.ar/martin">
   <meta property="og:image" content="https://clientes.telemet.com.ar/martin/compartir.png">
   <meta property="og:image:width" content="1200">
@@ -35,7 +37,8 @@
         "@type": "Product",
         "name": "Centinela",
         "brand": { "@type": "Brand", "name": "Telemet" },
-        "description": "Sensor de temperatura con WiFi para cámaras frigoríficas y heladeras: mide minuto a minuto, avisa por WhatsApp o email si se sale de rango o si el equipo deja de reportar, y guarda un historial exportable.",
+        "description": "Sensor de temperatura con WiFi para todo lo que depende de una temperatura (salas de servidores y racks, cámaras frigoríficas, heladeras y freezers, heladeras de medicamentos y vacunas, depósitos y laboratorios): mide minuto a minuto, avisa por WhatsApp o email si se sale de rango o si el equipo deja de reportar, y guarda un historial exportable.",
+        "category": "Monitoreo de temperatura",
         "url": "https://clientes.telemet.com.ar/martin",
         "image": "https://clientes.telemet.com.ar/martin/compartir.png"
       },
@@ -44,8 +47,9 @@
         "mainEntity": [
           { "@type": "Question", "name": "¿Necesita WiFi y luz?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Centinela necesita WiFi y electricidad para medir. Sin luz o sin internet no mide, pero te avisa que el equipo dejó de reportar." } },
           { "@type": "Question", "name": "¿Me avisa si se corta la luz?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Si el equipo pierde conexión, por un corte de luz o de internet, te llega el aviso de equipo desconectado." } },
-          { "@type": "Question", "name": "¿Certifica alguna norma?", "acceptedAnswer": { "@type": "Answer", "text": "No. Centinela no certifica ninguna norma. El historial minuto a minuto te ayuda a demostrar que controlaste la temperatura." } },
-          { "@type": "Question", "name": "¿Evita que se me eche a perder la mercadería?", "acceptedAnswer": { "@type": "Answer", "text": "No la evita: te avisa al instante para que puedas actuar a tiempo." } },
+          { "@type": "Question", "name": "¿Sirve para algo que no sea una heladera?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Sirve para cualquier lugar, equipo o producto que dependa de una temperatura: una sala de servidores, una cámara de frío, una heladera de medicamentos y vacunas, un freezer, un depósito o un laboratorio." } },
+          { "@type": "Question", "name": "¿Certifica alguna norma?", "acceptedAnswer": { "@type": "Answer", "text": "No. Centinela no certifica ninguna norma ni reemplaza los controles que te pidan. Te avisa y te deja el historial minuto a minuto, que podés exportar cuando lo necesites." } },
+          { "@type": "Question", "name": "¿Evita que algo se eche a perder o que falle un equipo?", "acceptedAnswer": { "@type": "Answer", "text": "No lo evita: te avisa al instante para que puedas actuar a tiempo." } },
           { "@type": "Question", "name": "¿Necesito un técnico para instalarlo?", "acceptedAnswer": { "@type": "Answer", "text": "No. Lo dejás funcionando vos en unos 5 minutos." } }
         ]
       }
@@ -69,9 +73,9 @@
     <section class="portada">
       <div class="ancho portada-grilla">
         <div>
-          <p class="antetitulo">Monitoreo de temperatura para cámaras y heladeras</p>
-          <h1>{{#lema}}{{lema}}{{/lema}}{{^lema}}Lo que pasa con tu cámara, minuto a minuto.{{/lema}}</h1>
-          <p class="bajada">Centinela mide tu cámara o heladera minuto a minuto y, si se sale de rango, te avisa al instante por <strong>WhatsApp, por email o por los dos</strong>. También si se corta la luz o el WiFi y el equipo deja de reportar. Aunque no estés.</p>
+          <p class="antetitulo">Monitoreo de temperatura para lo que no puede fallar</p>
+          <h1>{{#lema}}{{lema}}{{/lema}}{{^lema}}Lo que depende de una temperatura, minuto a minuto.{{/lema}}</h1>
+          <p class="bajada">Una sala de servidores, una cámara de frío, la heladera de los medicamentos y las vacunas o un freezer: Centinela mide la temperatura minuto a minuto y, si se sale de rango, te avisa al instante por <strong>WhatsApp, por email o por los dos</strong>. También si se corta la luz o el WiFi y el equipo deja de reportar. Aunque no estés.</p>
           <div class="acciones">
             <a class="boton" href="/registro" data-registro>Registrate</a>
             <a class="enlace-suave" href="#como-funciona">Cómo funciona</a>
@@ -79,14 +83,7 @@
           <p class="nota">Lo instalás vos en 5 minutos, sin técnico.</p>
         </div>
         <figure class="aviso" aria-label="Ejemplo de aviso por WhatsApp">
-          <div class="aviso-cabecera"><span class="punto punto-rojo" aria-hidden="true"></span> Centinela · WhatsApp</div>
-          <p class="aviso-titulo">Cámara 1 fuera de rango</p>
-          <p class="aviso-temp">9,4 °C</p>
-          <p class="aviso-detalle">Rango: 0 a 4 °C · desde las 03:12</p>
-          <div class="aviso-separador"></div>
-          <div class="aviso-cabecera"><span class="punto punto-gris" aria-hidden="true"></span> Centinela · WhatsApp</div>
-          <p class="aviso-titulo">Heladera del local: dejó de reportar</p>
-          <p class="aviso-detalle">Puede ser un corte de luz o de internet · 02:47</p>
+          {{avisos}}
           <figcaption>Ejemplo con datos de demostración.</figcaption>
         </figure>
       </div>
@@ -98,15 +95,15 @@
         <div class="tarjetas">
           <article class="tarjeta">
             <h3>Te enterás al instante</h3>
-            <p>Por WhatsApp, por email o por los dos, apenas la temperatura se sale del rango que elegiste. No cuando abrís la cámara.</p>
+            <p>Por WhatsApp, por email o por los dos, apenas la temperatura se sale del rango que elegiste. No cuando llegás el lunes.</p>
           </article>
           <article class="tarjeta">
             <h3>Control exacto, minuto a minuto</h3>
             <p><strong>1.440 mediciones por día</strong>, contra la planilla que alguien llena dos veces (si se acuerda). Un número y un historial, no "parece que enfría".</p>
           </article>
           <article class="tarjeta">
-            <h3>Tenés con qué demostrarlo</h3>
-            <p>El historial se exporta. Te sirve ante una inspección, un cliente o un reclamo: no un "estaba bien", el dato.</p>
+            <h3>Tenés el historial</h3>
+            <p>Queda guardado minuto a minuto y se exporta. Si alguien te pregunta qué pasó el fin de semana, no es un "estaba bien": es el dato.</p>
           </article>
           <article class="tarjeta">
             <h3>Simple</h3>
@@ -116,28 +113,38 @@
       </div>
     </section>
 
-    <section class="seccion seccion-alterna" aria-labelledby="t-momentos">
+    <section class="seccion seccion-alterna" aria-labelledby="t-casos">
+      <div class="ancho">
+        <h2 id="t-casos">Para todo lo que depende de una temperatura</h2>
+        <p class="bajada-seccion">Cada lugar tiene su riesgo. Vos elegís el rango y cuánto esperar antes del aviso.</p>
+        <ul class="casos">
+          {{casos}}
+        </ul>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="t-momentos">
       <div class="ancho">
         <h2 id="t-momentos">Para cuando no estás</h2>
-        <p class="bajada-seccion">Las fallas de frío casi nunca pasan con vos al lado.</p>
+        <p class="bajada-seccion">Las fallas casi nunca pasan con vos al lado.</p>
         <ul class="momentos">
           <li><strong>De noche</strong> y los domingos o feriados largos.</li>
-          <li><strong>De vacaciones</strong>, o con el negocio en manos de empleados.</li>
-          <li><strong>En una ola de calor</strong>, con el compresor exigido.</li>
+          <li><strong>De vacaciones</strong>, o con el lugar en manos de otros.</li>
+          <li><strong>En una ola de calor</strong>, con el aire o el compresor exigidos.</li>
           <li><strong>Con un corte de luz</strong>: te avisa que el equipo dejó de reportar.</li>
           <li><strong>Si se cae el WiFi</strong> y nadie se da cuenta.</li>
           <li><strong>Con la puerta mal cerrada</strong> toda la noche.</li>
-          <li><strong>Con varias cámaras o varios locales</strong>, sin poder estar en todos.</li>
+          <li><strong>Con varios equipos o varios lugares</strong>, sin poder estar en todos.</li>
           <li><strong>Cuando te piden las temperaturas</strong> de la semana pasada.</li>
         </ul>
       </div>
     </section>
 
-    <section class="seccion" id="como-funciona" aria-labelledby="t-como">
+    <section class="seccion seccion-alterna" id="como-funciona" aria-labelledby="t-como">
       <div class="ancho">
         <h2 id="t-como">Cómo funciona</h2>
         <ol class="pasos">
-          <li><span class="paso-num" aria-hidden="true">1</span><div><h3>Lo instalás</h3><p>Lo ponés en la cámara o la heladera y lo conectás al WiFi. Unos 5 minutos.</p></div></li>
+          <li><span class="paso-num" aria-hidden="true">1</span><div><h3>Lo instalás</h3><p>Lo ponés donde está lo que tenés que cuidar (la sala, la cámara, la heladera o el freezer) y lo conectás al WiFi. Unos 5 minutos.</p></div></li>
           <li><span class="paso-num" aria-hidden="true">2</span><div><h3>Elegís el rango y el retardo</h3><p>Mínimo, máximo y cuánto esperar antes de avisar, para que una puerta abierta un minuto no dispare una alarma.</p></div></li>
           <li><span class="paso-num" aria-hidden="true">3</span><div><h3>Te avisa</h3><p>Si se sale de rango o deja de reportar, te llega el aviso. Todo queda en el historial, minuto a minuto.</p></div></li>
         </ol>
@@ -147,7 +154,7 @@
       </div>
     </section>
 
-    <section class="seccion seccion-alterna" aria-labelledby="t-faq">
+    <section class="seccion" aria-labelledby="t-faq">
       <div class="ancho angosto">
         <h2 id="t-faq">Preguntas frecuentes</h2>
         <details>
@@ -159,12 +166,16 @@
           <p>Sí. Si el equipo pierde conexión, por un corte de luz o de internet, te llega el aviso de equipo desconectado. En verano, el corte de luz es una de las causas más comunes de problemas con el frío.</p>
         </details>
         <details>
-          <summary>¿Certifica alguna norma?</summary>
-          <p>No. Centinela no certifica ninguna norma. El historial minuto a minuto te ayuda a demostrar que controlaste la temperatura.</p>
+          <summary>¿Sirve para algo que no sea una heladera?</summary>
+          <p>Sí. Sirve para cualquier lugar, equipo o producto que dependa de una temperatura: una sala de servidores, una cámara de frío, una heladera de medicamentos y vacunas, un freezer, un depósito o un laboratorio.</p>
         </details>
         <details>
-          <summary>¿Evita que se me eche a perder la mercadería?</summary>
-          <p>No la evita: te avisa al instante para que puedas actuar a tiempo.</p>
+          <summary>¿Certifica alguna norma?</summary>
+          <p>No. Centinela no certifica ninguna norma ni reemplaza los controles que te pidan. Te avisa y te deja el historial minuto a minuto, que podés exportar cuando lo necesites.</p>
+        </details>
+        <details>
+          <summary>¿Evita que algo se eche a perder o que falle un equipo?</summary>
+          <p>No lo evita: te avisa al instante para que puedas actuar a tiempo.</p>
         </details>
         <details>
           <summary>¿Cómo me llegan los avisos?</summary>

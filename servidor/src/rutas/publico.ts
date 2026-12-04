@@ -9,6 +9,7 @@ import type { Contexto } from '../contexto'
 import { confirmarRegistro, guardarRegistro } from '../lib/registros'
 import { cookieAtribucionDeLlegada } from '../lib/llegadaAtribucion'
 import { aplicarLema, lemaLimpio } from '../lib/lema'
+import { aplicarCasos } from '../lib/casos'
 import { leerParametro } from '../lib/parametros'
 
 export function rutasPublicas(ctx: Contexto): Router {
@@ -46,13 +47,16 @@ export function rutasPublicas(ctx: Contexto): Router {
   r.get('/landing/:slug', async (req, res) => {
     const slug = String(req.params.slug)
     if (!/^[a-z0-9-]{1,40}$/.test(slug)) { res.status(404).end(); return }
-    // La plantilla (con las marcas del lema, la arma el build del sitio) con el lema de Configuración → Marca; si no
-    // está (un build de antes), el index.html tal cual.
+    // La plantilla (con las marcas del lema y los casos, la arma el build del sitio) con el lema de Configuración → Marca
+    // y los casos de Configuración → Casos de uso; si no está (un build de antes), el index.html tal cual.
     let html: string
     try {
       const dir = path.join(ctx.config.SITIO_DIR, slug)
       const plantilla = await readFile(path.join(dir, 'plantilla.html'), 'utf8').catch(() => null)
-      html = plantilla !== null ? aplicarLema(plantilla, (await leerParametro(ctx.db, 'marca')).lema) : await readFile(path.join(dir, 'index.html'), 'utf8')
+      if (plantilla !== null) {
+        const [marca, casos] = await Promise.all([leerParametro(ctx.db, 'marca'), leerParametro(ctx.db, 'casos')])
+        html = aplicarCasos(aplicarLema(plantilla, marca.lema), casos)
+      } else html = await readFile(path.join(dir, 'index.html'), 'utf8')
     } catch {
       res.status(404).end()
       return

@@ -103,6 +103,14 @@ p { margin: 0 0 1em; }
 .tarjeta p { color: var(--texto-sub); margin: 0; }
 .tarjeta p strong { color: var(--texto); }
 
+/* Casos de uso (Configuración → Casos de uso): cada uno con su riesgo concreto. */
+.casos { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 16px; }
+@media (min-width: 640px) { .casos { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 960px) { .casos { grid-template-columns: 1fr 1fr 1fr; } }
+.caso { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; padding: 20px 22px; box-shadow: var(--sombra); }
+.caso h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.caso p { color: var(--texto-sub); margin: 0; }
+
 .momentos { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 10px; }
 @media (min-width: 640px) { .momentos { grid-template-columns: 1fr 1fr; } }
 .momentos li { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; color: var(--texto-sub); }

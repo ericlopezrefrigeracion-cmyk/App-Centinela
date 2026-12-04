@@ -1,16 +1,17 @@
 // Configuración: direcciones de la casilla (agregar, editar y quitar), a quién avisar, medición (AltoqueAds y el ID de
-// Analytics) y el tema del panel. Nada fijo en el código; cada cambio queda en la actividad.
+// Analytics), los casos de uso de la landing (agregar, editar, ordenar y quitar) y el tema del panel. Nada fijo en el código; cada cambio queda en la actividad.
 import { useEffect, useState } from 'react'
 import { SelectorTema } from '../componentes/SelectorTema'
 import { Icono } from '../componentes/iconos'
 import { api } from '../lib/api'
 import { textoFirma } from '../../../servidor/src/lib/lema'
+import type { CasoUso, TipoAviso } from '../../../servidor/src/lib/casos'
 import type { Tema } from '../lib/tema'
 
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
 interface Marca { nombre: string; lema: string }
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
 type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
 interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
 interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
@@ -61,6 +62,7 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
         <p className="sub">Firma de los emails: {textoFirma(c.marca) || '—'}</p>
         <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ marca: c.marca })}>Guardar la marca</button></div>
       </section>
+      <SeccionCasos casos={c.casos} alCambiar={casos => setC({ ...c, casos })} alGuardar={() => void guardar({ casos: c.casos })} />
       <section className="tarjeta">
         <h2>Direcciones de la casilla</h2>
         <p className="sub">Reciben y mandan. La primera es la que usan los avisos. El dominio tiene que estar verificado en Resend.</p>
@@ -168,6 +170,67 @@ function SeccionDemo({ demo, alGuardar }: { demo: Demo & { claveCargada?: boolea
         </fieldset>
       ))}
       <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={guardarTodo}>Guardar</button></div>
+    </section>
+  )
+}
+
+const TIPOS_AVISO: { valor: TipoAviso; texto: string }[] = [
+  { valor: 'fuera_de_rango', texto: 'Fuera de rango (con la temperatura)' },
+  { valor: 'sin_conexion', texto: 'Dejó de reportar' },
+]
+
+/** Un caso nuevo, vacío, para completar. */
+export const casoVacio = (): CasoUso => ({ nombre: '', riesgo: '', portada: false, aviso: { tipo: 'fuera_de_rango', titulo: '', valor: '', detalle: '' } })
+
+/** Mueve el caso i un lugar (−1 arriba, +1 abajo); fuera de los bordes, la lista queda igual. */
+export function moverCaso<T>(lista: T[], i: number, paso: -1 | 1): T[] {
+  const j = i + paso
+  if (i < 0 || i >= lista.length || j < 0 || j >= lista.length) return lista
+  const copia = [...lista]
+  ;[copia[i], copia[j]] = [copia[j]!, copia[i]!]
+  return copia
+}
+
+/**
+ * Casos de uso (pedido de Eric del 04/12/2026): todo lo que depende de una temperatura. La landing /martin muestra cada
+ * caso con su riesgo y, en la portada, el aviso de ejemplo de los marcados. Sin promesas de normas ni certificaciones.
+ */
+function SeccionCasos({ casos, alCambiar, alGuardar }: { casos: CasoUso[]; alCambiar: (c: CasoUso[]) => void; alGuardar: () => void }) {
+  const cambiar = (i: number, cambio: Partial<CasoUso>) => alCambiar(casos.map((c, j) => (j === i ? { ...c, ...cambio } : c)))
+  const cambiarAviso = (i: number, cambio: Partial<CasoUso['aviso']>) => alCambiar(casos.map((c, j) => (j === i ? { ...c, aviso: { ...c.aviso, ...cambio } } : c)))
+  return (
+    <section className="tarjeta">
+      <h2>Casos de uso</h2>
+      <p className="sub">Lo que se muestra en la landing en "Para todo lo que depende de una temperatura", en este orden, cada uno con su riesgo concreto. Los marcados "En la portada" (conviene dos, de casos distintos) ponen su aviso de ejemplo arriba de todo. Nunca prometer que evita fallas ni que cumple o certifica normas (ANMAT, cadena de frío): se puede decir que avisa y que deja historial exportable.</p>
+      {casos.map((c, i) => (
+        <fieldset key={i} className="tarjeta" style={{ marginTop: 10 }}>
+          <legend className="sub chico">Caso {i + 1}</legend>
+          <div className="fila" style={{ alignItems: 'flex-end' }}>
+            <div style={{ flex: 2, minWidth: 200 }}><label htmlFor={`caso-n-${i}`}>Nombre</label><input id={`caso-n-${i}`} maxLength={60} value={c.nombre} onChange={e => cambiar(i, { nombre: e.target.value })} /></div>
+            <label className="fila" style={{ gap: 8, flex: 1, minWidth: 140 }}><input type="checkbox" checked={c.portada} onChange={e => cambiar(i, { portada: e.target.checked })} style={{ width: 'auto' }} /> En la portada</label>
+            <button type="button" className="boton boton-icono" aria-label={`Subir ${c.nombre || 'el caso'}`} disabled={i === 0} onClick={() => alCambiar(moverCaso(casos, i, -1))}><Icono nombre="arriba" /></button>
+            <button type="button" className="boton boton-icono" aria-label={`Bajar ${c.nombre || 'el caso'}`} disabled={i === casos.length - 1} onClick={() => alCambiar(moverCaso(casos, i, 1))}><Icono nombre="abajo" /></button>
+            <button type="button" className="boton boton-icono boton-peligro" aria-label={`Quitar ${c.nombre || 'el caso'}`} disabled={casos.length < 2} onClick={() => alCambiar(casos.filter((_, j) => j !== i))}><Icono nombre="basura" /></button>
+          </div>
+          <label htmlFor={`caso-r-${i}`}>Riesgo concreto</label>
+          <textarea id={`caso-r-${i}`} rows={2} maxLength={240} value={c.riesgo} onChange={e => cambiar(i, { riesgo: e.target.value })} />
+          <div className="fila">
+            <div style={{ flex: 2, minWidth: 200 }}><label htmlFor={`caso-at-${i}`}>Aviso de ejemplo: título</label><input id={`caso-at-${i}`} maxLength={60} value={c.aviso.titulo} onChange={e => cambiarAviso(i, { titulo: e.target.value })} /></div>
+            <div style={{ flex: 1, minWidth: 160 }}><label htmlFor={`caso-tipo-${i}`}>Tipo</label>
+              <select id={`caso-tipo-${i}`} value={c.aviso.tipo} onChange={e => cambiarAviso(i, { tipo: e.target.value as TipoAviso })}>
+                {TIPOS_AVISO.map(o => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
+              </select>
+            </div>
+            <div style={{ flex: 1, minWidth: 90 }}><label htmlFor={`caso-av-${i}`}>Temperatura</label><input id={`caso-av-${i}`} maxLength={12} disabled={c.aviso.tipo !== 'fuera_de_rango'} value={c.aviso.valor} onChange={e => cambiarAviso(i, { valor: e.target.value })} /></div>
+          </div>
+          <label htmlFor={`caso-ad-${i}`}>Aviso de ejemplo: detalle</label>
+          <input id={`caso-ad-${i}`} maxLength={80} value={c.aviso.detalle} onChange={e => cambiarAviso(i, { detalle: e.target.value })} />
+        </fieldset>
+      ))}
+      <div className="fila" style={{ marginTop: 10 }}>
+        <button type="button" className="boton" disabled={casos.length >= 12} onClick={() => alCambiar([...casos, casoVacio()])}><Icono nombre="mas" /> Agregar caso</button>
+        <button type="button" className="boton boton-principal" onClick={alGuardar}>Guardar los casos</button>
+      </div>
     </section>
   )
 }

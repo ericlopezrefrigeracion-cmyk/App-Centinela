@@ -222,6 +222,9 @@ jobs:
           # El lema (Configuración → Marca) en el título de /martin y ninguna marca de la plantilla a la vista.
           curl -fsS $B/martin > /tmp/martin.html
           grep -q '{{' /tmp/martin.html && { echo "✗ /martin muestra marcas de la plantilla"; exit 1; }
+          # Los casos de uso (Configuración → Casos de uso) en la página y en la portada.
+          grep -q 'class="caso"' /tmp/martin.html || { echo "✗ /martin sin los casos de uso"; exit 1; }
+          grep -q 'class="aviso-titulo"' /tmp/martin.html || { echo "✗ /martin sin avisos en la portada"; exit 1; }
           LEMA=$(curl -fsS $B/api/marca | sed -n 's/.*"lema":"\([^"]*\)".*/\1/p')
           if [ -n "$LEMA" ]; then grep -qF "<title>$LEMA " /tmp/martin.html || { echo "✗ /martin sin el lema en el título"; exit 1; }; fi
           curl -sS -o /dev/null -w '%{http_code}' $B/martin/plantilla.html | grep -q 404 || { echo "✗ /martin/plantilla.html se ve"; exit 1; }

@@ -2,7 +2,7 @@
 
 Este archivo se carga en cada sesión. Leelo siempre antes de trabajar, también después de una compactación.
 
-Webapp (PWA) para que los clientes de Telemet monitoreen la temperatura de sus equipos de frío: equipos con su
+Webapp (PWA) para que los clientes de Telemet monitoreen la temperatura de todo lo que depende de ella (cámaras y heladeras, salas de servidores, medicamentos y vacunas…): equipos con su
 estado, detalle con gráfico, configuración de rangos, alertas, históricos con reporte PDF y perfil. Las cuentas y los
 equipos viven en la API externa `https://api.telemet.com.ar` (de Telemet, fuera de este repo y de este servidor; no se
 puede cambiar desde acá). No es parte de ClimaDesk: otro negocio, otro servidor.

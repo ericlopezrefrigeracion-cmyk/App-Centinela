@@ -58,7 +58,7 @@ describe('API simulada (/api/demo)', () => {
   beforeAll(async () => { a = await crearArnes({ env: { DEMO_CLAVE: CLAVE } }) })
   afterAll(async () => { await a.cerrar() })
 
-  it('sin la contraseña no entra; con ella, la app ve los 3 equipos, sus alertas y el perfil de demostración', async () => {
+  it('sin la contraseña no entra; con ella, la app ve los 5 equipos, sus alertas y el perfil de demostración', async () => {
     const mail = PARAMETROS_INICIALES.demo.mail
     await request(a.app).post('/api/demo/auth/login').send({ mail, password: 'otra' }).expect(401)
     await request(a.app).get('/api/demo/app/equipos').expect(401)
@@ -66,16 +66,21 @@ describe('API simulada (/api/demo)', () => {
     const token = login.body.token.access_token as string
     const auth = { Authorization: `Bearer ${token}` }
     const eqs = await request(a.app).get('/api/demo/app/equipos').set(auth).expect(200)
-    expect(eqs.body.map((x: { equipo: { id: string } }) => x.equipo.id)).toEqual(['DEMO-01', 'DEMO-02', 'DEMO-03'])
+    expect(eqs.body.map((x: { equipo: { id: string } }) => x.equipo.id)).toEqual(['DEMO-01', 'DEMO-02', 'DEMO-03', 'DEMO-04', 'DEMO-05'])
     expect(eqs.body[1].equipo.estado_temp).toBe('critico')
     // El del corte conserva su última lectura, de hace más de 15 minutos: la app lo muestra desconectado.
     expect(Date.now() - Date.parse(eqs.body[2].equipo.ultima_conexion)).toBeGreaterThan(15 * 60_000)
+    // Pedido del 04/12/2026: la sala de servidores fuera de rango y la heladera de vacunas que dejó de reportar.
+    expect(eqs.body[3].equipo.nombre).toBe('Sala de servidores')
+    expect(eqs.body[3].equipo.estado_temp).toBe('critico')
+    expect(eqs.body[4].equipo.nombre).toBe('Heladera de vacunas')
+    expect(Date.now() - Date.parse(eqs.body[4].equipo.ultima_conexion)).toBeGreaterThan(15 * 60_000)
     const al = await request(a.app).get('/api/demo/app/alertas').query({ limit: 100 }).set(auth).expect(200)
-    expect(al.body.items.map((x: { tipo: string }) => x.tipo).sort()).toEqual(['desconexion', 'temperatura'])
+    expect(al.body.items.map((x: { tipo: string }) => x.tipo).sort()).toEqual(['desconexion', 'desconexion', 'temperatura', 'temperatura'])
     // Marcar como leída queda en memoria
     await request(a.app).patch(`/api/demo/app/alertas/${al.body.items[0].id}`).set(auth).expect(200)
     const sinLeer = await request(a.app).get('/api/demo/app/alertas').query({ solo_no_leidas: 'true' }).set(auth).expect(200)
-    expect(sinLeer.body.total).toBe(1)
+    expect(sinLeer.body.total).toBe(3)
     const perfil = await request(a.app).get('/api/demo/app/perfil').set(auth).expect(200)
     expect(perfil.body.mail).toBe(mail)
     // El refresh token no sirve como token de acceso

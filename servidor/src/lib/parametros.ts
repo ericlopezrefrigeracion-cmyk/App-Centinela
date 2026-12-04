@@ -4,6 +4,7 @@ import type { Cifrador } from './cifrado'
 import type { ConfigCodigos } from './codigosVerificacion'
 import type { ConfigDemo } from './demo'
 import type { MarcaTextos } from './lema'
+import { CASOS_INICIALES, type CasoUso } from './casos'
 import { filas, una, type Consultor } from './db'
 
 /** Los secretos que se cargan en Integraciones (cifrados, nunca se devuelven). */
@@ -27,6 +28,9 @@ export const PARAMETROS_INICIALES = {
   // lema. Los usan la landing /martin, la firma de cada email y la app de clientes (GET /api/marca). Editable en
   // Configuración; lema vacío: no se muestra en ningún lado.
   marca: { nombre: 'Centinela', lema: 'La tranquilidad de saber.' } as MarcaTextos,
+  // Casos de uso (pedido de Eric del 04/12/2026, lib/casos.ts): todo lo que depende de una temperatura, cada uno con su
+  // riesgo y su aviso de ejemplo. Los muestra la landing /martin (casos y portada). Editable en Configuración.
+  casos: CASOS_INICIALES as CasoUso[],
   // A quién se avisa cada registro confirmado (y los errores 500).
   avisos: { para: 'ericlopezrefrigeracion@gmail.com' },
   // Medición: AltoqueAds (URL del ingreso de eventos) y el ID de Analytics (público; el secreto va en SECRETOS).
@@ -59,6 +63,12 @@ export const PARAMETROS_INICIALES = {
         minima: 1, maxima: 6, setPoint: 3.5, retardo: 5, escenario: 'fuera_de_rango', minutosEscenario: 45 },
       { id: 'DEMO-03', nombre: 'Freezer de helados', descripcion: 'Freezer del mostrador', ubicacion: 'Local', modelo: 'Centinela WiFi',
         minima: -24, maxima: -16, setPoint: -20, retardo: 10, escenario: 'sin_conexion', minutosEscenario: 120 },
+      // Pedido del 04/12/2026 (Centinela es para todo lo que depende de una temperatura): en producción los suma la
+      // migración 005 (el seed no pisa un parámetro que ya está).
+      { id: 'DEMO-04', nombre: 'Sala de servidores', descripcion: 'Rack principal', ubicacion: 'Oficina', modelo: 'Centinela WiFi',
+        minima: 18, maxima: 27, setPoint: 22, retardo: 10, escenario: 'fuera_de_rango', minutosEscenario: 75 },
+      { id: 'DEMO-05', nombre: 'Heladera de vacunas', descripcion: 'Medicamentos y vacunas', ubicacion: 'Farmacia', modelo: 'Centinela WiFi',
+        minima: 2, maxima: 8, setPoint: 5, retardo: 5, escenario: 'sin_conexion', minutosEscenario: 40 },
     ],
   } as ConfigDemo,
 }
