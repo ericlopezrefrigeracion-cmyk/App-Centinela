@@ -1,0 +1,63 @@
+// Arma la aplicación Express con sus dependencias (los tests pasan una base de prueba, un correo en memoria y un
+// fetch falso). Nginx sirve la app de clientes en /, la landing en /martin, el superadmin en /admin y esta API en
+// /api, en el mismo dominio. Las cabeceras de seguridad y X-Robots-Tag las pone solo Nginx (ESTANDARES.md C2).
+import express from 'express'
+import cookieParser from 'cookie-parser'
+import { pinoHttp } from 'pino-http'
+import type { Contexto, Deps } from './contexto'
+import { crearSesiones } from './auth/sesiones'
+import { rutasAuth } from './auth/rutas'
+import { rutasPublicas } from './rutas/publico'
+import { rutasWebhooks } from './rutas/webhooks'
+import { rutasAdmin } from './rutas/admin'
+import { manejadorErrores, noEncontrado } from './lib/errores'
+import { crearAlertaErrores } from './lib/alertaErrores'
+import { crearUsosIntegraciones } from './lib/integraciones'
+import { leerParametro } from './lib/parametros'
+
+export function crearApp(deps: Deps) {
+  const integraciones = crearUsosIntegraciones()
+  // Cada email que sale (o falla) queda en el semáforo de Resend.
+  const enviar = deps.correo.enviar
+  const correo = {
+    ...deps.correo,
+    async enviar(m: Parameters<typeof enviar>[0]) {
+      try { const id = await enviar(m); integraciones.ok('resend'); return id } catch (e) { integraciones.error('resend', e); throw e }
+    },
+  }
+  const ctx: Contexto = {
+    ...deps, correo, integraciones, fetch: deps.fetch ?? fetch,
+    sesiones: crearSesiones(deps.db, { jwtSecret: deps.config.JWT_SECRET, produccion: deps.config.NODE_ENV === 'production' }),
+  }
+
+  const app = express()
+  app.set('trust proxy', 1) // detrás de Nginx: req.ip es la IP real
+  app.disable('x-powered-by')
+  if (deps.config.NODE_ENV !== 'test') {
+    app.use(pinoHttp({
+      logger: deps.log,
+      // Nunca loguear cookies, tokens ni cuerpos (ESTANDARES.md C7).
+      redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+      autoLogging: { ignore: req => req.url === '/api/salud' },
+    }))
+  }
+  // El webhook de Resend se verifica sobre el cuerpo tal cual llegó.
+  app.use(express.json({ limit: '256kb', verify: (req, _res, buf) => { if ((req as express.Request).url?.startsWith('/api/webhooks/resend')) (req as express.Request).cuerpoCrudo = buf.toString('utf8') } }))
+  app.use(cookieParser())
+
+  const api = express.Router()
+  api.use('/', rutasPublicas(ctx))
+  api.use('/webhooks', rutasWebhooks(ctx))
+  api.use('/auth', rutasAuth(ctx))
+  api.use('/admin', rutasAdmin(ctx))
+  api.use(noEncontrado)
+  app.use('/api', api)
+  app.use(noEncontrado)
+
+  const alerta = deps.alertaErrores ?? crearAlertaErrores({
+    correo: ctx.correo, log: deps.log, activa: deps.config.NODE_ENV === 'production',
+    para: async () => (await leerParametro(deps.db, 'avisos')).para,
+  })
+  app.use(manejadorErrores(deps.log, alerta))
+  return Object.assign(app, { contexto: ctx })
+}

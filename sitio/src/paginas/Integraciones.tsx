@@ -1,0 +1,96 @@
+// Integraciones (ESTANDARES.md D4): semáforo arriba de todo (Funciona / Con error / Falta cargar / Cargada, sin uso
+// todavía) y, debajo, cargar o reemplazar cada clave (se guarda cifrada y nunca se muestra) y probarla.
+import { useCallback, useState } from 'react'
+import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
+import { api } from '../lib/api'
+import { fechaHora } from '../lib/fecha'
+
+type Estado = 'ok' | 'error' | 'falta' | 'sin_uso'
+interface Uso { ultimoOk: string | null; ultimoError: string | null; error: string | null }
+interface Base { estado: Estado; uso: Uso }
+interface Datos {
+  resend: Base & { origen: string | null; actualizada: string | null }
+  casilla: Base & { direcciones: string[]; urlWebhook: string; ultimoRecibido: string | null }
+  altoqueads: Base & { url: string; pendientes: number; ultimoRegistro: string | null }
+  ga4: Base & { measurementId: string | null }
+  telemet: Base & { url: string }
+  claveMaestra: Base & { secretos: number; ilegibles: number }
+}
+const TEXTO: Record<Estado, string> = { ok: 'Funciona', error: 'Con error', falta: 'Falta cargar', sin_uso: 'Cargada, sin uso todavía' }
+
+function detalle(u: Uso): string {
+  const partes = [u.ultimoOk ? `Último uso bien: ${fechaHora(u.ultimoOk)}` : null, u.ultimoError ? `Último error: ${fechaHora(u.ultimoError)}${u.error ? ` (${u.error})` : ''}` : null]
+  return partes.filter(Boolean).join(' · ') || 'Sin uso registrado'
+}
+
+export function Integraciones() {
+  const [d, setD] = useState<Datos | null>(null)
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
+  const cargar = useCallback(async () => { setD(await api<Datos>('/admin/integraciones')) }, [])
+  const act = useActualizacion(cargar)
+
+  async function hacer(ruta: string, metodo: string, cuerpo: unknown, exito: string) {
+    setMensaje(null)
+    try { await api(ruta, { metodo, cuerpo }); setMensaje({ tipo: 'ok', texto: exito }); await cargar() } catch (e) { setMensaje({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo' }) }
+  }
+
+  const filas: [string, Base, string][] = d ? [
+    ['Resend (correo saliente)', d.resend, d.resend.origen === 'panel' ? 'Clave cargada en el panel' : d.resend.origen === 'servidor' ? 'Clave del servidor (.env)' : 'Sin clave'],
+    ['Casilla (correo entrante)', d.casilla, `${d.casilla.direcciones.join(', ')} · último recibido: ${fechaHora(d.casilla.ultimoRecibido)}`],
+    ['AltoqueAds (registros por red)', d.altoqueads, `${d.altoqueads.pendientes} en cola · último registro: ${fechaHora(d.altoqueads.ultimoRegistro)}`],
+    ['Google Analytics (Measurement Protocol)', d.ga4, d.ga4.measurementId ?? 'Sin ID de Analytics (Configuración)'],
+    ['API de Telemet (comprobar registros)', d.telemet, d.telemet.url],
+    ['Clave maestra (MASTER_KEY)', d.claveMaestra, `${d.claveMaestra.secretos} secretos guardados${d.claveMaestra.ilegibles ? `, ${d.claveMaestra.ilegibles} ilegibles` : ''}`],
+  ] : []
+
+  return (
+    <>
+      <div className="encabezado">
+        <div><h1>Integraciones</h1><p className="sub">Las claves se guardan cifradas y nunca se muestran.</p></div>
+        <IndicadorActualizacion {...act} />
+      </div>
+      {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
+      <section className="tarjeta" aria-labelledby="t-estado">
+        <h2 id="t-estado">Estado</h2>
+        {filas.map(([nombre, b, extra]) => (
+          <div key={nombre} className="semaforo-fila">
+            <span className={`punto p-${b.estado}`} style={{ marginTop: 6 }} aria-hidden="true" />
+            <div style={{ flex: 1 }}>
+              <strong>{nombre}</strong> <span className={`etiqueta e-${b.estado}`}>{TEXTO[b.estado]}</span>
+              <p className="sub chico" style={{ margin: 0 }}>{extra}</p>
+              <p className="sub chico" style={{ margin: 0 }}>{detalle(b.uso)}</p>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <Secreto titulo="Resend: API key" clave="resend_api_key" ayuda="La de la cuenta de Resend (empieza con re_, con acceso completo para leer la casilla)." alGuardar={hacer}
+        extra={<button type="button" className="boton" onClick={() => void hacer('/admin/integraciones/resend/probar', 'POST', undefined, 'Te mandamos un email de prueba a la dirección de avisos.')}>Mandar un email de prueba</button>} />
+      <section className="tarjeta">
+        <h2>Casilla</h2>
+        <p className="sub">Crea en Resend el webhook de los emails recibidos ({d?.casilla.urlWebhook}) y guarda su secreto. Si lo creaste a mano, pegá el secreto (whsec_…).</p>
+        <button type="button" className="boton boton-principal" onClick={() => void hacer('/admin/integraciones/casilla/conectar', 'POST', undefined, 'Casilla conectada.')}>Conectar</button>
+      </section>
+      <Secreto titulo="Casilla: secreto del webhook" clave="resend_webhook_secret" ayuda="Solo si el webhook se creó a mano en Resend (empieza con whsec_)." alGuardar={hacer} />
+      <Secreto titulo="AltoqueAds: token de eventos" clave="altoqueads_token" ayuda="AltoqueAds → Configuración → Proyectos → Centinela → Eventos del producto (empieza con ak_ev_)." alGuardar={hacer}
+        extra={<button type="button" className="boton" onClick={() => void hacer('/admin/integraciones/altoqueads/probar', 'POST', undefined, 'AltoqueAds aceptó el token.')}>Probar</button>} />
+      <Secreto titulo="Google Analytics: secreto de Measurement Protocol" clave="ga4_api_secret" ayuda="El que creó el alta de AltoqueAds (Analytics → Flujo web → Secretos de Measurement Protocol)." alGuardar={hacer} />
+    </>
+  )
+}
+
+function Secreto({ titulo, clave, ayuda, alGuardar, extra }: { titulo: string; clave: string; ayuda: string; alGuardar: (r: string, m: string, c: unknown, e: string) => Promise<void>; extra?: React.ReactNode }) {
+  const [valor, setValor] = useState('')
+  return (
+    <section className="tarjeta">
+      <h2>{titulo}</h2>
+      <p className="sub">{ayuda}</p>
+      <label htmlFor={`s-${clave}`}>Cargar o reemplazar</label>
+      <input id={`s-${clave}`} type="password" autoComplete="off" value={valor} onChange={e => setValor(e.target.value)} />
+      <div className="fila" style={{ marginTop: 8 }}>
+        <button type="button" className="boton boton-principal" disabled={valor.trim().length < 8} onClick={() => void alGuardar(`/admin/integraciones/${clave}`, 'PUT', { valor }, 'Guardado (cifrado).').then(() => setValor(''))}>Guardar</button>
+        {extra}
+      </div>
+    </section>
+  )
+}

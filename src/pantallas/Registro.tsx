@@ -6,6 +6,7 @@ import { Boton, Campo, campoTexto, Desplazable, Tocable } from '../componentes/u
 import { useAuth } from '../contexto/AuthContext';
 import { e, type Estilo } from '../lib/estilo';
 import { C, FontSizes, FontWeights, Spacing, TOQUE } from '../lib/tema';
+import { avisarRegistro } from '../lib/medicionRegistro';
 import { guardarRegistroPendiente } from '../lib/registroPendiente';
 import { validarRegistro } from '../lib/validaciones';
 
@@ -35,6 +36,8 @@ export default function Registro() {
     });
     setCargando(false);
     if (res.ok) {
+      // Al servidor de Centinela, para medir y seguir el registro (no frena nada si falla).
+      avisarRegistro({ mail, nombre: form.nombre.trim(), apellido: form.apellido.trim(), telefono: form.telefono.trim() || undefined });
       // La verificación la necesita; queda solo en memoria (ver lib/registroPendiente.ts).
       guardarRegistroPendiente(mail, form.password);
       navigate(`/verificar-email?mail=${encodeURIComponent(mail)}`);

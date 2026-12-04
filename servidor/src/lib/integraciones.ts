@@ -1,0 +1,102 @@
+// Integraciones (ESTANDARES.md D4): el estado de todas las claves y conexiones externas en un solo lugar (Resend,
+// la casilla, AltoqueAds, GA4, la API de Telemet y la MASTER_KEY, esta solo como estado). Nunca se devuelve un
+// valor. Semáforo: Funciona / Con error / Falta cargar / Cargada, sin uso todavía (como Ticketya).
+import type { Contexto } from '../contexto'
+import { una } from './db'
+import { ahora, isoDeInstante, isoDeMs } from './fecha'
+import { leerParametro, leerSecreto, secretosCargados, SECRETOS } from './parametros'
+
+export type Semaforo = 'falta' | 'ok' | 'error' | 'sin_uso'
+
+export interface UsoIntegracion { ultimoOk: string | null; ultimoError: string | null; error: string | null }
+
+export function crearUsosIntegraciones() {
+  const usos = new Map<string, UsoIntegracion>()
+  const de = (n: string) => usos.get(n) ?? { ultimoOk: null, ultimoError: null, error: null }
+  return {
+    ok(nombre: string) { usos.set(nombre, { ...de(nombre), ultimoOk: isoDeInstante(ahora()) }) },
+    error(nombre: string, err: unknown) {
+      const mensaje = err instanceof Error ? err.message : typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : String(err)
+      usos.set(nombre, { ...de(nombre), ultimoError: isoDeInstante(ahora()), error: mensaje.slice(0, 300) })
+    },
+    leer: de,
+  }
+}
+export type UsosIntegraciones = ReturnType<typeof crearUsosIntegraciones>
+
+/** Suma lo que quedó en la base a lo de la memoria: nunca "sin uso" si la base muestra que funcionó. */
+export function conLoDeLaBase(u: UsoIntegracion, base: { ok?: string | null; error?: string | null; motivo?: string | null }): UsoIntegracion {
+  const mayor = (a: string | null | undefined, b: string | null | undefined) => (!a ? b ?? null : !b ? a : a > b ? a : b)
+  const errorBaseMasNuevo = !!base.error && (!u.ultimoError || base.error > u.ultimoError)
+  return { ultimoOk: mayor(u.ultimoOk, base.ok), ultimoError: mayor(u.ultimoError, base.error), error: errorBaseMasNuevo ? (base.motivo ?? 'error') : u.error }
+}
+
+export function semaforo(u: UsoIntegracion, configurada: boolean): Semaforo {
+  if (!configurada) return 'falta'
+  if (u.ultimoError && (!u.ultimoOk || u.ultimoError > u.ultimoOk)) return 'error'
+  return u.ultimoOk ? 'ok' : 'sin_uso'
+}
+
+const VACIO: UsoIntegracion = { ultimoOk: null, ultimoError: null, error: null }
+const iso = (d: Date | null | undefined) => (d ? isoDeInstante(d) : null)
+
+/** Al arrancar y al cargarla: la API key de Resend del panel manda sobre la del .env. */
+export async function cargarIntegraciones(ctx: Contexto): Promise<void> {
+  const k = await leerSecreto(ctx.db, ctx.cifrador, SECRETOS.resendApiKey)
+  if (k) ctx.correo.configurar?.(k)
+}
+
+export async function estadoIntegraciones(ctx: Contexto) {
+  const { db, cifrador, config } = ctx
+  const cargados = await secretosCargados(db)
+  const cuando = (c: string) => iso(cargados.get(c))
+  const mem = (n: string) => ctx.integraciones.leer(n)
+  const [ultimoRecibido, ultimoEnviado, colaOk, colaError, ultimoConfirmado, medicion, casilla] = await Promise.all([
+    una<{ creado_en: Date }>(db, "SELECT creado_en FROM mensajes_casilla WHERE direccion = 'entrante' ORDER BY creado_en DESC LIMIT 1"),
+    una<{ creado_en: Date }>(db, "SELECT creado_en FROM mensajes_casilla WHERE direccion = 'saliente' ORDER BY creado_en DESC LIMIT 1"),
+    una<{ creado_ms: string }>(db, "SELECT creado_ms FROM altoqueads_cola WHERE destino = 'altoqueads' AND estado = 'enviado' ORDER BY creado_ms DESC LIMIT 1"),
+    una<{ creado_ms: string; error: string | null }>(db, "SELECT creado_ms, error FROM altoqueads_cola WHERE destino = 'altoqueads' AND estado = 'fallido' ORDER BY creado_ms DESC LIMIT 1"),
+    una<{ confirmado_en: Date }>(db, "SELECT confirmado_en FROM registros WHERE estado = 'confirmado' ORDER BY confirmado_en DESC LIMIT 1"),
+    leerParametro(db, 'medicion'),
+    leerParametro(db, 'casilla'),
+  ])
+  const msIso = (ms: string | undefined) => (ms ? isoDeMs(Number(ms)) : null)
+  const [pendientes, ga4Ok] = await Promise.all([
+    una<{ n: string }>(db, "SELECT count(*) AS n FROM altoqueads_cola WHERE estado = 'pendiente'"),
+    una<{ creado_ms: string }>(db, "SELECT creado_ms FROM altoqueads_cola WHERE destino = 'ga4' AND estado = 'enviado' ORDER BY creado_ms DESC LIMIT 1"),
+  ])
+
+  // MASTER_KEY: funciona si cifra y descifra, y si descifra todo lo guardado.
+  let ilegibles = 0
+  for (const c of cargados.keys()) { try { await leerSecreto(db, cifrador, c as never) } catch { ilegibles++ } }
+  let idaYVuelta = false
+  try { idaYVuelta = cifrador.descifrar(cifrador.cifrar('prueba')) === 'prueba' } catch { /* no funciona */ }
+
+  const resendCargada = cargados.has(SECRETOS.resendApiKey) || !!config.RESEND_API_KEY
+  const tokenCargado = cargados.has(SECRETOS.altoqueadsToken) || !!config.PANEL_ANUNCIOS_TOKEN
+  const ga4Cargado = (cargados.has(SECRETOS.ga4ApiSecret) || !!config.GA4_API_SECRET) && !!(medicion.ga4MeasurementId || config.GA4_MEASUREMENT_ID)
+  const est = (u: UsoIntegracion, c: boolean) => ({ uso: u, estado: semaforo(u, c) })
+  return {
+    resend: {
+      ...est(conLoDeLaBase(mem('resend'), { ok: iso(ultimoEnviado?.creado_en) }), resendCargada),
+      origen: cargados.has(SECRETOS.resendApiKey) ? 'panel' : config.RESEND_API_KEY ? 'servidor' : null,
+      actualizada: cuando(SECRETOS.resendApiKey),
+    },
+    casilla: {
+      ...est(conLoDeLaBase(VACIO, { ok: iso(ultimoRecibido?.creado_en) }), cargados.has(SECRETOS.resendWebhook)),
+      direcciones: casilla.map(c => c.direccion), webhookActualizado: cuando(SECRETOS.resendWebhook),
+      urlWebhook: `${config.APP_URL}/api/webhooks/resend`, ultimoRecibido: iso(ultimoRecibido?.creado_en),
+    },
+    altoqueads: {
+      ...est(conLoDeLaBase(mem('altoqueads'), { ok: msIso(colaOk?.creado_ms), error: msIso(colaError?.creado_ms), motivo: colaError?.error }), tokenCargado),
+      url: medicion.altoqueadsUrl, actualizado: cuando(SECRETOS.altoqueadsToken), pendientes: Number(pendientes?.n ?? 0),
+      ultimoRegistro: iso(ultimoConfirmado?.confirmado_en),
+    },
+    ga4: {
+      ...est(conLoDeLaBase(VACIO, { ok: msIso(ga4Ok?.creado_ms) }), ga4Cargado),
+      measurementId: medicion.ga4MeasurementId || config.GA4_MEASUREMENT_ID || null, actualizado: cuando(SECRETOS.ga4ApiSecret),
+    },
+    telemet: { ...est(mem('telemet'), true), url: config.TELEMET_API_URL },
+    claveMaestra: { ...est(conLoDeLaBase(VACIO, idaYVuelta && ilegibles === 0 ? { ok: isoDeInstante(ahora()) } : { error: isoDeInstante(ahora()), motivo: `no descifra ${ilegibles} secretos` }), true), secretos: cargados.size, ilegibles },
+  }
+}

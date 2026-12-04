@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Parte del deploy que levanta la base y la API propias de Centinela (desde el 04/12/2026: registros de la landing,
+# superadmin, casilla y medición). La corre el workflow por SSH después de "git reset" y deploy/servidor.sh, ANTES de
+# probar y recargar nginx. Todo paso de producción va acá (nada a mano en el servidor).
+#
+# Variables que recibe: VERSION (sha de la imagen), GHCR_USER, GHCR_TOKEN.
+set -Eeuo pipefail
+cd /opt/centinela
+
+echo "== Secretos (.env)"
+# La primera vez se generan acá, en el servidor (nunca pasan por el repo ni por los logs). Después no se tocan.
+touch .env
+chmod 600 .env
+agregar_si_falta() {
+  local clave="$1" valor="$2"
+  grep -q "^$clave=" .env || printf '%s=%s\n' "$clave" "$valor" >> .env
+}
+agregar_si_falta POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+agregar_si_falta JWT_SECRET "$(openssl rand -hex 32)"
+agregar_si_falta MASTER_KEY "$(openssl rand -base64 32)"
+PG=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)
+agregar_si_falta DATABASE_URL "postgresql://centinela:$PG@postgres:5432/centinela"
+unset PG
+# La versión queda anotada: un "docker compose up -d" manual usa la misma.
+if grep -q '^VERSION=' .env; then sed -i "s|^VERSION=.*|VERSION=$VERSION|" .env; else echo "VERSION=$VERSION" >> .env; fi
+
+# Clave del backup (cifra cada copia). Fuera de lo que toca el deploy.
+mkdir -p /opt/scripts
+if [ ! -f /opt/scripts/centinela-backup.env ]; then
+  umask 077
+  printf 'BACKUP_PASSPHRASE=%s\n' "$(openssl rand -hex 32)" > /opt/scripts/centinela-backup.env
+  umask 022
+fi
+chmod 600 /opt/scripts/centinela-backup.env
+
+echo "== Descargando la imagen $VERSION"
+echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
+docker compose pull -q api
+
+echo "== Base de datos"
+docker compose up -d postgres
+for i in $(seq 1 30); do
+  if docker compose exec -T postgres pg_isready -U centinela -d centinela >/dev/null 2>&1; then break; fi
+  [ "$i" = 30 ] && { echo "Postgres no arrancó" >&2; docker compose logs --tail 50 postgres >&2; exit 1; }
+  sleep 2
+done
+# Migrar ANTES de reemplazar la API (ESTANDARES.md B5): si una migración falla, el deploy se corta acá.
+docker compose run --rm --no-deps -T api node dist/migrar.js
+# Datos de entrada (superadmin y parámetros): idempotente; si falla, el deploy falla.
+docker compose run --rm --no-deps -T api node dist/seed.js
+
+echo "== API"
+mkdir -p /var/log/centinela/nginx
+docker compose up -d api
+for i in $(seq 1 40); do
+  if curl -fsS http://127.0.0.1:4100/api/salud 2>/dev/null | grep -q '"db":true'; then echo "API sana"; break; fi
+  if [ "$i" = 40 ]; then echo "La API no respondió" >&2; docker compose logs --tail 80 api >&2; exit 1; fi
+  sleep 2
+done
+
+echo "== Clave de Resend para los avisos del monitor y del backup"
+CLAVE_NUEVA=$(mktemp)
+chmod 600 "$CLAVE_NUEVA"
+if CLAVE=$(docker compose exec -T api node dist/claveResend.js) && [ -n "$CLAVE" ]; then
+  printf 'RESEND_API_KEY=%s\n' "$CLAVE" > "$CLAVE_NUEVA" && mv "$CLAVE_NUEVA" /opt/scripts/centinela-resend.env
+else
+  rm -f "$CLAVE_NUEVA"
+fi
+unset CLAVE
+
+echo "== Log de nginx en el host: rotación semanal, 26 semanas (ESTANDARES.md F13 e)"
+cat > /etc/logrotate.d/centinela-nginx <<'ROT'
+/var/log/centinela/nginx/*.log {
+  weekly
+  rotate 26
+  compress
+  delaycompress
+  missingok
+  notifempty
+  copytruncate
+}
+ROT
+
+echo "== Backups y monitoreo"
+bash /opt/centinela/backup/backup.sh instalar
+bash /opt/centinela/deploy/monitor.sh instalar
+
+# Imágenes viejas de la API: quedan la actual y las dos anteriores (el disco es chico).
+docker images "ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api" --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | tail -n +4 | cut -d'|' -f2 \
+  | grep -v ":$VERSION\$" | xargs -r docker rmi >/dev/null 2>&1 || true
+echo "API y base listas ($VERSION)"

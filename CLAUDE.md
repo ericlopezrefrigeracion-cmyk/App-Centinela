@@ -3,25 +3,38 @@
 Este archivo se carga en cada sesión. Leelo siempre antes de trabajar, también después de una compactación.
 
 Webapp (PWA) para que los clientes de Telemet monitoreen la temperatura de sus equipos de frío: equipos con su
-estado, detalle con gráfico, configuración de rangos, alertas, históricos con reporte PDF y perfil. **No tiene
-backend ni base propios**: consume la API externa `https://api.telemet.com.ar` (de Telemet, fuera de este repo y de
-este servidor; no se puede cambiar desde acá). No es parte de ClimaDesk: otro negocio, otro servidor.
+estado, detalle con gráfico, configuración de rangos, alertas, históricos con reporte PDF y perfil. Las cuentas y los
+equipos viven en la API externa `https://api.telemet.com.ar` (de Telemet, fuera de este repo y de este servidor; no se
+puede cambiar desde acá). No es parte de ClimaDesk: otro negocio, otro servidor.
+
+Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `servidor/` y `sitio/`):
+- `/martin`: landing pública del personaje Martín (indexable), con captura de UTM (`sitio/martin`, `sitio/src/landing`).
+- `/api`: API propia (`servidor/`, Express + Postgres, imagen en GHCR): registros de la landing con su atribución,
+  medición (AltoqueAds y GA4 por Measurement Protocol, módulo cliente-altoqueads), superadmin con Google
+  Authenticator, casilla de correo (Resend) e integraciones cifradas. A Telemet solo le pregunta `GET /app/perfil`
+  con el token de quien acaba de confirmar (para contar el registro); nunca crea ni cambia nada allá.
+- `/admin`: superadmin (`sitio/`): Registros, Casilla, Integraciones, Configuración y Actividad.
+La app de la raíz también recibe PRs del equipo de Telemet: lo propio de Eric va en `servidor/` y `sitio/`; en la app
+solo se agregó `src/lib/medicionRegistro.ts` y sus llamadas en Registro, VerificarEmail y main.
 
 ## Dónde vive
 
 - Producción directa (no hay staging): `https://clientes.telemet.com.ar`, VPS DigitalOcean 137.184.10.166 (512 MB +
   2 GB de swap), carpeta `/opt/centinela`. Clave de acceso `~/.ssh/acceso_centinela` (usuario root, siempre con
   `-o IdentitiesOnly=yes`); el deploy usa su propia clave (secreto `VPS_SSH_KEY`).
-- En el servidor solo hay nginx (sirve `dist/` y las cabeceras de `nginx/cabeceras.conf`) y certbot (renueva por
-  webroot cada 12 h). El DNS de `telemet.com.ar` está en Cloudflare: `clientes` va en "DNS only" (con el proxy
+- En el servidor: nginx (sirve `dist/`, pasa `/api` a la API; cabeceras por zona en `nginx/cabeceras*.conf`), certbot
+  (renueva por webroot cada 12 h), Postgres y la API. Secretos en `/opt/centinela/.env` (600; los genera
+  `deploy/desplegar.sh` la primera vez) o cifrados en Integraciones. Backup diario cifrado (`backup/`) y monitor cada
+  5 minutos (`deploy/monitor.sh`). El DNS de `telemet.com.ar` está en Cloudflare: `clientes` va en "DNS only" (con el proxy
   naranja falla la validación de Let's Encrypt).
 - Stack: Vite + React 19 + TypeScript + react-router, axios, Vitest y oxlint. Repo público
   `ericlopezrefrigeracion-cmyk/App-Centinela` (el VPS lo clona por HTTPS sin credenciales).
 
 ## Deploy
 
-Push a `main` → `.github/workflows/deploy.yml`: `npm audit --omit=dev`, tipos, lint, tests y build en el runner; por
-SSH, `git reset` en `/opt/centinela`, `deploy/servidor.sh` (estándar A), `nginx -t` con vuelta atrás, `docker compose
+Push a `main` → `.github/workflows/deploy.yml`: jobs en paralelo de la app, `servidor/` (tests contra Postgres real) y
+`sitio/`; imagen de la API a GHCR; por SSH, `git reset` en `/opt/centinela`, `deploy/servidor.sh` (estándar A),
+`deploy/desplegar.sh` (secretos, base, migraciones, seed, API, backup y monitor), `nginx -t` con vuelta atrás, `docker compose
 up -d` y recarga de nginx, prueba semanal de renovación del SSL; scp de `dist/` y verificación en el dominio (versión
 nueva, ruta profunda, robots, noindex y cabeceras). Todo push dispara el deploy (también los de documentación). Los
 deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispatch`).
@@ -36,7 +49,8 @@ deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispat
 ## Reglas que no se negocian
 
 - **Secretos**: nunca pedirlos, mostrarlos, loguearlos ni commitearlos (el repo es público). La sesión del usuario la
-  da la API de Telemet; no hay secretos propios en el servidor.
+  da la API de Telemet; los secretos propios (base, MASTER_KEY, Resend, AltoqueAds, GA4) van solo en el `.env` del
+  servidor o cifrados en Integraciones.
 - **La API es de Telemet**: no tenemos acceso a `api.telemet.com.ar`; si algo necesita un cambio ahí, se reporta.
   Por eso la sesión va en `localStorage` (deuda aceptada) y el PDF se arma en el navegador.
 - **Colores solo por variables CSS** (`src/estilos.css`, expuestas como `C.*` en `src/lib/tema.ts`): nunca un hex
@@ -49,8 +63,10 @@ deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispat
   llegó a ejecutarse) y sin `<script>` ni `onclick` en el HTML del reporte (hereda la CSP); la pestaña se abre en el
   mismo toque, antes de cualquier `await` (Safari la bloquea si no).
 - **Campos de temperatura**: `inputMode="decimal"` + botón ±, coma a punto; nunca `type="number"`.
-- **App privada**: `noindex` en meta, cabecera y `robots.txt`. Cabeceras de seguridad (CSP incluida) en
-  `nginx/cabeceras.conf`, incluido en cada `location`.
+- **Host mixto** (desde 04/12/2026): la app, `/admin` y `/api` llevan `noindex` en la cabecera (y la meta); `/martin`
+  se indexa; `robots.txt` solo bloquea `/api/` (si bloqueara lo privado, Google no vería el noindex). Cabeceras de
+  seguridad (CSP incluida) por zona: `nginx/cabeceras.conf` (app), `-landing`, `-admin` (superadmin y API), con
+  `cabeceras-base.conf` común; cada `location` incluye uno.
 - Comentarios de código y textos en castellano rioplatense.
 
 ## Forma de trabajo

@@ -17,42 +17,143 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # La app de clientes (raíz del repo): Vite + React, contra la API de Telemet.
+  app:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
-
       - name: Instalar dependencias
         run: npm ci
-
       - name: Auditoría de dependencias de producción (ESTANDARES B8)
         run: npm audit --omit=dev
-
       - name: Tipos (tsc)
         run: npm run typecheck
-
       - name: Lint
         run: npm run lint
-
       - name: Tests (Vitest)
         run: npm test
 
-      - name: Build (Vite → dist/)
+  # API propia de Centinela (servidor/): registros de la landing, superadmin, casilla y medición. Tests contra un
+  # Postgres real con las migraciones (ESTANDARES B3), la misma versión que producción.
+  servidor:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_PG_URL: postgresql://test:test@localhost:5432/postgres
+      TZ: America/Argentina/Buenos_Aires
+    defaults:
+      run:
+        working-directory: servidor
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: servidor/package-lock.json
+      - run: npm ci
+      - name: Auditoría de dependencias de producción
+        run: npm audit --omit=dev
+      - name: Tipos
+        run: npm run typecheck
+      - name: Tests (con Postgres y las migraciones)
+        run: npm test
+      - name: Build
         run: npm run build
 
-      - name: Actualizar config en el VPS (docker-compose.yml, nginx.conf) y levantar servicios
-        if: github.event_name != 'pull_request'
+  # La landing /martin y el superadmin /admin (sitio/).
+  sitio:
+    runs-on: ubuntu-latest
+    env:
+      TZ: America/Argentina/Buenos_Aires
+    defaults:
+      run:
+        working-directory: sitio
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: sitio/package-lock.json
+      - run: npm ci
+      - name: Auditoría de dependencias de producción
+        run: npm audit --omit=dev
+      - name: Tipos
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+
+  # La imagen de la API, en GHCR (ESTANDARES B1): el VPS solo la descarga.
+  imagen:
+    needs: [app, servidor, sitio]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: servidor
+          file: servidor/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:${{ github.sha }}
+            ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:latest
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+  deploy:
+    needs: [imagen]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+      - name: Build de la app (Vite → dist/)
+        run: npm ci && npm run build
+      - name: Build de la landing y el superadmin (sitio/dist → dist/martin, dist/admin, dist/recursos)
+        run: |
+          cd sitio && npm ci && npm run build && cd ..
+          cp -r sitio/dist/. dist/
+
+      - name: Actualizar config en el VPS, levantar la base y la API, y nginx
         uses: appleboy/ssh-action@v1
+        env:
+          VERSION: ${{ github.sha }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          envs: VERSION,GHCR_USER,GHCR_TOKEN
           # La primera vez servidor.sh instala paquetes (apt en un VPS de 512 MB): margen de sobra.
           command_timeout: 20m
           script: |
@@ -64,6 +165,8 @@ jobs:
             # Configuración del servidor (ESTANDARES A1-A9): firewall, fail2ban, SSH, swap, journal, Docker y
             # actualizaciones. Idempotente: solo toca lo que cambió.
             bash deploy/servidor.sh
+            # Base, migraciones, seed y API propia (antes de nginx, que le pasa /api).
+            VERSION="$VERSION" GHCR_USER="$GHCR_USER" GHCR_TOKEN="$GHCR_TOKEN" bash deploy/desplegar.sh
             # Probar la configuración nueva de nginx antes de usarla; si falla, volver a la anterior (ESTANDARES B6)
             if ! docker compose run --rm --no-deps -T nginx nginx -t -c /etc/nginx/centinela/nginx.conf; then
               echo "✗ nginx -t falló: vuelvo a la configuración anterior"
@@ -72,9 +175,8 @@ jobs:
             fi
             docker compose up -d
             docker exec nginx nginx -s reload
-            # Renovación del SSL verificada de verdad una vez por semana (ESTANDARES C1): si el desafío webroot no
-            # funciona, el deploy falla ahora y no el día que vence. Si el loop del contenedor certbot está
-            # renovando en ese momento ("Another instance"), espera y reintenta.
+            # Renovación del SSL verificada de verdad una vez por semana (ESTANDARES C1). Si el loop del contenedor
+            # certbot está renovando en ese momento ("Another instance"), espera y reintenta.
             MARCA=/var/lib/centinela/ultima-prueba-renovacion
             mkdir -p /var/lib/centinela
             if [ ! -f "$MARCA" ] || [ -n "$(find "$MARCA" -mtime +7)" ]; then
@@ -90,7 +192,6 @@ jobs:
             fi
 
       - name: Subir dist/ al VPS
-        if: github.event_name != 'pull_request'
         uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -100,23 +201,33 @@ jobs:
           target: "/opt/centinela/dist"
           strip_components: 1
 
-      - name: Verificar que el sitio responde
-        if: github.event_name != 'pull_request'
+      - name: Verificar en el dominio
         run: |
           sleep 5
-          # La página principal y una dirección profunda (fallback de la SPA) devuelven el index nuevo
+          B=https://clientes.telemet.com.ar
+          # La app: la principal y una dirección profunda (fallback de la SPA) devuelven el index nuevo
           JS=$(grep -o 'assets/index-[^"]*\.js' dist/index.html)
-          for URL in https://clientes.telemet.com.ar/ https://clientes.telemet.com.ar/equipo/123; do
+          for URL in $B/ $B/equipo/123; do
             curl -fsS -o /tmp/pagina.html "$URL"
             grep -q "$JS" /tmp/pagina.html || { echo "✗ $URL no sirve la versión nueva ($JS)"; exit 1; }
           done
-          curl -fsS -o /dev/null "https://clientes.telemet.com.ar/$JS"
-          curl -fsS -o /dev/null https://clientes.telemet.com.ar/manifest.json
-          # App privada: no indexable (robots, cabecera y meta) y con las cabeceras de seguridad (ESTANDARES B7, C2)
-          curl -fsS https://clientes.telemet.com.ar/robots.txt | grep -q "Disallow: /" || { echo "✗ robots.txt no bloquea"; exit 1; }
-          CAB=$(curl -fsSI https://clientes.telemet.com.ar/equipo/123)
-          for H in "x-robots-tag: noindex" "content-security-policy:" "strict-transport-security:" "x-content-type-options: nosniff"; do
-            echo "$CAB" | grep -qi "$H" || { echo "✗ falta la cabecera $H"; exit 1; }
+          curl -fsS -o /dev/null "$B/$JS"
+          curl -fsS -o /dev/null $B/manifest.json
+          # API propia con la base (ESTANDARES E2, B7)
+          curl -fsS $B/api/salud | grep -q '"db":true' || { echo "✗ la API no responde con la base"; exit 1; }
+          # Landing pública: indexable, con su versión nueva y sin noindex
+          LJS=$(grep -o 'recursos/martin-[^"]*\.js' dist/martin/index.html)
+          curl -fsS $B/martin | grep -q "$LJS" || { echo "✗ /martin no sirve la versión nueva"; exit 1; }
+          curl -fsSI $B/martin | grep -qi 'x-robots-tag' && { echo "✗ /martin tiene X-Robots-Tag"; exit 1; }
+          curl -fsS $B/sitemap.xml | grep -q "$B/martin" || { echo "✗ sitemap sin /martin"; exit 1; }
+          curl -fsS $B/robots.txt | grep -q "Disallow: /api/" || { echo "✗ robots.txt"; exit 1; }
+          # Privados: noindex por cabecera (app, superadmin y API) y por meta (app y superadmin); cabeceras de seguridad
+          for URL in $B/equipo/123 $B/admin/ $B/api/salud; do
+            CAB=$(curl -sSI "$URL")
+            for H in "x-robots-tag: noindex" "content-security-policy:" "strict-transport-security:" "x-content-type-options: nosniff"; do
+              echo "$CAB" | grep -qi "$H" || { echo "✗ $URL: falta la cabecera $H"; exit 1; }
+            done
           done
-          grep -q 'name="robots" content="noindex' dist/index.html || { echo "✗ falta la meta robots noindex"; exit 1; }
-          echo "✓ Sitio responde OK con la versión nueva"
+          grep -q 'name="robots" content="noindex' dist/index.html || { echo "✗ falta la meta robots noindex en la app"; exit 1; }
+          grep -q 'name="robots" content="noindex' dist/admin/index.html || { echo "✗ falta la meta robots noindex en el superadmin"; exit 1; }
+          echo "✓ Sitio, landing, superadmin y API responden OK con la versión nueva"

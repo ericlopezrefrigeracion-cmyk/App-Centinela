@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Centinela: te avisa al instante si tu cámara o heladera se sale de temperatura</title>
+  <meta name="description" content="Centinela mide la temperatura de tu cámara o heladera minuto a minuto y te avisa por WhatsApp o por email si se sale de rango o si se corta la luz o el WiFi. Historial exportable. Se instala en 5 minutos.">
+  <link rel="canonical" href="https://clientes.telemet.com.ar/martin">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f8">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1012">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_AR">
+  <meta property="og:site_name" content="Centinela">
+  <meta property="og:title" content="Centinela: si tu cámara se sale de temperatura, te enterás al instante">
+  <meta property="og:description" content="Minuto a minuto, con aviso por WhatsApp o email. También si se corta la luz o el WiFi.">
+  <meta property="og:url" content="https://clientes.telemet.com.ar/martin">
+  <meta property="og:image" content="https://clientes.telemet.com.ar/martin/compartir.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <!-- Medición (ESTANDARES.md F13): el ID de Analytics va en el HTML; landing.ts carga la etiqueta temprano. -->
+  <meta name="ga4" content="%GA4_ID%">
+  <script type="module" src="/src/landing/landing.ts"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Product",
+        "name": "Centinela",
+        "brand": { "@type": "Brand", "name": "Telemet" },
+        "description": "Sensor de temperatura con WiFi para cámaras frigoríficas y heladeras: mide minuto a minuto, avisa por WhatsApp o email si se sale de rango o si el equipo deja de reportar, y guarda un historial exportable.",
+        "url": "https://clientes.telemet.com.ar/martin",
+        "image": "https://clientes.telemet.com.ar/martin/compartir.png"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          { "@type": "Question", "name": "¿Necesita WiFi y luz?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Centinela necesita WiFi y electricidad para medir. Sin luz o sin internet no mide, pero te avisa que el equipo dejó de reportar." } },
+          { "@type": "Question", "name": "¿Me avisa si se corta la luz?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Si el equipo pierde conexión, por un corte de luz o de internet, te llega el aviso de equipo desconectado." } },
+          { "@type": "Question", "name": "¿Certifica alguna norma?", "acceptedAnswer": { "@type": "Answer", "text": "No. Centinela no certifica ninguna norma. El historial minuto a minuto te ayuda a demostrar que controlaste la temperatura." } },
+          { "@type": "Question", "name": "¿Evita que se me eche a perder la mercadería?", "acceptedAnswer": { "@type": "Answer", "text": "No la evita: te avisa al instante para que puedas actuar a tiempo." } },
+          { "@type": "Question", "name": "¿Necesito un técnico para instalarlo?", "acceptedAnswer": { "@type": "Answer", "text": "No. Lo dejás funcionando vos en unos 5 minutos." } }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header class="barra">
+    <div class="ancho barra-dentro">
+      <a class="logo" href="/martin" aria-label="Centinela, inicio">Centinela <span class="logo-de">by tele<span class="met">met</span></span></a>
+      <nav aria-label="Acceso">
+        <a class="enlace-suave" href="/login">Ya tengo cuenta</a>
+        <a class="boton boton-chico" href="/registro" data-registro>Registrate</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <section class="portada">
+      <div class="ancho portada-grilla">
+        <div>
+          <p class="antetitulo">Monitoreo de temperatura para cámaras y heladeras</p>
+          <h1>Si tu cámara se sale de temperatura, te enterás al instante. No el lunes.</h1>
+          <p class="bajada">Centinela mide minuto a minuto y te avisa por <strong>WhatsApp, por email o por los dos</strong>. También si se corta la luz o el WiFi y el equipo deja de reportar.</p>
+          <div class="acciones">
+            <a class="boton" href="/registro" data-registro>Registrate</a>
+            <a class="enlace-suave" href="#como-funciona">Cómo funciona</a>
+          </div>
+          <p class="nota">Lo instalás vos en 5 minutos, sin técnico.</p>
+        </div>
+        <figure class="aviso" aria-label="Ejemplo de aviso por WhatsApp">
+          <div class="aviso-cabecera"><span class="punto punto-rojo" aria-hidden="true"></span> Centinela · WhatsApp</div>
+          <p class="aviso-titulo">Cámara 1 fuera de rango</p>
+          <p class="aviso-temp">9,4 °C</p>
+          <p class="aviso-detalle">Rango: 0 a 4 °C · desde las 03:12</p>
+          <div class="aviso-separador"></div>
+          <div class="aviso-cabecera"><span class="punto punto-gris" aria-hidden="true"></span> Centinela · WhatsApp</div>
+          <p class="aviso-titulo">Heladera del local: dejó de reportar</p>
+          <p class="aviso-detalle">Puede ser un corte de luz o de internet · 02:47</p>
+          <figcaption>Ejemplo con datos de demostración.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="t-mensajes">
+      <div class="ancho">
+        <h2 id="t-mensajes">Lo que te da Centinela</h2>
+        <div class="tarjetas">
+          <article class="tarjeta">
+            <h3>Te enterás al instante</h3>
+            <p>Por WhatsApp, por email o por los dos, apenas la temperatura se sale del rango que elegiste. No cuando abrís la cámara.</p>
+          </article>
+          <article class="tarjeta">
+            <h3>Control exacto, minuto a minuto</h3>
+            <p><strong>1.440 mediciones por día</strong>, contra la planilla que alguien llena dos veces (si se acuerda). Un número y un historial, no "parece que enfría".</p>
+          </article>
+          <article class="tarjeta">
+            <h3>Tenés con qué demostrarlo</h3>
+            <p>El historial se exporta. Te sirve ante una inspección, un cliente o un reclamo: no un "estaba bien", el dato.</p>
+          </article>
+          <article class="tarjeta">
+            <h3>Simple</h3>
+            <p>Se instala en 5 minutos, sin técnico. Lo conectás al WiFi del lugar y lo ves desde el celular o la computadora.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="seccion seccion-alterna" aria-labelledby="t-momentos">
+      <div class="ancho">
+        <h2 id="t-momentos">Para cuando no estás</h2>
+        <p class="bajada-seccion">Las fallas de frío casi nunca pasan con vos al lado.</p>
+        <ul class="momentos">
+          <li><strong>De noche</strong> y los domingos o feriados largos.</li>
+          <li><strong>De vacaciones</strong>, o con el negocio en manos de empleados.</li>
+          <li><strong>En una ola de calor</strong>, con el compresor exigido.</li>
+          <li><strong>Con un corte de luz</strong>: te avisa que el equipo dejó de reportar.</li>
+          <li><strong>Si se cae el WiFi</strong> y nadie se da cuenta.</li>
+          <li><strong>Con la puerta mal cerrada</strong> toda la noche.</li>
+          <li><strong>Con varias cámaras o varios locales</strong>, sin poder estar en todos.</li>
+          <li><strong>Cuando te piden las temperaturas</strong> de la semana pasada.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="seccion" id="como-funciona" aria-labelledby="t-como">
+      <div class="ancho">
+        <h2 id="t-como">Cómo funciona</h2>
+        <ol class="pasos">
+          <li><span class="paso-num" aria-hidden="true">1</span><div><h3>Lo instalás</h3><p>Lo ponés en la cámara o la heladera y lo conectás al WiFi. Unos 5 minutos.</p></div></li>
+          <li><span class="paso-num" aria-hidden="true">2</span><div><h3>Elegís el rango y el retardo</h3><p>Mínimo, máximo y cuánto esperar antes de avisar, para que una puerta abierta un minuto no dispare una alarma.</p></div></li>
+          <li><span class="paso-num" aria-hidden="true">3</span><div><h3>Te avisa</h3><p>Si se sale de rango o deja de reportar, te llega el aviso. Todo queda en el historial, minuto a minuto.</p></div></li>
+        </ol>
+        <div class="acciones acciones-centro">
+          <a class="boton" href="/registro" data-registro>Registrate</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="seccion seccion-alterna" aria-labelledby="t-faq">
+      <div class="ancho angosto">
+        <h2 id="t-faq">Preguntas frecuentes</h2>
+        <details>
+          <summary>¿Necesita WiFi y luz?</summary>
+          <p>Sí. Centinela necesita WiFi y electricidad para medir. Sin luz o sin internet no mide, pero te avisa que el equipo dejó de reportar.</p>
+        </details>
+        <details>
+          <summary>¿Me avisa si se corta la luz?</summary>
+          <p>Sí. Si el equipo pierde conexión, por un corte de luz o de internet, te llega el aviso de equipo desconectado. En verano, el corte de luz es una de las causas más comunes de problemas con el frío.</p>
+        </details>
+        <details>
+          <summary>¿Certifica alguna norma?</summary>
+          <p>No. Centinela no certifica ninguna norma. El historial minuto a minuto te ayuda a demostrar que controlaste la temperatura.</p>
+        </details>
+        <details>
+          <summary>¿Evita que se me eche a perder la mercadería?</summary>
+          <p>No la evita: te avisa al instante para que puedas actuar a tiempo.</p>
+        </details>
+        <details>
+          <summary>¿Cómo me llegan los avisos?</summary>
+          <p>Por WhatsApp, por email o por los dos, como prefieras.</p>
+        </details>
+        <details>
+          <summary>¿Necesito un técnico?</summary>
+          <p>No. Lo dejás funcionando vos en unos 5 minutos.</p>
+        </details>
+        <details>
+          <summary>¿Qué pasa cuando me registro?</summary>
+          <p>Creás tu cuenta en la app de Centinela y confirmás tu email con un código. Con la cuenta ya podés entrar a la app; te contactamos para que tengas tu equipo.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="cierre">
+      <div class="ancho angosto">
+        <h2>Dormí tranquilo: si algo pasa, te avisa.</h2>
+        <a class="boton" href="/registro" data-registro>Registrate</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="ancho">
+      <p>Centinela es de <a href="https://telemet.com.ar/">telemet.com.ar</a>. ¿Dudas? Escribinos a <a href="mailto:martin@altoque.pro">martin@altoque.pro</a>.</p>
+      <p class="ia">Martín, el que te cuenta todo esto en las redes, es un personaje creado con IA por Centinela.</p>
+    </div>
+  </footer>
+</body>
+</html>

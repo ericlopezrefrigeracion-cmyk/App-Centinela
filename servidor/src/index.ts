@@ -1,0 +1,51 @@
+// Punto de entrada de la API en producción, con sus tareas: la cola de medición cada minuto, el latido a AltoqueAds
+// cada hora y la limpieza diaria (sesiones vencidas, cola enviada vieja y bitácora más vieja que la retención).
+import pino from 'pino'
+import { leerConfig } from './config'
+import { crearApp } from './app'
+import { limpiarBitacora } from './lib/bitacora'
+import { crearCifrador } from './lib/cifrado'
+import { crearCorreoResend } from './lib/correo'
+import { crearDb } from './lib/db'
+import { enSegundoPlano } from './lib/errores'
+import { ahora, isoDeInstante, selloBsAs } from './lib/fecha'
+import { cargarIntegraciones } from './lib/integraciones'
+import { latidoMedicion, limpiarMedicion, procesarMedicion } from './lib/medicion'
+import { leerParametro, remitenteDe } from './lib/parametros'
+
+const config = leerConfig()
+const log = pino({
+  level: config.NODE_ENV === 'production' ? 'info' : 'debug',
+  base: { servicio: 'centinela-api' },
+  timestamp: () => `,"time":"${isoDeInstante(ahora())}","hora_bsas":"${selloBsAs()}"`,
+})
+
+const db = crearDb(config.DATABASE_URL)
+// Remitente por defecto: la primera dirección de la casilla (Configuración); se lee al arrancar.
+const casilla = await leerParametro(db, 'casilla').catch(() => [])
+const remitente = casilla[0] ? remitenteDe(casilla[0]) : 'Centinela <martin@altoque.pro>'
+const app = crearApp({ config, log, db, correo: crearCorreoResend(config.RESEND_API_KEY, remitente, log), cifrador: crearCifrador(config.MASTER_KEY) })
+const servidor = app.listen(config.PORT, () => log.info({ puerto: config.PORT }, 'API escuchando'))
+const ctx = app.contexto
+
+await cargarIntegraciones(ctx).catch(err => log.error({ err }, 'No se pudieron cargar las integraciones'))
+
+setInterval(() => enSegundoPlano(log, 'cola de medición', () => procesarMedicion(ctx)), 60_000).unref()
+setTimeout(() => enSegundoPlano(log, 'latido AltoqueAds', () => latidoMedicion(ctx)), 2 * 60_000).unref()
+setInterval(() => enSegundoPlano(log, 'latido AltoqueAds', () => latidoMedicion(ctx)), 60 * 60_000).unref()
+setInterval(() => enSegundoPlano(log, 'limpieza diaria', async () => {
+  await db.query('DELETE FROM sesiones WHERE expira_en < now()')
+  await db.query('DELETE FROM tokens_email WHERE expira_en < now()')
+  await limpiarMedicion(ctx)
+  const borradas = await limpiarBitacora(db)
+  if (borradas) log.info({ borradas }, 'Bitácora: filas más viejas que la retención borradas')
+}), 24 * 60 * 60_000).unref()
+
+async function apagar(senal: string) {
+  log.info({ senal }, 'Apagando API')
+  servidor.close()
+  await db.end().catch(() => {})
+  process.exit(0)
+}
+process.on('SIGTERM', () => void apagar('SIGTERM'))
+process.on('SIGINT', () => void apagar('SIGINT'))

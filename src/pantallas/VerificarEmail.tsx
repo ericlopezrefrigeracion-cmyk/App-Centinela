@@ -3,12 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { showAlert } from '../componentes/AlertProvider';
 import { Boton, Campo, campoTexto, Tocable } from '../componentes/ui';
 import { useAuth } from '../contexto/AuthContext';
+import { CLAVES, leer } from '../lib/almacenamiento';
+import { confirmarRegistro } from '../lib/medicionRegistro';
 import { olvidarRegistroPendiente, passwordPendiente } from '../lib/registroPendiente';
 import { e, type Estilo } from '../lib/estilo';
 import { C, FontSizes, FontWeights, Spacing, TOQUE } from '../lib/tema';
 
 export default function VerificarEmail() {
-  const { verificarEmail, reenviarVerificacion } = useAuth();
+  const { verificarEmail, reenviarVerificacion, login } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const mail = params.get('mail') ?? '';
@@ -33,8 +35,17 @@ export default function VerificarEmail() {
     const res = await verificarEmail(mail, codigo.trim(), clave);
     if (res.ok) {
       olvidarRegistroPendiente();
-      showAlert('Email verificado', 'Tu cuenta está activa. Iniciá sesión.');
-      navigate('/login', { replace: true });
+      // Entra directo con la contraseña que ya tiene (sin pasar por el login) y le avisa al servidor de Centinela
+      // que el registro se confirmó. Si el ingreso falla, va al login como antes.
+      const ingreso = await login(mail, clave);
+      if (ingreso.ok) {
+        await confirmarRegistro(leer(CLAVES.token));
+        showAlert('Email verificado', 'Tu cuenta está activa.');
+        navigate('/', { replace: true });
+      } else {
+        showAlert('Email verificado', 'Tu cuenta está activa. Iniciá sesión.');
+        navigate('/login', { replace: true });
+      }
     } else {
       showAlert('Código incorrecto', res.mensaje);
     }

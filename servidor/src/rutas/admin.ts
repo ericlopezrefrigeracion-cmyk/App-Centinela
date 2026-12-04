@@ -1,0 +1,287 @@
+// Superadmin de Centinela (solo Eric, con Google Authenticator): Registros (los que llegan de la landing, para
+// seguirlos), Casilla (ESTANDARES.md D5), Integraciones (D4), Configuración (direcciones de la casilla, avisos y
+// medición) y Actividad (D2). Toda mutación queda en la bitácora.
+import { Router, type Request } from 'express'
+import { z } from 'zod'
+import type { Contexto } from '../contexto'
+import { autenticar } from '../auth/autenticar'
+import { registrarBitacora } from '../lib/bitacora'
+import {
+  asuntoBase, asuntoRespuesta, claveHilo, completarContenido, contraparte, direccionDe, htmlDeTexto, type AdjuntoCasilla, type FilaMensaje,
+} from '../lib/casilla'
+import { filas, una } from '../lib/db'
+import { AppError } from '../lib/errores'
+import { isoDeInstante } from '../lib/fecha'
+import { cargarIntegraciones, estadoIntegraciones } from '../lib/integraciones'
+import { latidoMedicion } from '../lib/medicion'
+import {
+  CLAVES_SECRETOS, guardarParametro, guardarSecreto, leerParametro, remitenteDe, SECRETOS, type ClaveSecreto,
+} from '../lib/parametros'
+import { redDe, type FilaRegistro } from '../lib/registros'
+
+const ULTIMOS = 500
+const uuid = z.string().uuid('Id inválido')
+const iso = (d: Date | null) => (d ? isoDeInstante(d) : null)
+
+export function rutasAdmin(ctx: Contexto): Router {
+  const r = Router()
+  const { db, cifrador, correo } = ctx
+  r.use(autenticar(ctx))
+  const bitacora = (req: Request, accion: string, entidad?: string, entidadId?: string | null, detalle?: unknown) =>
+    registrarBitacora(db, { usuarioId: req.usuario!.id, accion, entidad, entidadId, detalle, ip: req.ip })
+
+  // ─── Contadores del menú ─────────────────────────────────────────────────────────────────
+  r.get('/resumen', async (_req, res) => {
+    const f = await una<{ registros: string; casilla: string }>(db, `SELECT
+      (SELECT count(*) FROM registros WHERE NOT prueba AND atendido_en IS NULL) AS registros,
+      (SELECT count(*) FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL) AS casilla`)
+    res.json({ registrosSinAtender: Number(f?.registros ?? 0), casillaSinLeer: Number(f?.casilla ?? 0) })
+  })
+
+  // ─── Registros ───────────────────────────────────────────────────────────────────────────
+  const mostrarRegistro = (x: FilaRegistro) => ({
+    id: x.id, mail: x.mail, nombre: x.nombre, apellido: x.apellido, telefono: x.telefono, estado: x.estado, red: redDe(x.atribucion),
+    campana: x.atribucion?.utm?.campaign ?? null, medio: x.atribucion?.utm?.medium ?? null, landing: x.atribucion?.landing ?? null,
+    creadoEn: iso(x.creado_en), confirmadoEn: iso(x.confirmado_en), atendidoEn: iso(x.atendido_en), notas: x.notas, prueba: x.prueba,
+  })
+
+  r.get('/registros', async (req, res) => {
+    const filtro = z.enum(['todos', 'sin_atender', 'pendientes', 'confirmados', 'prueba']).catch('todos').parse(req.query.filtro)
+    const donde = {
+      todos: 'NOT prueba', sin_atender: 'NOT prueba AND atendido_en IS NULL', pendientes: "NOT prueba AND estado = 'pendiente'",
+      confirmados: "NOT prueba AND estado = 'confirmado'", prueba: 'prueba',
+    }[filtro]
+    const lista = await filas<FilaRegistro>(db, `SELECT * FROM registros WHERE ${donde} ORDER BY creado_en DESC LIMIT ${ULTIMOS}`)
+    res.json({ registros: lista.map(mostrarRegistro) })
+  })
+
+  const edicionRegistro = z.object({
+    notas: z.string().trim().max(2000).nullable().optional(),
+    atendido: z.boolean().optional(),
+    prueba: z.boolean().optional(),
+  })
+
+  r.patch('/registros/:id', async (req, res) => {
+    const id = uuid.parse(req.params.id)
+    const d = edicionRegistro.parse(req.body)
+    const antes = await una<FilaRegistro>(db, 'SELECT * FROM registros WHERE id = $1', [id])
+    if (!antes) throw new AppError(404, 'No existe ese registro')
+    const despues = await una<FilaRegistro>(db, `UPDATE registros SET
+      notas = CASE WHEN $2 THEN $3 ELSE notas END,
+      atendido_en = CASE WHEN $4::boolean IS NULL THEN atendido_en WHEN $4 THEN COALESCE(atendido_en, now()) ELSE NULL END,
+      prueba = COALESCE($5, prueba)
+      WHERE id = $1 RETURNING *`, [id, d.notas !== undefined, d.notas || null, d.atendido ?? null, d.prueba ?? null])
+    await bitacora(req, 'registro_editado', 'registro', id, {
+      ...(d.notas !== undefined ? { notas: 'cambiadas' } : {}), ...(d.atendido !== undefined ? { atendido: d.atendido } : {}), ...(d.prueba !== undefined ? { prueba: d.prueba } : {}),
+    })
+    res.json({ registro: mostrarRegistro(despues!) })
+  })
+
+  // Borrar (por ejemplo, una prueba). Lo que ya salió a AltoqueAds se borra allá (docs/PROGRESO.md).
+  r.delete('/registros/:id', async (req, res) => {
+    const id = uuid.parse(req.params.id)
+    const x = await una<FilaRegistro>(db, 'DELETE FROM registros WHERE id = $1 RETURNING *', [id])
+    if (!x) throw new AppError(404, 'No existe ese registro')
+    await bitacora(req, 'registro_eliminado', 'registro', id, { red: redDe(x.atribucion), prueba: x.prueba, estado: x.estado })
+    res.json({ ok: true })
+  })
+
+  // ─── Casilla ─────────────────────────────────────────────────────────────────────────────
+  const mensajesDe = (casilla: string) =>
+    filas<FilaMensaje>(db, 'SELECT * FROM mensajes_casilla WHERE casilla = $1 ORDER BY creado_en DESC LIMIT $2', [casilla, ULTIMOS])
+
+  r.get('/casilla', async (req, res) => {
+    const direcciones = await leerParametro(db, 'casilla')
+    const conectada = !!(await una(db, 'SELECT 1 FROM secretos WHERE clave = $1', [SECRETOS.resendWebhook]))
+    const sinLeerPorDireccion = await filas<{ casilla: string; n: string }>(db,
+      "SELECT casilla, count(*) AS n FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL GROUP BY casilla")
+    const casilla = direccionDe(String(req.query.direccion ?? direcciones[0]?.direccion ?? ''))
+    if (!direcciones.some(d => d.direccion === casilla)) throw new AppError(404, 'Esa dirección no es de la casilla')
+    const verArchivados = req.query.archivados === '1'
+    const hilos = new Map<string, { id: string; con: string; asunto: string; ultimo: string; extracto: string; cantidad: number; sinLeer: number; archivado: boolean }>()
+    for (const m of await mensajesDe(casilla)) {
+      const clave = claveHilo(m)
+      const h = hilos.get(clave) ?? {
+        id: m.id, con: contraparte(m), asunto: asuntoBase(m.asunto) || '(sin asunto)', ultimo: isoDeInstante(m.creado_en),
+        extracto: (m.texto ?? '').replace(/\s+/g, ' ').slice(0, 140), cantidad: 0, sinLeer: 0, archivado: true,
+      }
+      h.cantidad++
+      if (m.direccion === 'entrante' && !m.leido_en) h.sinLeer++
+      if (!m.archivado_en) h.archivado = false
+      hilos.set(clave, h)
+    }
+    const bandeja = [...hilos.values()].filter(h => !h.archivado)
+    res.json({
+      direccion: casilla, conectada,
+      direcciones: direcciones.map(d => ({ ...d, sinLeer: Number(sinLeerPorDireccion.find(x => x.casilla === d.direccion)?.n ?? 0) })),
+      sinLeer: bandeja.reduce((s, h) => s + h.sinLeer, 0), archivados: hilos.size - bandeja.length,
+      hilos: verArchivados ? [...hilos.values()].filter(h => h.archivado) : bandeja,
+    })
+  })
+
+  async function delHilo(id: unknown) {
+    const base = await una<FilaMensaje>(db, 'SELECT * FROM mensajes_casilla WHERE id = $1', [uuid.parse(id)])
+    if (!base) throw new AppError(404, 'No existe ese email')
+    const clave = claveHilo(base)
+    const otro = `%${contraparte(base)}%`
+    const candidatos = await filas<FilaMensaje>(db,
+      'SELECT * FROM mensajes_casilla WHERE casilla = $1 AND (de ILIKE $2 OR para ILIKE $2) ORDER BY creado_en ASC LIMIT $3', [base.casilla, otro, ULTIMOS])
+    return { base, mensajes: candidatos.filter(m => claveHilo(m) === clave) }
+  }
+
+  const paraMostrar = (m: FilaMensaje) => ({
+    id: m.id, direccion: m.direccion, de: m.de, para: m.para, cc: m.cc, asunto: m.asunto, texto: m.texto ?? '', creadoEn: isoDeInstante(m.creado_en),
+    leido: !!m.leido_en, adjuntos: m.adjuntos,
+  })
+
+  // Una conversación completa; al abrirla quedan leídos los recibidos.
+  r.get('/casilla/:id', async (req, res) => {
+    const hilo = await delHilo(req.params.id)
+    const mensajes = await Promise.all(hilo.mensajes.map(m => completarContenido(ctx, m)))
+    const sinLeer = mensajes.filter(m => m.direccion === 'entrante' && !m.leido_en).map(m => m.id)
+    if (sinLeer.length) await db.query('UPDATE mensajes_casilla SET leido_en = now() WHERE id = ANY($1::uuid[])', [sinLeer])
+    res.json({
+      casilla: hilo.base.casilla, con: contraparte(hilo.base), asunto: asuntoBase(hilo.base.asunto) || '(sin asunto)',
+      archivado: mensajes.every(m => !!m.archivado_en), mensajes: mensajes.map(paraMostrar),
+    })
+  })
+
+  r.put('/casilla/:id/archivar', async (req, res) => {
+    const { archivado } = z.object({ archivado: z.boolean() }).parse(req.body)
+    const { base, mensajes } = await delHilo(req.params.id)
+    await db.query(`UPDATE mensajes_casilla SET archivado_en = ${archivado ? 'now()' : 'NULL'} WHERE id = ANY($1::uuid[])`, [mensajes.map(m => m.id)])
+    await bitacora(req, archivado ? 'email_archivado' : 'email_desarchivado', 'casilla', base.id, { con: contraparte(base), asunto: base.asunto, mensajes: mensajes.length })
+    res.json({ ok: true })
+  })
+
+  r.delete('/casilla/:id', async (req, res) => {
+    const { base, mensajes } = await delHilo(req.params.id)
+    await db.query('DELETE FROM mensajes_casilla WHERE id = ANY($1::uuid[])', [mensajes.map(m => m.id)])
+    await bitacora(req, 'email_eliminado', 'casilla', base.id, { con: contraparte(base), asunto: base.asunto, mensajes: mensajes.length })
+    res.json({ ok: true })
+  })
+
+  r.put('/casilla/:id/no-leido', async (req, res) => {
+    const x = await db.query("UPDATE mensajes_casilla SET leido_en = NULL WHERE id = $1 AND direccion = 'entrante'", [uuid.parse(req.params.id)])
+    if (!x.rowCount) throw new AppError(404, 'No existe ese email')
+    await bitacora(req, 'email_marcado_no_leido', 'casilla', String(req.params.id))
+    res.json({ ok: true })
+  })
+
+  // Enlace (temporal, de Resend) para descargar un adjunto de un email recibido.
+  r.get('/casilla/:id/adjuntos/:adjunto', async (req, res) => {
+    const m = await una<FilaMensaje>(db, 'SELECT * FROM mensajes_casilla WHERE id = $1', [uuid.parse(req.params.id)])
+    const adjunto = (m?.adjuntos as AdjuntoCasilla[] | undefined)?.find(a => a.id === req.params.adjunto)
+    if (!m?.resend_id || !adjunto) throw new AppError(404, 'No existe ese adjunto')
+    if (!correo.adjunto) throw new AppError(503, 'No se pueden leer adjuntos en este momento')
+    res.json(await correo.adjunto(m.resend_id, adjunto.id))
+  })
+
+  const envioSchema = z.object({
+    desde: z.string().trim().toLowerCase().email(),
+    para: z.string().trim().toLowerCase().email('Email inválido'),
+    asunto: z.string().trim().max(200).default(''),
+    texto: z.string().trim().min(1, 'Escribí el mensaje').max(20_000),
+    respondeA: uuid.optional(),
+  })
+
+  // Escribir o responder, desde la dirección de la casilla elegida (al responder, la misma a la que llegó).
+  r.post('/casilla/enviar', async (req, res) => {
+    const d = envioSchema.parse(req.body)
+    const direcciones = await leerParametro(db, 'casilla')
+    const original = d.respondeA ? await una<FilaMensaje>(db, 'SELECT * FROM mensajes_casilla WHERE id = $1', [d.respondeA]) : null
+    if (d.respondeA && !original) throw new AppError(404, 'No existe el email que querés responder')
+    const desde = direcciones.find(x => x.direccion === (original?.casilla ?? d.desde))
+    if (!desde) throw new AppError(400, 'Esa dirección no es de la casilla')
+    if (!original && !d.asunto) throw new AppError(400, 'Escribí el asunto')
+    const encabezados: Record<string, string> = {}
+    if (original?.message_id) {
+      encabezados['In-Reply-To'] = original.message_id
+      encabezados['References'] = [original.referencias, original.message_id].filter(Boolean).join(' ')
+    }
+    const asunto = original ? asuntoRespuesta(original.asunto || d.asunto) : d.asunto
+    const de = remitenteDe(desde)
+    const resendId = await correo.enviar({ para: d.para, de, asunto, html: htmlDeTexto(d.texto), texto: d.texto, ...(Object.keys(encabezados).length ? { encabezados } : {}) })
+    const m = await una<{ id: string }>(db,
+      `INSERT INTO mensajes_casilla (direccion, casilla, resend_id, de, para, asunto, texto, en_respuesta_a, referencias, leido_en)
+       VALUES ('saliente', $1, $2, $3, $4, $5, $6, $7, $8, now()) RETURNING id`,
+      [desde.direccion, resendId, de, d.para, asunto, d.texto, encabezados['In-Reply-To'] ?? null, encabezados['References'] ?? null])
+    await bitacora(req, 'email_enviado', 'casilla', m!.id, { para: d.para, asunto, desde: desde.direccion })
+    res.status(201).json({ id: m!.id })
+  })
+
+  // ─── Integraciones ───────────────────────────────────────────────────────────────────────
+  r.get('/integraciones', async (_req, res) => {
+    res.json(await estadoIntegraciones(ctx))
+  })
+
+  const secretoSchema = z.object({ valor: z.string().trim().min(8, 'El valor es muy corto').max(2000) })
+  // Cargar o reemplazar un secreto (cifrado). Nunca se devuelve.
+  r.put('/integraciones/:clave', async (req, res) => {
+    const clave = z.enum(CLAVES_SECRETOS as [ClaveSecreto, ...ClaveSecreto[]]).parse(req.params.clave)
+    const { valor } = secretoSchema.parse(req.body)
+    if (clave === SECRETOS.resendWebhook && !valor.startsWith('whsec_')) throw new AppError(400, 'El secreto del webhook empieza con whsec_')
+    if (clave === SECRETOS.resendApiKey && !valor.startsWith('re_')) throw new AppError(400, 'La API key de Resend empieza con re_')
+    await guardarSecreto(db, cifrador, clave, valor)
+    if (clave === SECRETOS.resendApiKey) await cargarIntegraciones(ctx)
+    await bitacora(req, 'integracion_cargada', 'integracion', clave)
+    res.json({ ok: true })
+  })
+
+  // Conectar la casilla: crea en Resend el webhook propio (con la key en uso) y guarda su secreto cifrado.
+  r.post('/integraciones/casilla/conectar', async (req, res) => {
+    if (!correo.crearWebhook) throw new AppError(503, 'No se puede conectar la casilla en este momento')
+    const url = `${ctx.config.APP_URL}/api/webhooks/resend`
+    await guardarSecreto(db, cifrador, SECRETOS.resendWebhook, await correo.crearWebhook(url))
+    await bitacora(req, 'casilla_conectada', 'integracion', SECRETOS.resendWebhook, { url })
+    res.json({ ok: true, urlWebhook: url })
+  })
+
+  // Probar AltoqueAds: un latido (lote vacío) con el token cargado.
+  r.post('/integraciones/altoqueads/probar', async (req, res) => {
+    const ok = await latidoMedicion(ctx)
+    await bitacora(req, 'altoqueads_probado', 'integracion', SECRETOS.altoqueadsToken, { ok })
+    if (ok === null) throw new AppError(400, 'Falta cargar el token de AltoqueAds')
+    if (!ok) throw new AppError(502, 'AltoqueAds no aceptó el token: revisalo')
+    res.json({ ok: true })
+  })
+
+  // Probar Resend: un email a la dirección de avisos, desde la casilla.
+  r.post('/integraciones/resend/probar', async (req, res) => {
+    const [casilla, avisos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos')])
+    await correo.enviar({ para: avisos.para, ...(casilla[0] ? { de: remitenteDe(casilla[0]) } : {}), asunto: 'Prueba de correo de Centinela', html: '<p>El correo saliente de Centinela funciona.</p>' })
+    await bitacora(req, 'resend_probado', 'integracion', SECRETOS.resendApiKey)
+    res.json({ ok: true })
+  })
+
+  // ─── Configuración (parámetros) ──────────────────────────────────────────────────────────
+  r.get('/configuracion', async (_req, res) => {
+    const [casilla, avisos, medicion] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion')])
+    res.json({ casilla, avisos, medicion })
+  })
+
+  const configSchema = z.object({
+    casilla: z.array(z.object({ direccion: z.string().trim().toLowerCase().email(), nombre: z.string().trim().min(1).max(80) })).min(1, 'La casilla necesita al menos una dirección').max(10).optional(),
+    avisos: z.object({ para: z.string().trim().toLowerCase().email() }).optional(),
+    medicion: z.object({ altoqueadsUrl: z.string().trim().url(), ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
+  })
+
+  r.put('/configuracion', async (req, res) => {
+    const d = configSchema.parse(req.body)
+    if (d.casilla) await guardarParametro(db, 'casilla', d.casilla)
+    if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
+    if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
+    await bitacora(req, 'configuracion_editada', 'parametros', null, { ...d })
+    res.json({ ok: true })
+  })
+
+  // ─── Actividad (bitácora) ────────────────────────────────────────────────────────────────
+  r.get('/actividad', async (req, res) => {
+    const accion = typeof req.query.accion === 'string' && /^[a-z0-9_]{1,40}$/.test(req.query.accion) ? req.query.accion : null
+    const lista = await filas<{ id: string; en: Date; usuario_id: string | null; accion: string; entidad: string | null; entidad_id: string | null; detalle: unknown; ip: string | null }>(db,
+      `SELECT * FROM bitacora ${accion ? 'WHERE accion = $1' : ''} ORDER BY en DESC LIMIT 300`, accion ? [accion] : [])
+    res.json({ filas: lista.map(f => ({ id: f.id, en: isoDeInstante(f.en), usuario: f.usuario_id, accion: f.accion, entidad: f.entidad, entidadId: f.entidad_id, detalle: f.detalle, ip: f.ip })) })
+  })
+
+  return r
+}

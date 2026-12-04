@@ -1,3 +1,9 @@
+# Producción en el VPS (/opt/centinela). nginx sirve la app de clientes (dist/), la landing /martin y el superadmin
+# /admin, y pasa /api a la API propia. La imagen de la API se arma en GitHub Actions (GHCR); acá solo se descarga.
+# Los secretos están en /opt/centinela/.env (600, solo root; lo crea deploy/desplegar.sh), nunca en el repo.
+# El servidor tiene 512 MB: Postgres y la API con memoria acotada.
+name: centinela
+
 # Logs de cada contenedor: 10 MB × 3 (ESTANDARES A7; el daemon.json del host lo mismo, desde el próximo reinicio).
 x-logs: &logs
   driver: json-file
@@ -22,6 +28,8 @@ services:
       - ./dist:/var/www/html:ro
       - certbot_data:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
+      # El log de accesos queda en el host (ESTANDARES.md F13 e): sobrevive a los deploys; rota cada semana.
+      - /var/log/centinela/nginx:/var/log/nginx
 
   certbot:
     image: certbot/certbot
@@ -33,6 +41,45 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     entrypoint: "/bin/sh -c 'apk add --no-cache docker-cli > /dev/null 2>&1; trap exit TERM; while :; do certbot renew --webroot --webroot-path=/var/www/certbot --quiet && docker exec nginx nginx -s reload 2>/dev/null || true; sleep 12h & wait $${!}; done'"
 
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: centinela
+      POSTGRES_DB: centinela
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      # La base va en UTC (ESTANDARES.md E7); los logs de Postgres en hora de Buenos Aires.
+      TZ: America/Argentina/Buenos_Aires
+      PGTZ: UTC
+    command: ["postgres", "-c", "shared_buffers=24MB", "-c", "max_connections=20", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=16MB", "-c", "effective_cache_size=96MB", "-c", "timezone=UTC", "-c", "log_timezone=America/Argentina/Buenos_Aires"]
+    logging: *logs
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U centinela -d centinela"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 128m
+
+  api:
+    image: ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:${VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      APP_URL: https://clientes.telemet.com.ar
+      TZ: America/Argentina/Buenos_Aires
+    logging: *logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Solo en 127.0.0.1 (ESTANDARES.md A1): para el monitor del host. nginx llega por la red de Docker.
+    ports:
+      - "127.0.0.1:4100:4100"
+    mem_limit: 160m
+
 volumes:
   certbot_data:
   certbot_www:
+  postgres_data:

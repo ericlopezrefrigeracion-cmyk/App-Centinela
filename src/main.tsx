@@ -7,11 +7,14 @@ import { AvisoVersion } from './componentes/AvisoVersion';
 import { ErrorBoundary } from './componentes/ErrorBoundary';
 import { TirarParaActualizar } from './componentes/TirarParaActualizar';
 import { AuthProvider } from './contexto/AuthContext';
+import { capturarAtribucion } from './lib/medicionRegistro';
 import { iniciarTema } from './lib/temaNavegador';
 import './estilos.css';
 
 // Tema elegido (Claro / Auto / Oscuro): ya lo puso public/tema-inicial.js; acá queda escuchando
 iniciarTema();
+// Si se entra con utm_* o gclid (por ejemplo, directo a /registro desde un enlace), se guarda el primer contacto.
+capturarAtribucion();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

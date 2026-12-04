@@ -1,2 +1,6 @@
+# Host mixto: la landing /martin es pública; la app de clientes, el superadmin y la API llevan noindex en la cabecera
+# (X-Robots-Tag) y en la meta. No se bloquean acá: si se bloquean, Google no ve el noindex.
 User-agent: *
-Disallow: /
+Disallow: /api/
+
+Sitemap: https://clientes.telemet.com.ar/sitemap.xml
