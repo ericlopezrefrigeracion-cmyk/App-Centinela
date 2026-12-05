@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- El lema ({{lema}}, {{#lema}}…{{/lema}} y {{^lema}}…{{/lema}}) sale de Configuración → Marca y los casos de uso
-       (las marcas "casos" y "avisos", entre llaves dobles) de Configuración → Casos de uso: los pone la API al servir la página
-       (servidor/src/lib/lema.ts y casos.ts). La copia estática (si la API no responde) va sin lema y con los casos de
-       entrada. -->
+  <!-- El lema ({{lema}}, {{#lema}}…{{/lema}} y {{^lema}}…{{/lema}}) sale de Configuración → Marca; los casos de uso
+       (las marcas "casos" y "avisos", entre llaves dobles) de Configuración → Casos de uso; el mensaje central, los pilares
+       y las preguntas (marcas "mensaje", "pilares", "preguntas" y "preguntas_jsonld") de Configuración → Mensaje y
+       preguntas. Los pone la API al servir la página (servidor/src/lib/lema.ts, casos.ts y mensaje.ts). La copia estática
+       (si la API no responde) va sin lema y con los casos y el mensaje de entrada. -->
   <title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura para lo que no puede fallar</title>
-  <meta name="description" content="{{#lema}}{{lema}} {{/lema}}Centinela mide la temperatura minuto a minuto (salas de servidores, cámaras de frío, heladeras de medicamentos y vacunas, freezers) y te avisa al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial exportable.">
+  <meta name="description" content="{{#lema}}{{lema}} {{/lema}}{{mensaje}} Centinela avisa por WhatsApp y por mail: salas de servidores, cámaras de frío, heladeras de medicamentos y vacunas, freezers.">
   <link rel="canonical" href="https://clientes.telemet.com.ar/martin">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f8">
@@ -20,7 +21,7 @@
   <meta property="og:locale" content="es_AR">
   <meta property="og:site_name" content="Centinela">
   <meta property="og:title" content="Centinela{{#lema}}: {{lema}}{{/lema}}">
-  <meta property="og:description" content="Todo lo que depende de una temperatura, minuto a minuto: sala de servidores, cámara de frío, heladera de vacunas o freezer. Aviso al instante por WhatsApp o email si se sale de rango o deja de reportar. Con historial.">
+  <meta property="og:description" content="{{mensaje}}">
   <meta property="og:url" content="https://clientes.telemet.com.ar/martin">
   <meta property="og:image" content="https://clientes.telemet.com.ar/martin/compartir.png">
   <meta property="og:image:width" content="1200">
@@ -37,7 +38,7 @@
         "@type": "Product",
         "name": "Centinela",
         "brand": { "@type": "Brand", "name": "Telemet" },
-        "description": "Sensor de temperatura con WiFi para todo lo que depende de una temperatura (salas de servidores y racks, cámaras frigoríficas, heladeras y freezers, heladeras de medicamentos y vacunas, depósitos y laboratorios): mide minuto a minuto, avisa por WhatsApp o email si se sale de rango o si el equipo deja de reportar, y guarda un historial exportable.",
+        "description": "Sensor de temperatura con WiFi para todo lo que depende de una temperatura (salas de servidores y racks, cámaras frigoríficas, heladeras y freezers, heladeras de medicamentos y vacunas, depósitos y laboratorios): mide minuto a minuto, avisa por WhatsApp y por mail si se sale de rango o si el equipo deja de reportar, y guarda un historial que se descarga en PDF.",
         "category": "Monitoreo de temperatura",
         "url": "https://clientes.telemet.com.ar/martin",
         "image": "https://clientes.telemet.com.ar/martin/compartir.png"
@@ -51,14 +52,7 @@
       },
       {
         "@type": "FAQPage",
-        "mainEntity": [
-          { "@type": "Question", "name": "¿Necesita WiFi y luz?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Centinela necesita WiFi y electricidad para medir. Sin luz o sin internet no mide, pero te avisa que el equipo dejó de reportar." } },
-          { "@type": "Question", "name": "¿Me avisa si se corta la luz?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Si el equipo pierde conexión, por un corte de luz o de internet, te llega el aviso de equipo desconectado." } },
-          { "@type": "Question", "name": "¿Sirve para algo que no sea una heladera?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Sirve para cualquier lugar, equipo o producto que dependa de una temperatura: una sala de servidores, una cámara de frío, una heladera de medicamentos y vacunas, un freezer, un depósito o un laboratorio." } },
-          { "@type": "Question", "name": "¿Certifica alguna norma?", "acceptedAnswer": { "@type": "Answer", "text": "No. Centinela no certifica ninguna norma ni reemplaza los controles que te pidan. Te avisa y te deja el historial minuto a minuto, que podés exportar cuando lo necesites." } },
-          { "@type": "Question", "name": "¿Evita que algo se eche a perder o que falle un equipo?", "acceptedAnswer": { "@type": "Answer", "text": "No lo evita: te avisa al instante para que puedas actuar a tiempo." } },
-          { "@type": "Question", "name": "¿Necesito un técnico para instalarlo?", "acceptedAnswer": { "@type": "Answer", "text": "No. Lo dejás funcionando vos en unos 5 minutos." } }
-        ]
+        "mainEntity": {{preguntas_jsonld}}
       }
     ]
   }
@@ -80,9 +74,9 @@
     <section class="portada">
       <div class="ancho portada-grilla">
         <div>
-          <p class="antetitulo">Monitoreo de temperatura para lo que no puede fallar</p>
-          <h1>{{#lema}}{{lema}}{{/lema}}{{^lema}}Lo que depende de una temperatura, minuto a minuto.{{/lema}}</h1>
-          <p class="bajada">Una sala de servidores, una cámara de frío, la heladera de los medicamentos y las vacunas o un freezer: Centinela mide la temperatura minuto a minuto y, si se sale de rango, te avisa al instante por <strong>WhatsApp, por email o por los dos</strong>. También si se corta la luz o el WiFi y el equipo deja de reportar. Aunque no estés.</p>
+          <p class="antetitulo">{{#lema}}{{lema}}{{/lema}}{{^lema}}Centinela{{/lema}}</p>
+          <h1 class="titulo-mensaje">{{mensaje}}</h1>
+          <p class="bajada">Centinela mide la temperatura minuto a minuto y te avisa por <strong>WhatsApp y por mail</strong> si se sale del rango que elegiste, o si el equipo deja de reportar por un corte de luz o de WiFi. Para una sala de servidores, una cámara de frío, la heladera de los medicamentos y las vacunas, un freezer: lo que dependa de una temperatura.</p>
           <div class="acciones">
             <a class="boton" href="/registro" data-registro>Registrate</a>
             <a class="enlace-suave" href="#como-funciona">Cómo funciona</a>
@@ -99,23 +93,8 @@
     <section class="seccion" aria-labelledby="t-mensajes">
       <div class="ancho">
         <h2 id="t-mensajes">Lo que te da Centinela</h2>
-        <div class="tarjetas">
-          <article class="tarjeta">
-            <h3>Te enterás al instante</h3>
-            <p>Por WhatsApp, por email o por los dos, apenas la temperatura se sale del rango que elegiste. No cuando llegás el lunes.</p>
-          </article>
-          <article class="tarjeta">
-            <h3>Control exacto, minuto a minuto</h3>
-            <p><strong>1.440 mediciones por día</strong>, contra la planilla que alguien llena dos veces (si se acuerda). Un número y un historial, no "parece que enfría".</p>
-          </article>
-          <article class="tarjeta">
-            <h3>Tenés el historial</h3>
-            <p>Queda guardado minuto a minuto y se exporta. Si alguien te pregunta qué pasó el fin de semana, no es un "estaba bien": es el dato.</p>
-          </article>
-          <article class="tarjeta">
-            <h3>Simple</h3>
-            <p>Se instala en 5 minutos, sin técnico. Lo conectás al WiFi del lugar y lo ves desde el celular o la computadora.</p>
-          </article>
+        <div class="tarjetas tarjetas-pilares">
+          {{pilares}}
         </div>
       </div>
     </section>
@@ -163,39 +142,8 @@
 
     <section class="seccion" aria-labelledby="t-faq">
       <div class="ancho angosto">
-        <h2 id="t-faq">Preguntas frecuentes</h2>
-        <details>
-          <summary>¿Necesita WiFi y luz?</summary>
-          <p>Sí. Centinela necesita WiFi y electricidad para medir. Sin luz o sin internet no mide, pero te avisa que el equipo dejó de reportar.</p>
-        </details>
-        <details>
-          <summary>¿Me avisa si se corta la luz?</summary>
-          <p>Sí. Si el equipo pierde conexión, por un corte de luz o de internet, te llega el aviso de equipo desconectado. En verano, el corte de luz es una de las causas más comunes de problemas con el frío.</p>
-        </details>
-        <details>
-          <summary>¿Sirve para algo que no sea una heladera?</summary>
-          <p>Sí. Sirve para cualquier lugar, equipo o producto que dependa de una temperatura: una sala de servidores, una cámara de frío, una heladera de medicamentos y vacunas, un freezer, un depósito o un laboratorio.</p>
-        </details>
-        <details>
-          <summary>¿Certifica alguna norma?</summary>
-          <p>No. Centinela no certifica ninguna norma ni reemplaza los controles que te pidan. Te avisa y te deja el historial minuto a minuto, que podés exportar cuando lo necesites.</p>
-        </details>
-        <details>
-          <summary>¿Evita que algo se eche a perder o que falle un equipo?</summary>
-          <p>No lo evita: te avisa al instante para que puedas actuar a tiempo.</p>
-        </details>
-        <details>
-          <summary>¿Cómo me llegan los avisos?</summary>
-          <p>Por WhatsApp, por email o por los dos, como prefieras.</p>
-        </details>
-        <details>
-          <summary>¿Necesito un técnico?</summary>
-          <p>No. Lo dejás funcionando vos en unos 5 minutos.</p>
-        </details>
-        <details>
-          <summary>¿Qué pasa cuando me registro?</summary>
-          <p>Creás tu cuenta en la app de Centinela y confirmás tu email con un código. Con la cuenta ya podés entrar a la app; te contactamos para que tengas tu equipo.</p>
-        </details>
+        <h2 id="t-faq">Lo que nos preguntan</h2>
+        {{preguntas}}
       </div>
     </section>
 

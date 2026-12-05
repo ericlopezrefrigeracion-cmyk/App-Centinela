@@ -99,6 +99,9 @@ p { margin: 0 0 1em; }
 .bajada-seccion { color: var(--texto-sub); font-size: 1.1rem; }
 .tarjetas { display: grid; gap: 16px; margin-top: 24px; }
 @media (min-width: 640px) { .tarjetas { grid-template-columns: 1fr 1fr; } }
+/* Pedido del 05/12/2026: el título de la portada es el mensaje central (dos frases) y los pilares son tres. */
+.titulo-mensaje { font-size: clamp(1.7rem, 4.2vw, 2.6rem); }
+@media (min-width: 900px) { .tarjetas-pilares { grid-template-columns: repeat(3, 1fr); } }
 .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; padding: 22px; box-shadow: var(--sombra); }
 .tarjeta p { color: var(--texto-sub); margin: 0; }
 .tarjeta p strong { color: var(--texto); }

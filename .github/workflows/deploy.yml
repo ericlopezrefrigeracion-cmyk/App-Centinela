@@ -225,6 +225,11 @@ jobs:
           # Los casos de uso (Configuración → Casos de uso) en la página y en la portada.
           grep -q 'class="caso"' /tmp/martin.html || { echo "✗ /martin sin los casos de uso"; exit 1; }
           grep -q 'class="aviso-titulo"' /tmp/martin.html || { echo "✗ /martin sin avisos en la portada"; exit 1; }
+          # Mensaje central, pilares y preguntas (Configuración → Mensaje y preguntas): título, tres tarjetas y un solo FAQPage.
+          grep -q '<h1 class="titulo-mensaje">' /tmp/martin.html || { echo "✗ /martin sin el mensaje central"; exit 1; }
+          grep -q 'class="tarjetas tarjetas-pilares"' /tmp/martin.html || { echo "✗ /martin sin los pilares"; exit 1; }
+          [ "$(grep -c '"@type": "FAQPage"' /tmp/martin.html)" = 1 ] || { echo "✗ /martin no tiene un único FAQPage"; exit 1; }
+          grep -q '<summary>' /tmp/martin.html || { echo "✗ /martin sin preguntas"; exit 1; }
           LEMA=$(curl -fsS $B/api/marca | sed -n 's/.*"lema":"\([^"]*\)".*/\1/p')
           if [ -n "$LEMA" ]; then grep -qF "<title>$LEMA " /tmp/martin.html || { echo "✗ /martin sin el lema en el título"; exit 1; }; fi
           curl -sS -o /dev/null -w '%{http_code}' $B/martin/plantilla.html | grep -q 404 || { echo "✗ /martin/plantilla.html se ve"; exit 1; }

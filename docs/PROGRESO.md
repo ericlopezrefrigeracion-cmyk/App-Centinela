@@ -3,6 +3,41 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Mensaje central, pilares y preguntas en la landing (05/12/2026, Web-redes/docs/mensaje-quirurgico.md, Parte 4)
+
+Tests: `servidor/test/mensaje.test.ts`, `sitio/test/landing.test.ts`.
+
+- **Datos** (superadmin → Configuración → **Mensaje y preguntas**, parámetro `mensaje`, cada cambio queda en la actividad
+  como `configuracion_editada`; seed idempotente, lo de entrada en `servidor/src/lib/mensaje.ts`): mensaje central
+  ("Si la temperatura se va de rango o el equipo se queda sin luz, te enterás en el momento. No cuando abrís la
+  puerta."), pilares (nombre + prueba; 1 a 6, hoy 3) y preguntas (pregunta + respuesta; 1 a 15, hoy 10: las 5
+  objeciones primero y 5 de la FAQ anterior que no chocan). Agregar, editar, ordenar y quitar. Si faltan o vienen
+  vacíos, la landing usa lo de entrada (`mensajeEfectivo`). Los casos de uso y el lema no cambian.
+- **Posible unificación futura con Web-redes** (otro agente carga ahí los mismos datos: mensaje central, pilares y
+  objeciones de Centinela). Hoy la landing lee solo lo de acá.
+- **Landing /martin**: h1 de la portada = mensaje central (antes el lema); el lema pasa al antetítulo (reemplaza "Monitoreo
+  de temperatura para lo que no puede fallar") y sigue en `<title>`, meta description, og:title y cierre. Bajada del hero
+  reescrita (WhatsApp y mail, fuera de rango o deja de reportar por corte de luz o WiFi, los casos). Meta description =
+  lema + mensaje + casos; og:description = mensaje. "Lo que te da Centinela" = los 3 pilares (salen las 4 tarjetas
+  viejas, con "1.440 mediciones por día" y "al instante"). Un solo bloque "Lo que nos preguntan" y un solo FAQPage, los
+  dos de la misma lista (marcas `{{pilares}}`, `{{preguntas}}`, `{{preguntas_jsonld}}`, `{{mensaje}}`). El `<title>`
+  mantiene "monitoreo de temperatura" por SEO (la regla prohíbe "monitoreo remoto", no "monitoreo"). La imagen para
+  compartir no cambia (lleva el lema, que no cambió).
+- **FAQPage**: Google dejó de mostrar el resultado enriquecido de FAQ el 07/05/2026 (y sacó su documentación el
+  15/06/2026); el marcado sigue siendo schema.org válido y lo leen otros buscadores, así que queda uno solo, idéntico
+  a lo visible.
+- **Respuestas ajustadas a la app**: sin luz no mide pero el aviso de "dejó de reportar" sale igual y después el de
+  reconexión (`src/lib/alertas.ts`: tipos desconexion y reconexion; la app lo marca desconectado a los 15 min sin datos,
+  `src/lib/equipos.ts`; cuándo y por qué canal sale el aviso lo decide la API de Telemet, no este repo). Demora
+  configurable de 5 a 180 minutos, solo para fuera de rango (`src/lib/validaciones.ts`, `src/pantallas/EquipoConfigurar.tsx`).
+  Historial: se descarga en **PDF** (24 h en el detalle, semanal en Históricos, `src/lib/reportes.ts`); la API tiene
+  exportación xlsx (`servicios.exportar`) pero ninguna pantalla la usa, por eso no se promete Excel. WiFi: el único
+  modelo es "Centinela WiFi", no hay otra conexión.
+- **Mails**: Centinela no tiene mails de bienvenida ni de seguimiento a clientes (la verificación del registro la
+  manda la API de Telemet); los que salen de acá son internos (avisos a Eric, códigos, casilla) y ya llevan la firma
+  con el lema. No se creó nada nuevo.
+- **Deploy**: además verifica en /martin el h1 del mensaje, los pilares, preguntas y un único FAQPage.
+
 ## Redes del proyecto en el pie de la landing (04/12/2026, Web-redes/docs/enlaces-redes-landings.md, ESTANDARES F16)
 
 - Única landing pública: `/martin` (la sirve la API; si no responde, Nginx sirve la estática). Las demás páginas del

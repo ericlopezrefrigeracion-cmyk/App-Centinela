@@ -5,6 +5,7 @@ import type { ConfigCodigos } from './codigosVerificacion'
 import type { ConfigDemo } from './demo'
 import type { MarcaTextos } from './lema'
 import { CASOS_INICIALES, type CasoUso } from './casos'
+import { MENSAJE_INICIAL, type MensajeLanding } from './mensaje'
 import { filas, una, type Consultor } from './db'
 
 /** Los secretos que se cargan en Integraciones (cifrados, nunca se devuelven). */
@@ -31,6 +32,10 @@ export const PARAMETROS_INICIALES = {
   // Casos de uso (pedido de Eric del 04/12/2026, lib/casos.ts): todo lo que depende de una temperatura, cada uno con su
   // riesgo y su aviso de ejemplo. Los muestra la landing /martin (casos y portada). Editable en Configuración.
   casos: CASOS_INICIALES as CasoUso[],
+  // Mensaje central, pilares y preguntas (pedido de Eric del 05/12/2026, lib/mensaje.ts): el mismo mensaje de las redes
+  // en la landing /martin (título de la portada, descripciones, pilares y el único bloque de preguntas con su FAQPage).
+  // Editable en Configuración → Mensaje y preguntas. Posible unificación futura con Web-redes (docs/PROGRESO.md).
+  mensaje: MENSAJE_INICIAL as MensajeLanding,
   // A quién se avisa cada registro confirmado (y los errores 500).
   avisos: { para: 'ericlopezrefrigeracion@gmail.com' },
   // Medición: AltoqueAds (URL del ingreso de eventos) y el ID de Analytics (público; el secreto va en SECRETOS).

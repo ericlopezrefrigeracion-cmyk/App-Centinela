@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { urlParaAtribucion } from '../src/landing/atribucionLanding'
 import { aplicarLema } from '../../servidor/src/lib/lema'
 import { aplicarCasos, CASOS_INICIALES } from '../../servidor/src/lib/casos'
+import { aplicarMensaje, MENSAJE_INICIAL, PALABRAS_A_EVITAR } from '../../servidor/src/lib/mensaje'
 
 describe('atribución de la landing', () => {
   it('sin parámetros y sin sitio de referencia: canal martin escrito a mano', () => {
@@ -32,35 +33,63 @@ describe('contenido de la landing', () => {
     expect(html).toContain('<link rel="canonical" href="https://clientes.telemet.com.ar/martin">')
     expect(texto).toContain('personaje creado con ia por centinela')
   })
-  it('FAQ honestas: WiFi y luz, avisa si se corta, no certifica normas', () => {
-    expect(texto).toContain('no certifica ninguna norma ni reemplaza los controles')
-    expect(texto).toContain('necesita wifi y electricidad')
-    expect(texto).toContain('dejó de reportar')
-    expect(texto).toContain('no certifica ninguna norma')
+  // La página armada como la sirve la API con lo de entrada (lema, casos y mensaje).
+  const armada = aplicarMensaje(aplicarCasos(aplicarLema(html, 'La tranquilidad de saber.'), CASOS_INICIALES), MENSAJE_INICIAL)
+  const textoArmado = armada.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').toLowerCase()
+  it('preguntas honestas: sin luz no mide pero avisa, necesita WiFi, no certifica normas', () => {
+    expect(textoArmado).toContain('no certifica ninguna norma ni reemplaza los controles')
+    expect(textoArmado).toContain('sin luz no mide')
+    expect(textoArmado).toContain('necesita wifi')
+    expect(textoArmado).toContain('dejó de reportar')
   })
-  it('el lema (pedido del 04/12/2026) en el título, la descripción, el og:title, el hero y el cierre; el mensaje viejo ya no', () => {
+  it('el lema (pedido del 04/12/2026, queda como está) en el título, la descripción, el og:title, la portada y el cierre', () => {
     expect(html).toContain('<title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura para lo que no puede fallar</title>')
-    expect(html).toContain('<meta name="description" content="{{#lema}}{{lema}} {{/lema}}Centinela mide')
+    expect(html).toContain('<meta name="description" content="{{#lema}}{{lema}} {{/lema}}{{mensaje}} ')
     expect(html).toContain('<meta property="og:title" content="Centinela{{#lema}}: {{lema}}{{/lema}}">')
-    expect(html).toContain('<h1>{{#lema}}{{lema}}{{/lema}}{{^lema}}')
+    expect(html).toContain('<p class="antetitulo">{{#lema}}{{lema}}{{/lema}}')
     expect(html).toContain('{{#lema}}<h2>{{lema}}</h2>')
     expect(texto).not.toContain('si tu cámara se sale de temperatura, te enterás al instante')
-    // Lo que promete no cambia: minuto a minuto, aviso al instante e historial.
     expect(texto).toContain('minuto a minuto')
-    expect(texto).toContain('te avisa al instante')
-    expect(texto).toContain('historial')
+    expect(textoArmado).toContain('historial')
+  })
+  it('mensaje central (pedido del 05/12/2026): título de la portada, descripción y og:description, de Configuración', () => {
+    expect(html).toContain('<h1 class="titulo-mensaje">{{mensaje}}</h1>')
+    expect(html).toContain('<meta property="og:description" content="{{mensaje}}">')
+    const central = MENSAJE_INICIAL.central
+    expect(armada).toContain(`<h1 class="titulo-mensaje">${central}</h1>`)
+    expect(armada).toContain(`<meta name="description" content="La tranquilidad de saber. ${central} `)
+    // La bajada vieja ("Monitoreo de temperatura para lo que no puede fallar") ya no se ve: la reemplaza el mensaje.
+    expect(textoArmado).not.toContain('monitoreo de temperatura para lo que no puede fallar')
+  })
+  it('tres pilares y un solo bloque de preguntas con las cinco objeciones, igual al único FAQPage', () => {
+    expect(html).toMatch(/<div class="tarjetas tarjetas-pilares">\s*\{\{pilares\}\}\s*<\/div>/)
+    expect((armada.match(/<h3>Aviso en el momento<\/h3>|<h3>Historial para responder|<h3>Se instala solo<\/h3>/g) ?? []).length).toBe(3)
+    expect((armada.match(/<h2 id="t-faq">/g) ?? []).length).toBe(1)
+    expect((armada.match(/"@type": "FAQPage"/g) ?? []).length).toBe(1)
+    for (const o of ['si se corta la luz, tampoco anda.', 'ya paso a mirar todos los días.', 'ya tengo un termómetro con máxima y mínima.', '¿y si me llena de alarmas por abrir la puerta?', 'no tengo wifi ahí.']) {
+      expect(textoArmado).toContain(o)
+    }
+    // El JSON-LD es válido y sus preguntas son exactamente las que se ven, en el mismo orden.
+    const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(armada)![1]!)
+    const faq = ld['@graph'].find((n: { '@type': string }) => n['@type'] === 'FAQPage')
+    const vistas = [...armada.matchAll(/<summary>([^<]*)<\/summary>/g)].map(m => m[1])
+    expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(vistas)
+    expect(vistas).toHaveLength(MENSAJE_INICIAL.preguntas.length)
+  })
+  it('sin palabras a evitar en ningún lado (texto visible, meta, og ni JSON-LD)', () => {
+    const todo = armada.toLowerCase()
+    for (const p of PALABRAS_A_EVITAR) expect(todo).not.toContain(p)
   })
   it('la copia estática (sin lema) no deja ninguna marca a la vista', () => {
-    expect(aplicarCasos(aplicarLema(html, ''), CASOS_INICIALES)).not.toContain('{{')
+    expect(aplicarMensaje(aplicarCasos(aplicarLema(html, ''), CASOS_INICIALES), MENSAJE_INICIAL)).not.toContain('{{')
     expect(aplicarLema(html, '')).toContain('<title>Centinela, monitoreo de temperatura para lo que no puede fallar</title>')
-    expect(aplicarLema(html, 'La tranquilidad de saber.')).toContain('<h1>La tranquilidad de saber.</h1>')
+    expect(aplicarLema(html, 'La tranquilidad de saber.')).toContain('<p class="antetitulo">La tranquilidad de saber.</p>')
   })
   it('nunca: precio, "cumple con", ANMAT ni porcentajes; y no promete evitar la pérdida', () => {
-    expect(texto).not.toMatch(/\$\s?\d|precio|cuesta|anmat|cumple con|\d+\s?%/)
-    expect(texto).toContain('no lo evita: te avisa al instante')
+    expect(textoArmado).not.toMatch(/\$\s?\d|precio|cuesta|anmat|cumple con|\d+\s?%|funciona sin (luz|wifi)/)
+    expect(textoArmado).toContain('no lo evita: te avisa en el momento')
   })
   it('para todo lo que depende de una temperatura (pedido del 04/12/2026): bajada nueva y casos de Configuración', () => {
-    expect(texto).toContain('monitoreo de temperatura para lo que no puede fallar')
     expect(texto).not.toContain('para cámaras y heladeras')
     expect(texto).not.toContain('de cámaras y heladeras')
     // Los casos y los avisos de la portada no están escritos en la página: salen de Configuración → Casos de uso.
@@ -68,10 +97,10 @@ describe('contenido de la landing', () => {
     expect(html).toContain('{{avisos}}')
     expect(texto).not.toContain('cámara 1 fuera de rango')
     // La meta y el JSON-LD nombran los casos.
-    expect(html).toMatch(/<meta name="description" content="[^"]*salas de servidores[^"]*heladeras de medicamentos y vacunas/)
+    expect(armada).toMatch(/<meta name="description" content="[^"]*salas de servidores[^"]*heladeras de medicamentos y vacunas/)
     expect(html).toMatch(/"description": "Sensor de temperatura con WiFi para todo lo que depende de una temperatura \(salas de servidores/)
     // La copia estática lleva los casos de entrada, con la portada variada.
-    const estatica = aplicarCasos(aplicarLema(html, ''), CASOS_INICIALES)
+    const estatica = aplicarMensaje(aplicarCasos(aplicarLema(html, ''), CASOS_INICIALES), MENSAJE_INICIAL)
     expect(estatica).toContain('<h3>Sala de servidores</h3>')
     expect(estatica).toContain('<p class="aviso-titulo">Heladera de vacunas: dejó de reportar</p>')
   })

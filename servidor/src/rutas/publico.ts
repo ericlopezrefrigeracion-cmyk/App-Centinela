@@ -11,6 +11,7 @@ import { confirmarRegistro, guardarRegistro } from '../lib/registros'
 import { cookieAtribucionDeLlegada } from '../lib/llegadaAtribucion'
 import { aplicarLema, lemaLimpio } from '../lib/lema'
 import { aplicarCasos } from '../lib/casos'
+import { aplicarMensaje } from '../lib/mensaje'
 import { leerParametro } from '../lib/parametros'
 import { aplicarRedes } from '../lib/redesLanding'
 import { redDelClic } from '../lib/redesProyecto'
@@ -73,14 +74,15 @@ export function rutasPublicas(ctx: Contexto): Router {
     const slug = String(req.params.slug)
     if (!/^[a-z0-9-]{1,40}$/.test(slug)) { res.status(404).end(); return }
     // La plantilla (con las marcas del lema y los casos, la arma el build del sitio) con el lema de Configuración → Marca
-    // y los casos de Configuración → Casos de uso; si no está (un build de antes), el index.html tal cual.
+    // y los casos de Configuración → Casos de uso (y el mensaje, los pilares y las preguntas de Configuración → Mensaje y preguntas); si no está (un build de antes), el index.html tal cual.
     let html: string
     try {
       const dir = path.join(ctx.config.SITIO_DIR, slug)
       const plantilla = await readFile(path.join(dir, 'plantilla.html'), 'utf8').catch(() => null)
       if (plantilla !== null) {
-        const [marca, casos] = await Promise.all([leerParametro(ctx.db, 'marca'), leerParametro(ctx.db, 'casos')])
-        html = aplicarCasos(aplicarLema(plantilla, marca.lema), casos)
+        const [marca, casos, mensaje] = await Promise.all([leerParametro(ctx.db, 'marca'), leerParametro(ctx.db, 'casos'), leerParametro(ctx.db, 'mensaje')])
+        // El mensaje va último: sus textos son los que más cambian y llegan escapados (sin marcas que otro paso tome).
+        html = aplicarMensaje(aplicarCasos(aplicarLema(plantilla, marca.lema), casos), mensaje)
       } else html = await readFile(path.join(dir, 'index.html'), 'utf8')
     } catch {
       res.status(404).end()

@@ -1,17 +1,19 @@
 // Configuración: direcciones de la casilla (agregar, editar y quitar), a quién avisar, medición (AltoqueAds y el ID de
-// Analytics), los casos de uso de la landing (agregar, editar, ordenar y quitar) y el tema del panel. Nada fijo en el código; cada cambio queda en la actividad.
+// Analytics), los casos de uso de la landing (agregar, editar, ordenar y quitar), el mensaje central con sus pilares y
+// preguntas (ídem) y el tema del panel. Nada fijo en el código; cada cambio queda en la actividad.
 import { useEffect, useState } from 'react'
 import { SelectorTema } from '../componentes/SelectorTema'
 import { Icono } from '../componentes/iconos'
 import { api } from '../lib/api'
 import { textoFirma } from '../../../servidor/src/lib/lema'
 import type { CasoUso, TipoAviso } from '../../../servidor/src/lib/casos'
+import type { MensajeLanding, Pilar, Pregunta } from '../../../servidor/src/lib/mensaje'
 import type { Tema } from '../lib/tema'
 
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
 interface Marca { nombre: string; lema: string }
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
 type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
 interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
 interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
@@ -62,6 +64,7 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
         <p className="sub">Firma de los emails: {textoFirma(c.marca) || '—'}</p>
         <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ marca: c.marca })}>Guardar la marca</button></div>
       </section>
+      <SeccionMensaje mensaje={c.mensaje} alCambiar={mensaje => setC({ ...c, mensaje })} alGuardar={() => void guardar({ mensaje: c.mensaje })} />
       <SeccionCasos casos={c.casos} alCambiar={casos => setC({ ...c, casos })} alGuardar={() => void guardar({ casos: c.casos })} />
       <section className="tarjeta">
         <h2>Direcciones de la casilla</h2>
@@ -230,6 +233,63 @@ function SeccionCasos({ casos, alCambiar, alGuardar }: { casos: CasoUso[]; alCam
       <div className="fila" style={{ marginTop: 10 }}>
         <button type="button" className="boton" disabled={casos.length >= 12} onClick={() => alCambiar([...casos, casoVacio()])}><Icono nombre="mas" /> Agregar caso</button>
         <button type="button" className="boton boton-principal" onClick={alGuardar}>Guardar los casos</button>
+      </div>
+    </section>
+  )
+}
+
+/** Un pilar y una pregunta nuevos, vacíos, para completar. */
+export const pilarVacio = (): Pilar => ({ nombre: '', prueba: '' })
+export const preguntaVacia = (): Pregunta => ({ pregunta: '', respuesta: '' })
+
+/**
+ * Mensaje y preguntas (pedido de Eric del 05/12/2026, Web-redes/docs/mensaje-quirurgico.md): el mensaje central es el
+ * título de la portada de la landing y su descripción; los pilares, el bloque "Lo que te da Centinela"; las preguntas,
+ * el único bloque de preguntas (y el FAQPage del JSON-LD). Cada lista se agrega, edita, ordena y quita.
+ */
+function SeccionMensaje({ mensaje, alCambiar, alGuardar }: { mensaje: MensajeLanding; alCambiar: (m: MensajeLanding) => void; alGuardar: () => void }) {
+  const cambiarPilar = (i: number, cambio: Partial<Pilar>) => alCambiar({ ...mensaje, pilares: mensaje.pilares.map((p, j) => (j === i ? { ...p, ...cambio } : p)) })
+  const cambiarPregunta = (i: number, cambio: Partial<Pregunta>) => alCambiar({ ...mensaje, preguntas: mensaje.preguntas.map((p, j) => (j === i ? { ...p, ...cambio } : p)) })
+  return (
+    <section className="tarjeta">
+      <h2>Mensaje y preguntas</h2>
+      <p className="sub">Lo que dice la landing /martin: el mensaje central (título de la portada y descripción para Google y al compartir), los pilares ("Lo que te da Centinela") y las preguntas, primero las objeciones. Las respuestas, siempre como hace la app de verdad. Nunca prometer que evita la falla o la pérdida, que funciona sin luz o sin WiFi, aval de ANMAT ni cifras. Evitar: IoT, telemetría, monitoreo remoto, sensor inteligente, solución, plataforma, dashboard, tiempo real.</p>
+      <label htmlFor="mensaje-central">Mensaje central</label>
+      <textarea id="mensaje-central" rows={2} maxLength={240} value={mensaje.central} onChange={e => alCambiar({ ...mensaje, central: e.target.value })} />
+      <h3 style={{ marginTop: 16 }}>Pilares</h3>
+      {mensaje.pilares.map((p, i) => (
+        <fieldset key={i} className="tarjeta" style={{ marginTop: 10 }}>
+          <legend className="sub chico">Pilar {i + 1}</legend>
+          <div className="fila" style={{ alignItems: 'flex-end' }}>
+            <div style={{ flex: 2, minWidth: 200 }}><label htmlFor={`pilar-n-${i}`}>Nombre</label><input id={`pilar-n-${i}`} maxLength={60} value={p.nombre} onChange={e => cambiarPilar(i, { nombre: e.target.value })} /></div>
+            <button type="button" className="boton boton-icono" aria-label={`Subir ${p.nombre || 'el pilar'}`} disabled={i === 0} onClick={() => alCambiar({ ...mensaje, pilares: moverCaso(mensaje.pilares, i, -1) })}><Icono nombre="arriba" /></button>
+            <button type="button" className="boton boton-icono" aria-label={`Bajar ${p.nombre || 'el pilar'}`} disabled={i === mensaje.pilares.length - 1} onClick={() => alCambiar({ ...mensaje, pilares: moverCaso(mensaje.pilares, i, 1) })}><Icono nombre="abajo" /></button>
+            <button type="button" className="boton boton-icono boton-peligro" aria-label={`Quitar ${p.nombre || 'el pilar'}`} disabled={mensaje.pilares.length < 2} onClick={() => alCambiar({ ...mensaje, pilares: mensaje.pilares.filter((_, j) => j !== i) })}><Icono nombre="basura" /></button>
+          </div>
+          <label htmlFor={`pilar-p-${i}`}>Prueba (qué hace, como hecho)</label>
+          <textarea id={`pilar-p-${i}`} rows={2} maxLength={300} value={p.prueba} onChange={e => cambiarPilar(i, { prueba: e.target.value })} />
+        </fieldset>
+      ))}
+      <div className="fila" style={{ marginTop: 10 }}>
+        <button type="button" className="boton" disabled={mensaje.pilares.length >= 6} onClick={() => alCambiar({ ...mensaje, pilares: [...mensaje.pilares, pilarVacio()] })}><Icono nombre="mas" /> Agregar pilar</button>
+      </div>
+      <h3 style={{ marginTop: 16 }}>Preguntas</h3>
+      {mensaje.preguntas.map((p, i) => (
+        <fieldset key={i} className="tarjeta" style={{ marginTop: 10 }}>
+          <legend className="sub chico">Pregunta {i + 1}</legend>
+          <div className="fila" style={{ alignItems: 'flex-end' }}>
+            <div style={{ flex: 2, minWidth: 200 }}><label htmlFor={`preg-p-${i}`}>Pregunta</label><input id={`preg-p-${i}`} maxLength={140} value={p.pregunta} onChange={e => cambiarPregunta(i, { pregunta: e.target.value })} /></div>
+            <button type="button" className="boton boton-icono" aria-label={`Subir la pregunta ${i + 1}`} disabled={i === 0} onClick={() => alCambiar({ ...mensaje, preguntas: moverCaso(mensaje.preguntas, i, -1) })}><Icono nombre="arriba" /></button>
+            <button type="button" className="boton boton-icono" aria-label={`Bajar la pregunta ${i + 1}`} disabled={i === mensaje.preguntas.length - 1} onClick={() => alCambiar({ ...mensaje, preguntas: moverCaso(mensaje.preguntas, i, 1) })}><Icono nombre="abajo" /></button>
+            <button type="button" className="boton boton-icono boton-peligro" aria-label={`Quitar la pregunta ${i + 1}`} disabled={mensaje.preguntas.length < 2} onClick={() => alCambiar({ ...mensaje, preguntas: mensaje.preguntas.filter((_, j) => j !== i) })}><Icono nombre="basura" /></button>
+          </div>
+          <label htmlFor={`preg-r-${i}`}>Respuesta</label>
+          <textarea id={`preg-r-${i}`} rows={2} maxLength={500} value={p.respuesta} onChange={e => cambiarPregunta(i, { respuesta: e.target.value })} />
+        </fieldset>
+      ))}
+      <div className="fila" style={{ marginTop: 10 }}>
+        <button type="button" className="boton" disabled={mensaje.preguntas.length >= 15} onClick={() => alCambiar({ ...mensaje, preguntas: [...mensaje.preguntas, preguntaVacia()] })}><Icono nombre="mas" /> Agregar pregunta</button>
+        <button type="button" className="boton boton-principal" onClick={alGuardar}>Guardar el mensaje y las preguntas</button>
       </div>
     </section>
   )

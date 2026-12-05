@@ -271,8 +271,8 @@ export function rutasAdmin(ctx: Contexto): Router {
   // ─── Configuración (parámetros) ──────────────────────────────────────────────────────────
   r.get('/configuracion', async (_req, res) => {
     const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
-    const [demo, marca, casos] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca'), leerParametro(db, 'casos')])
-    res.json({ casilla, avisos, medicion, codigos, marca, casos, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
+    const [demo, marca, casos, mensaje] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca'), leerParametro(db, 'casos'), leerParametro(db, 'mensaje')])
+    res.json({ casilla, avisos, medicion, codigos, marca, casos, mensaje, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
   })
 
   const configSchema = z.object({
@@ -297,6 +297,18 @@ export function rutasAdmin(ctx: Contexto): Router {
     })).min(1, 'Tiene que haber al menos un caso').max(12)
       .refine(l => l.filter(c => c.portada).length <= 3, 'En la portada van como máximo 3 avisos')
       .optional(),
+    // Pedido del 05/12/2026 (lib/mensaje.ts): el mensaje central, los pilares y las preguntas de la landing.
+    mensaje: z.object({
+      central: z.string().trim().min(1, 'Escribí el mensaje central').max(240, 'El mensaje central: como máximo 240 caracteres'),
+      pilares: z.array(z.object({
+        nombre: z.string().trim().min(1, 'Escribí el nombre del pilar').max(60),
+        prueba: z.string().trim().min(1, 'Escribí la prueba del pilar').max(300, 'La prueba: como máximo 300 caracteres'),
+      })).min(1, 'Tiene que haber al menos un pilar').max(6),
+      preguntas: z.array(z.object({
+        pregunta: z.string().trim().min(1, 'Escribí la pregunta').max(140),
+        respuesta: z.string().trim().min(1, 'Escribí la respuesta').max(500, 'La respuesta: como máximo 500 caracteres'),
+      })).min(1, 'Tiene que haber al menos una pregunta').max(15),
+    }).optional(),
     codigos: z.object({
       avisar: z.boolean(),
       horas: z.number().int().min(1).max(720),
@@ -335,6 +347,7 @@ export function rutasAdmin(ctx: Contexto): Router {
     if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
     if (d.marca) await guardarParametro(db, 'marca', d.marca)
     if (d.casos) await guardarParametro(db, 'casos', d.casos)
+    if (d.mensaje) await guardarParametro(db, 'mensaje', d.mensaje)
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
     if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
     if (d.demo) await guardarParametro(db, 'demo', d.demo)
