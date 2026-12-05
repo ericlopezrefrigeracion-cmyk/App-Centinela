@@ -2,7 +2,7 @@
 // Los valores esperados salen de los parámetros de entrada (rangos y minutos de cada escenario), no del código.
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { alertas, estadoTemp, historicoPorHora, lecturas, temperaturaEn, ultimaLecturaMs, type EquipoDemo } from '../src/lib/demo'
+import { alertas, estadoTemp, idAlerta, historicoPorHora, lecturas, temperaturaEn, ultimaLecturaMs, type EquipoDemo } from '../src/lib/demo'
 import { PARAMETROS_INICIALES } from '../src/lib/parametros'
 import { crearArnes, type Arnes } from './arnes'
 
@@ -42,6 +42,20 @@ describe('datos simulados', () => {
     expect(lecturas(corte, inicio, AHORA, AHORA, iso)).toEqual([])
     expect(ultimaLecturaMs(corte, AHORA)).toBe(inicio - MIN)
     expect(alertas([corte], AHORA, iso)).toEqual([expect.objectContaining({ tipo: 'desconexion', fecha: iso(inicio + 15 * MIN) })])
+  })
+
+  it('el id de cada alerta es el mismo aunque pase el minuto (marcarla como leída no se pierde), y distinto entre alertas', () => {
+    const equipos = PARAMETROS_INICIALES.demo.equipos as EquipoDemo[]
+    const ids = (ms: number) => alertas(equipos, ms, iso).map(x => `${x.equipo_id}:${x.tipo}:${x.id}`).sort()
+    const ahora = ids(AHORA)
+    // Cuatro alertas de entrada (dos fuera de rango y dos cortes), cada una con su id propio.
+    expect(ahora).toHaveLength(4)
+    expect(new Set(alertas(equipos, AHORA, iso).map(x => x.id)).size).toBe(4)
+    // Un minuto, y una hora, después: las mismas alertas con los mismos ids (aunque su hora se corra con el escenario).
+    expect(ids(AHORA + MIN)).toEqual(ahora)
+    expect(ids(AHORA + 60 * MIN + 17_000)).toEqual(ahora)
+    // El mismo equipo con los dos tipos: ids distintos.
+    expect(idAlerta('DEMO-01', 'temperatura')).not.toBe(idAlerta('DEMO-01', 'desconexion'))
   })
 
   it('el histórico por hora no tiene horas después del corte', () => {

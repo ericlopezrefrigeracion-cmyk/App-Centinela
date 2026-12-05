@@ -121,6 +121,16 @@ export function estadoTemp(temp: number | null, e: EquipoDemo): 'normal' | 'aten
 
 export interface AlertaDemo { id: number; equipo_id: string; fecha: string; tipo: 'temperatura' | 'desconexion'; valor: number | null; mensaje: string }
 
+/**
+ * Id estable de una alerta simulada: sale del equipo y del tipo, no de la hora. El escenario se cuenta desde ahora (la
+ * alerta se corre un minuto por minuto), así que un id hecho con su minuto cambiaba cada minuto y la alerta marcada como
+ * leída volvía a aparecer sin leer. Cada equipo tiene a lo sumo una alerta de cada tipo, así que equipo + tipo la
+ * identifica. Entero positivo (como los de Telemet), menor que 2^33.
+ */
+export function idAlerta(equipoId: string, tipo: AlertaDemo['tipo']): number {
+  return semillaDe(equipoId) * 2 + (tipo === 'desconexion' ? 2 : 1)
+}
+
 /** Las alertas de cada escenario: la salida de rango (pasado el retardo) y la desconexión (a los 15 minutos). */
 export function alertas(equipos: EquipoDemo[], ahoraMs: number, iso: (ms: number) => string): AlertaDemo[] {
   const out: AlertaDemo[] = []
@@ -133,13 +143,13 @@ export function alertas(equipos: EquipoDemo[], ahoraMs: number, iso: (ms: number
       const enAlerta = cruce + e.retardo * MINUTO
       if (enAlerta <= ahoraMs) {
         const valor = temperaturaEn(e, enAlerta, ahoraMs)
-        out.push({ id: enAlerta / MINUTO, equipo_id: e.id, fecha: iso(enAlerta), tipo: 'temperatura', valor,
+        out.push({ id: idAlerta(e.id, 'temperatura'), equipo_id: e.id, fecha: iso(enAlerta), tipo: 'temperatura', valor,
           mensaje: `Temperatura fuera de rango: ${String(valor).replace('.', ',')} °C (máxima ${String(e.maxima).replace('.', ',')} °C)` })
       }
     }
     if (e.escenario === 'sin_conexion') {
       const enAlerta = inicio + MINUTOS_PARA_DESCONEXION * MINUTO
-      if (enAlerta <= ahoraMs) out.push({ id: enAlerta / MINUTO + 1, equipo_id: e.id, fecha: iso(enAlerta), tipo: 'desconexion', valor: null, mensaje: 'El equipo dejó de mandar datos' })
+      if (enAlerta <= ahoraMs) out.push({ id: idAlerta(e.id, 'desconexion'), equipo_id: e.id, fecha: iso(enAlerta), tipo: 'desconexion', valor: null, mensaje: 'El equipo dejó de mandar datos' })
     }
   }
   return out.sort((a, b) => b.fecha.localeCompare(a.fecha))

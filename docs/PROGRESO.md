@@ -3,6 +3,15 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Demo: id estable de las alertas simuladas (05/12/2026)
+
+En la cuenta de demostración (`/demo`) el escenario se cuenta desde ahora, así que cada alerta se corre un minuto por
+minuto; su id salía de ese minuto y cambiaba cada minuto: una alerta marcada como leída volvía a aparecer sin leer (y
+el test de `servidor/test/demo.test.ts` fallaba de a ratos si el minuto cambiaba en medio). Ahora el id sale del equipo
+y del tipo (`idAlerta` en `servidor/src/lib/demo.ts`): cada equipo tiene a lo sumo una alerta de cada tipo. Se corrigió
+el código y no el reloj del test, porque el problema también le pasaba a quien usaba la demo. Test: mismos ids un
+minuto y una hora después, y distintos entre alertas.
+
 ## Landing /martin: el aviso de que el equipo perdió conexión, con las palabras de Eric (05/12/2026)
 
 Decisión de Eric: la landing tiene que decir, textual, "Avisa que el equipo perdió conexión. Puede suceder por falta de
