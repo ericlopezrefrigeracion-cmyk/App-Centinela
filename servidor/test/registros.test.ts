@@ -84,13 +84,15 @@ describe('confirmación', () => {
     await guardarSecreto(a.db, a.ctx.cifrador, SECRETOS.ga4ApiSecret, 'secreto-ga4-de-prueba')
     await a.db.query("UPDATE registros SET prueba = true WHERE mail = 'beto@prueba.com'")
     const antes = await cola()
-    const mails = a.correo.enviados.length
     expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-beto-de-prueba' }).expect(200)).body).toEqual({ confirmado: true })
     const r = await registro('beto@prueba.com')
     const nuevas = (await cola()).filter(f => !antes.some(x => x.id === f.id))
     expect(nuevas.map(f => f.id)).toEqual([`altoqueads:registro:${r.id}`])
     expect((nuevas[0]!.datos as unknown as { subtipo?: string }).subtipo).toBe('prueba')
-    expect(a.correo.enviados.length).toBe(mails)
+    // El aviso al superadmin sale en segundo plano: se le da tiempo y no tiene que haber ninguno de Beto (el de Ana, de la
+    // prueba anterior, puede llegar en cualquier momento).
+    await new Promise(r => setTimeout(r, 200))
+    expect(a.correo.enviados.filter(m => m.asunto.includes('Beto'))).toEqual([])
   })
 })
 
