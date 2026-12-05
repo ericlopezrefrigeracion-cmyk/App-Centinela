@@ -7,7 +7,7 @@
        (las marcas "casos" y "avisos", entre llaves dobles) de Configuración → Casos de uso; el mensaje central, los pilares
        y las preguntas (marcas "mensaje", "pilares", "preguntas" y "preguntas_jsonld") de Configuración → Mensaje y
        preguntas. Los pone la API al servir la página (servidor/src/lib/lema.ts, casos.ts y mensaje.ts). La copia estática
-       (si la API no responde) va sin lema y con los casos y el mensaje de entrada. -->
+       (si la API no responde) va sin lema (el mensaje central de título) y con los casos y el mensaje de entrada. -->
   <title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura para lo que no puede fallar</title>
   <meta name="description" content="{{#lema}}{{lema}} {{/lema}}{{mensaje}} Centinela avisa por WhatsApp y por mail: salas de servidores, cámaras de frío, heladeras de medicamentos y vacunas, freezers.">
   <link rel="canonical" href="https://clientes.telemet.com.ar/martin">
@@ -74,14 +74,16 @@
     <section class="portada">
       <div class="ancho portada-grilla">
         <div>
-          <p class="antetitulo">{{#lema}}{{lema}}{{/lema}}{{^lema}}Centinela{{/lema}}</p>
-          <h1 class="titulo-mensaje">{{mensaje}}</h1>
-          <p class="bajada">Centinela mide la temperatura minuto a minuto y te avisa por <strong>WhatsApp y por mail</strong> si se sale del rango que elegiste, o si el equipo deja de reportar por un corte de luz o de WiFi. Para una sala de servidores, una cámara de frío, la heladera de los medicamentos y las vacunas, un freezer: lo que dependa de una temperatura.</p>
+          <!-- Pedido de Eric del 05/12/2026 (Web-redes/docs/una-landing-por-proyecto.md): el título es el lema y la bajada, el
+               mensaje central. Sin lema, el mensaje central queda de título. -->
+          <p class="antetitulo">Centinela</p>
+          {{#lema}}<h1>{{lema}}</h1>
+          <p class="bajada bajada-mensaje">{{mensaje}}</p>{{/lema}}{{^lema}}<h1 class="titulo-mensaje">{{mensaje}}</h1>{{/lema}}
           <div class="acciones">
             <a class="boton" href="/registro" data-registro>Registrate</a>
             <a class="enlace-suave" href="#como-funciona">Cómo funciona</a>
           </div>
-          <p class="nota">Lo instalás vos en 5 minutos, sin técnico.</p>
+          <p class="nota">Para todo lo que dependa de una temperatura. Lo instalás vos en cinco minutos, sin técnico.</p>
         </div>
         <figure class="aviso" aria-label="Ejemplo de aviso por WhatsApp">
           {{avisos}}
@@ -130,7 +132,7 @@
       <div class="ancho">
         <h2 id="t-como">Cómo funciona</h2>
         <ol class="pasos">
-          <li><span class="paso-num" aria-hidden="true">1</span><div><h3>Lo instalás</h3><p>Lo ponés donde está lo que tenés que cuidar (la sala, la cámara, la heladera o el freezer) y lo conectás al WiFi. Unos 5 minutos.</p></div></li>
+          <li><span class="paso-num" aria-hidden="true">1</span><div><h3>Lo instalás</h3><p>Lo ponés donde está lo que tenés que cuidar (la sala, la cámara, la heladera o el freezer) y lo conectás al WiFi. Cinco minutos.</p></div></li>
           <li><span class="paso-num" aria-hidden="true">2</span><div><h3>Elegís el rango y el retardo</h3><p>Mínimo, máximo y cuánto esperar antes de avisar, para que una puerta abierta un minuto no dispare una alarma.</p></div></li>
           <li><span class="paso-num" aria-hidden="true">3</span><div><h3>Te avisa</h3><p>Si se sale de rango o deja de reportar, te llega el aviso. Todo queda en el historial, minuto a minuto.</p></div></li>
         </ol>

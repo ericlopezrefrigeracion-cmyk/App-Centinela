@@ -227,12 +227,17 @@ jobs:
           grep -q 'class="aviso-titulo"' /tmp/martin.html || { echo "✗ /martin sin avisos en la portada"; exit 1; }
           # Mensaje central, pilares y preguntas (Configuración → Mensaje y preguntas): título, tres tarjetas y un solo FAQPage
           # (las redes reescriben el JSON-LD compacto, sin espacios: se cuenta "FAQPage" a secas).
-          grep -q '<h1 class="titulo-mensaje">' /tmp/martin.html || { echo "✗ /martin sin el mensaje central"; exit 1; }
+          # Título = el lema y bajada = el mensaje central (Web-redes/docs/una-landing-por-proyecto.md); sin lema, el mensaje de título.
+          grep -qE '<p class="bajada bajada-mensaje">|<h1 class="titulo-mensaje">' /tmp/martin.html || { echo "✗ /martin sin el mensaje central"; exit 1; }
+          for o in 'Si se corta la luz, tampoco anda.' 'Ya paso a mirar todos los días.' 'Ya tengo un termómetro con máxima y mínima.' '¿Y si me llena de alarmas por abrir la puerta?' 'No tengo WiFi ahí.'; do
+            grep -qF "<summary>$o</summary>" /tmp/martin.html || { echo "✗ /martin sin la objeción: $o"; exit 1; }
+          done
+          [ "$(grep -o '<article class="tarjeta"><h3>' /tmp/martin.html | wc -l)" = 3 ] || { echo "✗ /martin no tiene tres pilares"; exit 1; }
           grep -q 'class="tarjetas tarjetas-pilares"' /tmp/martin.html || { echo "✗ /martin sin los pilares"; exit 1; }
           [ "$(grep -o '"FAQPage"' /tmp/martin.html | wc -l)" = 1 ] || { echo "✗ /martin no tiene un único FAQPage"; exit 1; }
           grep -q '<summary>' /tmp/martin.html || { echo "✗ /martin sin preguntas"; exit 1; }
           LEMA=$(curl -fsS $B/api/marca | sed -n 's/.*"lema":"\([^"]*\)".*/\1/p')
-          if [ -n "$LEMA" ]; then grep -qF "<title>$LEMA " /tmp/martin.html || { echo "✗ /martin sin el lema en el título"; exit 1; }; fi
+          if [ -n "$LEMA" ]; then grep -qF "<title>$LEMA " /tmp/martin.html || { echo "✗ /martin sin el lema en el título"; exit 1; }; grep -qF "<h1>$LEMA</h1>" /tmp/martin.html || { echo "✗ /martin sin el lema como título de la portada"; exit 1; }; fi
           curl -sS -o /dev/null -w '%{http_code}' $B/martin/plantilla.html | grep -q 404 || { echo "✗ /martin/plantilla.html se ve"; exit 1; }
           # Llegada desde un anuncio: la cookie del primer contacto la pone el servidor, 90 días (ESTANDARES F15).
           curl -fsS -o /dev/null -D - "$B/martin?gclid=PRUEBA-deploy" | grep -qi '^set-cookie: ak_atrib=[^;]*; Max-Age=7776000; Path=/; SameSite=Lax; Secure' || { echo "✗ /martin no pone la cookie del primer contacto"; exit 1; }

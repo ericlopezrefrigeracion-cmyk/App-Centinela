@@ -38,25 +38,32 @@ describe('contenido de la landing', () => {
   const textoArmado = armada.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').toLowerCase()
   it('preguntas honestas: sin luz no mide pero avisa, necesita WiFi, no certifica normas', () => {
     expect(textoArmado).toContain('no certifica ninguna norma ni reemplaza los controles')
-    expect(textoArmado).toContain('sin luz no mide')
+    expect(textoArmado).toContain('no funciona sin luz. por eso, cuando deja de reportar, el aviso sale igual')
     expect(textoArmado).toContain('necesita wifi')
     expect(textoArmado).toContain('dejó de reportar')
   })
-  it('el lema (pedido del 04/12/2026, queda como está) en el título, la descripción, el og:title, la portada y el cierre', () => {
+  it('el lema (pedido del 04/12/2026, queda como está) en el título, la descripción, el og:title, el título de la portada y el cierre', () => {
     expect(html).toContain('<title>{{#lema}}{{lema}} {{/lema}}Centinela, monitoreo de temperatura para lo que no puede fallar</title>')
     expect(html).toContain('<meta name="description" content="{{#lema}}{{lema}} {{/lema}}{{mensaje}} ')
     expect(html).toContain('<meta property="og:title" content="Centinela{{#lema}}: {{lema}}{{/lema}}">')
-    expect(html).toContain('<p class="antetitulo">{{#lema}}{{lema}}{{/lema}}')
+    expect(html).toContain('{{#lema}}<h1>{{lema}}</h1>')
     expect(html).toContain('{{#lema}}<h2>{{lema}}</h2>')
     expect(texto).not.toContain('si tu cámara se sale de temperatura, te enterás al instante')
     expect(texto).toContain('minuto a minuto')
     expect(textoArmado).toContain('historial')
   })
-  it('mensaje central (pedido del 05/12/2026): título de la portada, descripción y og:description, de Configuración', () => {
-    expect(html).toContain('<h1 class="titulo-mensaje">{{mensaje}}</h1>')
+  it('título "La tranquilidad de saber." y el mensaje central de bajada (una-landing-por-proyecto, 05/12/2026)', () => {
     expect(html).toContain('<meta property="og:description" content="{{mensaje}}">')
     const central = MENSAJE_INICIAL.central
-    expect(armada).toContain(`<h1 class="titulo-mensaje">${central}</h1>`)
+    // Con lema: h1 = lema y bajada = mensaje central; un solo h1.
+    expect(armada).toContain(`<h1>La tranquilidad de saber.</h1>
+          <p class="bajada bajada-mensaje">${central}</p>`)
+    expect((armada.match(/<h1[ >]/g) ?? []).length).toBe(1)
+    expect(armada).toContain('<p class="antetitulo">Centinela</p>')
+    // Sin lema (copia estática): el mensaje central queda de título, también un solo h1.
+    const sinLema = aplicarMensaje(aplicarLema(html, ''), MENSAJE_INICIAL)
+    expect(sinLema).toContain(`<h1 class="titulo-mensaje">${central}</h1>`)
+    expect((sinLema.match(/<h1[ >]/g) ?? []).length).toBe(1)
     expect(armada).toContain(`<meta name="description" content="La tranquilidad de saber. ${central} `)
     // La bajada vieja ("Monitoreo de temperatura para lo que no puede fallar") ya no está en la página: la reemplaza el
     // mensaje (en el <title> queda "monitoreo de temperatura", por búsqueda).
@@ -84,10 +91,13 @@ describe('contenido de la landing', () => {
   it('la copia estática (sin lema) no deja ninguna marca a la vista', () => {
     expect(aplicarMensaje(aplicarCasos(aplicarLema(html, ''), CASOS_INICIALES), MENSAJE_INICIAL)).not.toContain('{{')
     expect(aplicarLema(html, '')).toContain('<title>Centinela, monitoreo de temperatura para lo que no puede fallar</title>')
-    expect(aplicarLema(html, 'La tranquilidad de saber.')).toContain('<p class="antetitulo">La tranquilidad de saber.</p>')
+    expect(aplicarLema(html, 'La tranquilidad de saber.')).toContain('<h1>La tranquilidad de saber.</h1>')
   })
   it('nunca: precio, "cumple con", ANMAT ni porcentajes; y no promete evitar la pérdida', () => {
-    expect(textoArmado).not.toMatch(/\$\s?\d|precio|cuesta|anmat|cumple con|\d+\s?%|funciona sin (luz|wifi)/)
+    // "no funciona sin luz" sí (lo dice el documento); prometer que funciona sin luz o sin WiFi, no.
+    expect(textoArmado).not.toMatch(/\$\s?\d|precio|cuesta|anmat|cumple con|\d+\s?%|(?<!no )funciona sin (luz|wifi)/)
+    expect(textoArmado).not.toMatch(/excel|xlsx/)
+    expect(textoArmado).toContain('cinco minutos')
     expect(textoArmado).toContain('no lo evita: te avisa en el momento')
   })
   it('para todo lo que depende de una temperatura (pedido del 04/12/2026): bajada nueva y casos de Configuración', () => {

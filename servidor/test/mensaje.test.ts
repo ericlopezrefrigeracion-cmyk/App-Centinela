@@ -2,7 +2,7 @@
 // Parte 4): la landing los toma de Configuración → Mensaje y preguntas, se editan con bitácora, el bloque de preguntas y
 // el FAQPage salen de la misma lista, y lo de entrada respeta "Palabras a evitar" y "Nunca prometer". Los esperados están
 // escritos a mano.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -51,19 +51,28 @@ describe('el mensaje de entrada', () => {
       'No tengo WiFi ahí.',
     ])
   })
-  it('respuestas como hace la app: sin luz no mide pero avisa, WiFi obligatorio, demora de 5 a 180 minutos, PDF', () => {
-    const r = MENSAJE_INICIAL.preguntas.map(p => p.respuesta.toLowerCase())
-    expect(r[0]).toContain('sin luz no mide')
-    expect(r[0]).toContain('el aviso te llega igual')
-    expect(r[3]).toContain('de 5 a 180 minutos')
-    expect(r[4]).toContain('necesita wifi')
-    expect(MENSAJE_INICIAL.pilares[1]!.prueba).toContain('PDF')
+  it('pilares y objeciones con el texto del documento una-landing-por-proyecto (05/12/2026)', () => {
+    expect(MENSAJE_INICIAL.pilares.map(p => p.prueba)).toEqual([
+      'Mide minuto a minuto y avisa por WhatsApp y mail cuando sale del rango o cuando el dispositivo pierde conexión (corte de luz o de WiFi). Rango y demora configurables.',
+      'Registro exportable: desde cuándo, cuánto tiempo y hasta qué temperatura.',
+      'Cinco minutos, sin técnico. Necesita WiFi y un enchufe.',
+    ])
+    expect(MENSAJE_INICIAL.preguntas.slice(0, 5).map(p => p.respuesta)).toEqual([
+      'Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual.',
+      'Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas.',
+      'Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó.',
+      'Se configura una demora: avisa solo si sigue fuera de rango pasado ese tiempo.',
+      'Necesita WiFi. Si no hay, hoy no es para ese lugar.',
+    ])
+    // El historial se exporta en PDF: "registro exportable", nunca Excel.
+    expect(texto).not.toMatch(/excel|xlsx|planilla/)
   })
   it('sin palabras a evitar', () => {
     for (const p of PALABRAS_A_EVITAR) expect(texto).not.toContain(p)
   })
   it('nunca promete: que funciona sin luz o sin WiFi, ANMAT, normas cumplidas, precio ni porcentajes', () => {
-    expect(texto).not.toMatch(/funciona sin (luz|wifi)|anda sin (luz|wifi)|anmat|cumple con|garantiz|precio|\$\s?\d|\d+\s?%/)
+    // "no funciona sin luz" sí (lo dice el documento); lo que no va es prometer que funciona sin luz o sin WiFi.
+    expect(texto).not.toMatch(/(?<!no )funciona sin (luz|wifi)|(?<!no )anda sin (luz|wifi)|anmat|cumple con|garantiz|precio|\$\s?\d|\d+\s?%/)
     expect(texto).toContain('no lo evita')
   })
   it('es el parámetro que carga el seed', () => {
@@ -101,5 +110,58 @@ describe('el mensaje en la API', () => {
     await request(a.app).put('/api/admin/configuracion').set('Cookie', cookies).send({ mensaje: { ...nuevo, central: ' ' } }).expect(400)
     await request(a.app).put('/api/admin/configuracion').set('Cookie', cookies).send({ mensaje: { ...nuevo, pilares: [] } }).expect(400)
     await request(a.app).put('/api/admin/configuracion').set('Cookie', cookies).send({ mensaje: { ...nuevo, preguntas: [] } }).expect(400)
+  })
+
+  it('migración 006: cambia pilares y objeciones de una base con los de entrada anteriores, con bitácora y una sola vez', async () => {
+    // Lo que había en producción antes (escrito a mano, del commit f96805f): central + pilares viejos + 10 preguntas.
+    const viejo = {
+      central: 'Si la temperatura se va de rango o el equipo se queda sin luz, te enterás en el momento. No cuando abrís la puerta.',
+      pilares: [
+        { nombre: 'Aviso en el momento', prueba: 'Mide minuto a minuto y te avisa por WhatsApp y por mail cuando la temperatura sale del rango o cuando el equipo deja de reportar, por un corte de luz o de WiFi. El rango y la demora del aviso los elegís vos.' },
+        { nombre: 'Historial para responder "¿qué pasó?"', prueba: 'Cada medición y cada aviso quedan registrados: desde cuándo, cuánto tiempo y hasta qué temperatura. Lo descargás en PDF, del día o de la semana.' },
+        { nombre: 'Se instala solo', prueba: 'Lo dejás funcionando vos en unos 5 minutos, sin técnico. Necesita WiFi y un enchufe.' },
+      ],
+      preguntas: [
+        { pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto: sin luz no mide. Por eso, cuando el equipo deja de reportar (por un corte de luz o de WiFi), el aviso te llega igual. Cuando vuelve, te avisa que se reconectó, y el corte queda en el historial.' },
+        { pregunta: 'Ya paso a mirar todos los días.', respuesta: 'Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas. Centinela mide minuto a minuto y te avisa en el momento, aunque no estés.' },
+        { pregunta: 'Ya tengo un termómetro con máxima y mínima.', respuesta: 'Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó. Centinela te avisa en el momento y en el historial queda desde cuándo y hasta qué temperatura.' },
+        { pregunta: '¿Y si me llena de alarmas por abrir la puerta?', respuesta: 'No. Configurás una demora, de 5 a 180 minutos: avisa solo si sigue fuera de rango pasado ese tiempo.' },
+        { pregunta: 'No tengo WiFi ahí.', respuesta: 'Necesita WiFi (y un enchufe). Si no hay, hoy no es para ese lugar.' },
+        { pregunta: '¿Sexta?', respuesta: 'Se queda.' },
+      ],
+    }
+    await a.db.query("INSERT INTO parametros (clave, valor) VALUES ('mensaje', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor", [JSON.stringify(viejo)])
+    const antes = Number((await a.db.query("SELECT count(*) AS n FROM bitacora WHERE accion = 'configuracion_editada'")).rows[0].n)
+    const sql = readFileSync(join(import.meta.dirname, '..', 'migraciones', '006_mensaje_pilares_y_objeciones.sql'), 'utf8')
+    await a.db.query(sql)
+    await a.db.query(sql)
+    const valor = (await a.db.query("SELECT valor FROM parametros WHERE clave = 'mensaje'")).rows[0].valor
+    expect(valor.central).toBe(viejo.central)
+    expect(valor.pilares.map((p: { prueba: string }) => p.prueba)).toEqual([
+      'Mide minuto a minuto y avisa por WhatsApp y mail cuando sale del rango o cuando el dispositivo pierde conexión (corte de luz o de WiFi). Rango y demora configurables.',
+      'Registro exportable: desde cuándo, cuánto tiempo y hasta qué temperatura.',
+      'Cinco minutos, sin técnico. Necesita WiFi y un enchufe.',
+    ])
+    expect(valor.preguntas.map((p: { respuesta: string }) => p.respuesta)).toEqual([
+      'Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual.',
+      'Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas.',
+      'Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó.',
+      'Se configura una demora: avisa solo si sigue fuera de rango pasado ese tiempo.',
+      'Necesita WiFi. Si no hay, hoy no es para ese lugar.',
+      'Se queda.',
+    ])
+    // Una sola entrada en la actividad (la segunda corrida no encuentra lo viejo y no cambia nada).
+    const despues = Number((await a.db.query("SELECT count(*) AS n FROM bitacora WHERE accion = 'configuracion_editada'")).rows[0].n)
+    expect(despues - antes).toBe(1)
+    // Lo que deja es lo mismo que trae una base nueva por el seed (las cinco objeciones y los pilares).
+    expect(valor.pilares).toEqual(MENSAJE_INICIAL.pilares)
+    expect(valor.preguntas.slice(0, 5)).toEqual(MENSAJE_INICIAL.preguntas.slice(0, 5))
+  })
+
+  it('migración 006: no toca un mensaje que Eric ya editó', async () => {
+    const editado = { central: 'Otro.', pilares: [{ nombre: 'Mío', prueba: 'Propio' }], preguntas: [{ pregunta: '¿A?', respuesta: 'B' }] }
+    await a.db.query("INSERT INTO parametros (clave, valor) VALUES ('mensaje', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor", [JSON.stringify(editado)])
+    await a.db.query(readFileSync(join(import.meta.dirname, '..', 'migraciones', '006_mensaje_pilares_y_objeciones.sql'), 'utf8'))
+    expect((await a.db.query("SELECT valor FROM parametros WHERE clave = 'mensaje'")).rows[0].valor).toEqual(editado)
   })
 })

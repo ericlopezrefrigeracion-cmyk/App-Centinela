@@ -1,6 +1,6 @@
 // Mensaje central, pilares y preguntas de Centinela (pedido de Eric del 05/12/2026, Web-redes/docs/mensaje-quirurgico.md,
 // Parte 4): el mismo mensaje de las redes, fuera de las redes. Es un parámetro editable (superadmin → Configuración →
-// Mensaje y preguntas, con bitácora), no texto fijo en la página: la landing /martin lo usa en el título de la portada,
+// Mensaje y preguntas, con bitácora), no texto fijo en la página: la landing /martin lo usa en la bajada de la portada,
 // las descripciones (meta y og), el bloque de los tres pilares y el único bloque de preguntas (visible y FAQPage del
 // JSON-LD, que salen de la misma lista para que nunca difieran).
 // Sin dependencias: también lo usa el armado del sitio (sitio/vite.config.ts) para la copia estática de la landing.
@@ -8,7 +8,7 @@
 // Las respuestas están ajustadas a lo que hace la app de verdad (ver docs/PROGRESO.md, 05/12/2026): sin luz no mide pero
 // el aviso de que dejó de reportar sale igual (alertas "desconexion" y "reconexion", src/lib/alertas.ts); necesita WiFi
 // (no hay otra conexión); la demora del aviso va de 5 a 180 minutos (src/lib/validaciones.ts); el historial se
-// descarga en PDF, del día o de la semana (src/lib/reportes.ts). Nunca prometer que evita la falla o la pérdida, que
+// descarga en PDF, del día o de la semana (src/lib/reportes.ts): por eso "registro exportable" y nunca Excel. Nunca prometer que evita la falla o la pérdida, que
 // funciona sin luz o sin WiFi, aval de ANMAT ni cifras; palabras a evitar: IoT, telemetría, monitoreo remoto, sensor
 // inteligente, solución, plataforma, dashboard, tiempo real (lo vigilan los tests).
 
@@ -24,7 +24,7 @@ export interface Pilar {
 export interface Pregunta { pregunta: string; respuesta: string }
 
 export interface MensajeLanding {
-  /** El mensaje central: va como título de la portada y en las descripciones. */
+  /** El mensaje central: va como bajada de la portada (el título es el lema) y en las descripciones. */
   central: string
   /** Los pilares (tres): el bloque "Lo que te da Centinela". */
   pilares: Pilar[]
@@ -38,27 +38,29 @@ export const PALABRAS_A_EVITAR = ['iot', 'telemetría', 'telemetria', 'monitoreo
 /** Lo de entrada (el seed lo carga una vez; después se edita en el superadmin). */
 export const MENSAJE_INICIAL: MensajeLanding = {
   central: 'Si la temperatura se va de rango o el equipo se queda sin luz, te enterás en el momento. No cuando abrís la puerta.',
+  // Pilares y objeciones con el texto de Web-redes/docs/una-landing-por-proyecto.md (05/12/2026): en producción los cambia
+  // la migración 006 (el seed no pisa un parámetro que ya está).
   pilares: [
     {
       nombre: 'Aviso en el momento',
-      prueba: 'Mide minuto a minuto y te avisa por WhatsApp y por mail cuando la temperatura sale del rango o cuando el equipo deja de reportar, por un corte de luz o de WiFi. El rango y la demora del aviso los elegís vos.',
+      prueba: 'Mide minuto a minuto y avisa por WhatsApp y mail cuando sale del rango o cuando el dispositivo pierde conexión (corte de luz o de WiFi). Rango y demora configurables.',
     },
     {
       nombre: 'Historial para responder "¿qué pasó?"',
-      prueba: 'Cada medición y cada aviso quedan registrados: desde cuándo, cuánto tiempo y hasta qué temperatura. Lo descargás en PDF, del día o de la semana.',
+      prueba: 'Registro exportable: desde cuándo, cuánto tiempo y hasta qué temperatura.',
     },
     {
       nombre: 'Se instala solo',
-      prueba: 'Lo dejás funcionando vos en unos 5 minutos, sin técnico. Necesita WiFi y un enchufe.',
+      prueba: 'Cinco minutos, sin técnico. Necesita WiFi y un enchufe.',
     },
   ],
   preguntas: [
-    // Las cinco objeciones (las respuestas, ajustadas al comportamiento real).
-    { pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto: sin luz no mide. Por eso, cuando el equipo deja de reportar (por un corte de luz o de WiFi), el aviso te llega igual. Cuando vuelve, te avisa que se reconectó, y el corte queda en el historial.' },
-    { pregunta: 'Ya paso a mirar todos los días.', respuesta: 'Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas. Centinela mide minuto a minuto y te avisa en el momento, aunque no estés.' },
-    { pregunta: 'Ya tengo un termómetro con máxima y mínima.', respuesta: 'Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó. Centinela te avisa en el momento y en el historial queda desde cuándo y hasta qué temperatura.' },
-    { pregunta: '¿Y si me llena de alarmas por abrir la puerta?', respuesta: 'No. Configurás una demora, de 5 a 180 minutos: avisa solo si sigue fuera de rango pasado ese tiempo.' },
-    { pregunta: 'No tengo WiFi ahí.', respuesta: 'Necesita WiFi (y un enchufe). Si no hay, hoy no es para ese lugar.' },
+    // Las cinco objeciones, con la respuesta del documento.
+    { pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual.' },
+    { pregunta: 'Ya paso a mirar todos los días.', respuesta: 'Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas.' },
+    { pregunta: 'Ya tengo un termómetro con máxima y mínima.', respuesta: 'Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó.' },
+    { pregunta: '¿Y si me llena de alarmas por abrir la puerta?', respuesta: 'Se configura una demora: avisa solo si sigue fuera de rango pasado ese tiempo.' },
+    { pregunta: 'No tengo WiFi ahí.', respuesta: 'Necesita WiFi. Si no hay, hoy no es para ese lugar.' },
     // Lo que ya tenía la landing y no choca.
     { pregunta: '¿Sirve para algo que no sea una heladera?', respuesta: 'Sí. Sirve para cualquier lugar, equipo o producto que dependa de una temperatura: una sala de servidores, una cámara de frío, una heladera de medicamentos y vacunas, un freezer, un depósito o un laboratorio.' },
     { pregunta: '¿Cómo me llegan los avisos?', respuesta: 'Por WhatsApp y por mail. También los ves en la app, con la hora de cada uno.' },

@@ -3,6 +3,27 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Una sola landing: /martin con el título y los pilares del documento (05/12/2026, Web-redes/docs/una-landing-por-proyecto.md)
+
+Tests: `servidor/test/mensaje.test.ts` (texto de entrada y migración 006), `sitio/test/landing.test.ts`.
+
+- **Inventario de páginas de venta**: la única es `https://clientes.telemet.com.ar/martin` (sitemap: solo esa). El resto
+  del dominio es la app de clientes (`/`, `/login`, `/registro`…), `/demo` (cuenta de demostración para las capturas) y
+  `/admin` (superadmin), todas privadas con noindex. No había otras landings, subdominios ni variantes: no se eliminó ni
+  redirigió nada. `telemet.com.ar` es el sitio de Telemet (no es de este repo).
+- **Portada**: título = el lema "La tranquilidad de saber." (Configuración → Marca) y bajada = el mensaje central
+  (Configuración → Mensaje y preguntas); antes era al revés. El antetítulo pasa a "Centinela". Sin lema (copia estática
+  si la API no responde) el mensaje central queda de título. Sale el párrafo largo de la portada (lo dicen el primer
+  pilar y los casos); la nota queda "Para todo lo que dependa de una temperatura. Lo instalás vos en cinco minutos, sin técnico."
+- **Pilares y objeciones con el texto del documento** ("WhatsApp y mail", "Registro exportable", "Cinco minutos", las
+  cinco respuestas tal cual). "Registro exportable" es verdad: el historial se descarga en PDF; no se promete Excel. Por
+  la vía de la app: `MENSAJE_INICIAL` (seed de una base nueva) y la **migración 006** para producción, que cambia los
+  pilares y las cinco primeras respuestas solo si seguían siendo los de entrada anteriores (lo editado se respeta; el
+  mensaje central y las otras cinco preguntas no se tocan) y deja una entrada `configuracion_editada` en la actividad.
+- El guardián de los tests ahora acepta "no funciona sin luz" (lo dice el documento); sigue prohibido prometer que
+  funciona sin luz o sin WiFi, ANMAT, normas, precio y porcentajes.
+- **Deploy**: verifica en /martin el lema en el `<h1>`, la bajada con el mensaje, tres pilares y las cinco objeciones.
+
 ## Mensaje central, pilares y preguntas en la landing (05/12/2026, Web-redes/docs/mensaje-quirurgico.md, Parte 4)
 
 Tests: `servidor/test/mensaje.test.ts`, `sitio/test/landing.test.ts`.

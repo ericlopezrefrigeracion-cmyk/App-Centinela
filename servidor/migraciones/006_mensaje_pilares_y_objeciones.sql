@@ -1,0 +1,20 @@
+-- Pedido de Eric del 05/12/2026 (Web-redes/docs/una-landing-por-proyecto.md, "La de Centinela está incompleta"): los tres
+-- pilares y las respuestas de las cinco objeciones pasan al texto del documento ("WhatsApp y mail", "Registro
+-- exportable" sin prometer Excel, "Cinco minutos"). El parámetro `mensaje` ya existe en producción y el seed no lo pisa,
+-- por eso va acá. Solo cambia si los pilares y las cinco objeciones siguen siendo los de entrada anteriores (lo que Eric
+-- haya editado en Configuración → Mensaje y preguntas se respeta); el mensaje central y las otras preguntas no se tocan.
+-- Queda en la actividad como una edición de la configuración (sin usuario: la hizo el deploy).
+WITH cambio AS (
+  UPDATE parametros
+  SET valor = jsonb_set(jsonb_set(valor, '{pilares}', '[{"nombre": "Aviso en el momento", "prueba": "Mide minuto a minuto y avisa por WhatsApp y mail cuando sale del rango o cuando el dispositivo pierde conexión (corte de luz o de WiFi). Rango y demora configurables."}, {"nombre": "Historial para responder \"¿qué pasó?\"", "prueba": "Registro exportable: desde cuándo, cuánto tiempo y hasta qué temperatura."}, {"nombre": "Se instala solo", "prueba": "Cinco minutos, sin técnico. Necesita WiFi y un enchufe."}]'::jsonb),
+                        '{preguntas}', '[{"pregunta": "Si se corta la luz, tampoco anda.", "respuesta": "Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual."}, {"pregunta": "Ya paso a mirar todos los días.", "respuesta": "Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas."}, {"pregunta": "Ya tengo un termómetro con máxima y mínima.", "respuesta": "Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó."}, {"pregunta": "¿Y si me llena de alarmas por abrir la puerta?", "respuesta": "Se configura una demora: avisa solo si sigue fuera de rango pasado ese tiempo."}, {"pregunta": "No tengo WiFi ahí.", "respuesta": "Necesita WiFi. Si no hay, hoy no es para ese lugar."}]'::jsonb || jsonb_path_query_array(valor, '$.preguntas[5 to last]')),
+      actualizado_en = now()
+  WHERE clave = 'mensaje'
+    AND valor->'pilares' = '[{"nombre": "Aviso en el momento", "prueba": "Mide minuto a minuto y te avisa por WhatsApp y por mail cuando la temperatura sale del rango o cuando el equipo deja de reportar, por un corte de luz o de WiFi. El rango y la demora del aviso los elegís vos."}, {"nombre": "Historial para responder \"¿qué pasó?\"", "prueba": "Cada medición y cada aviso quedan registrados: desde cuándo, cuánto tiempo y hasta qué temperatura. Lo descargás en PDF, del día o de la semana."}, {"nombre": "Se instala solo", "prueba": "Lo dejás funcionando vos en unos 5 minutos, sin técnico. Necesita WiFi y un enchufe."}]'::jsonb
+    AND jsonb_path_query_array(valor, '$.preguntas[0 to 4]') = '[{"pregunta": "Si se corta la luz, tampoco anda.", "respuesta": "Cierto: sin luz no mide. Por eso, cuando el equipo deja de reportar (por un corte de luz o de WiFi), el aviso te llega igual. Cuando vuelve, te avisa que se reconectó, y el corte queda en el historial."}, {"pregunta": "Ya paso a mirar todos los días.", "respuesta": "Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas. Centinela mide minuto a minuto y te avisa en el momento, aunque no estés."}, {"pregunta": "Ya tengo un termómetro con máxima y mínima.", "respuesta": "Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó. Centinela te avisa en el momento y en el historial queda desde cuándo y hasta qué temperatura."}, {"pregunta": "¿Y si me llena de alarmas por abrir la puerta?", "respuesta": "No. Configurás una demora, de 5 a 180 minutos: avisa solo si sigue fuera de rango pasado ese tiempo."}, {"pregunta": "No tengo WiFi ahí.", "respuesta": "Necesita WiFi (y un enchufe). Si no hay, hoy no es para ese lugar."}]'::jsonb
+  RETURNING valor
+)
+INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
+SELECT NULL, 'configuracion_editada', 'parametros', NULL,
+       jsonb_build_object('mensaje', valor, 'origen', 'migración 006: pilares y objeciones del documento una-landing-por-proyecto')
+FROM cambio;

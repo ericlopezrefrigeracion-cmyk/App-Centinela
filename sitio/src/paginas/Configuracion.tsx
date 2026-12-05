@@ -243,8 +243,8 @@ export const pilarVacio = (): Pilar => ({ nombre: '', prueba: '' })
 export const preguntaVacia = (): Pregunta => ({ pregunta: '', respuesta: '' })
 
 /**
- * Mensaje y preguntas (pedido de Eric del 05/12/2026, Web-redes/docs/mensaje-quirurgico.md): el mensaje central es el
- * título de la portada de la landing y su descripción; los pilares, el bloque "Lo que te da Centinela"; las preguntas,
+ * Mensaje y preguntas (pedido de Eric del 05/12/2026, Web-redes/docs/mensaje-quirurgico.md): el mensaje central es la
+ * bajada de la portada de la landing (el título es el lema, Marca) y su descripción; los pilares, el bloque "Lo que te da Centinela"; las preguntas,
  * el único bloque de preguntas (y el FAQPage del JSON-LD). Cada lista se agrega, edita, ordena y quita.
  */
 function SeccionMensaje({ mensaje, alCambiar, alGuardar }: { mensaje: MensajeLanding; alCambiar: (m: MensajeLanding) => void; alGuardar: () => void }) {
@@ -253,7 +253,7 @@ function SeccionMensaje({ mensaje, alCambiar, alGuardar }: { mensaje: MensajeLan
   return (
     <section className="tarjeta">
       <h2>Mensaje y preguntas</h2>
-      <p className="sub">Lo que dice la landing /martin: el mensaje central (título de la portada y descripción para Google y al compartir), los pilares ("Lo que te da Centinela") y las preguntas, primero las objeciones. Las respuestas, siempre como hace la app de verdad. Nunca prometer que evita la falla o la pérdida, que funciona sin luz o sin WiFi, aval de ANMAT ni cifras. Evitar: IoT, telemetría, monitoreo remoto, sensor inteligente, solución, plataforma, dashboard, tiempo real.</p>
+      <p className="sub">Lo que dice la landing /martin: el mensaje central (bajada de la portada, debajo del lema, y descripción para Google y al compartir), los pilares ("Lo que te da Centinela") y las preguntas, primero las objeciones. Las respuestas, siempre como hace la app de verdad. Nunca prometer que evita la falla o la pérdida, que funciona sin luz o sin WiFi, aval de ANMAT ni cifras. Evitar: IoT, telemetría, monitoreo remoto, sensor inteligente, solución, plataforma, dashboard, tiempo real.</p>
       <label htmlFor="mensaje-central">Mensaje central</label>
       <textarea id="mensaje-central" rows={2} maxLength={240} value={mensaje.central} onChange={e => alCambiar({ ...mensaje, central: e.target.value })} />
       <h3 style={{ marginTop: 16 }}>Pilares</h3>
