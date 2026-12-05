@@ -34,6 +34,6 @@ if (/^G-[A-Z0-9]+$/.test(id)) {
 }
 
 // Clics a las redes del pie (el bloque lo pone el servidor con los datos de Web-redes, ESTANDARES F16): evento
-// 'clic_red' con la red a GA4 (gtag, si está) y a AltoqueAds por la API propia (mismo sitio, sin CORS; el CSP solo
-// permite scripts propios: va dentro de este JS).
-escucharClicsRed({ endpoint: '/api/clic-red' })
+// 'clic_red' con la red a GA4 (gtag, si está). Desde el 05/12/2026 no va a ningún backend (Centinela no habla con
+// AltoqueAds). El CSP solo permite scripts propios: va dentro de este JS.
+escucharClicsRed({ endpoint: null })

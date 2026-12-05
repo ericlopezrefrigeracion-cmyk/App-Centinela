@@ -13,7 +13,7 @@ interface Base { estado: Estado; uso: Uso }
 interface Datos {
   resend: Base & { origen: string | null; actualizada: string | null }
   casilla: Base & { direcciones: string[]; urlWebhook: string; ultimoRecibido: string | null }
-  altoqueads: Base & { url: string; pendientes: number; ultimoRegistro: string | null }
+  redes: Base & { url: string | null; pendientes: number; ultimoRegistro: string | null }
   ga4: Base & { measurementId: string | null }
   telemet: Base & { url: string }
   claveMaestra: Base & { secretos: number; ilegibles: number }
@@ -56,7 +56,8 @@ export function Integraciones() {
   const filas: [string, Base, string][] = d ? [
     ['Resend (correo saliente)', d.resend, d.resend.origen === 'panel' ? 'Clave cargada en el panel' : d.resend.origen === 'servidor' ? 'Clave del servidor (.env)' : 'Sin clave'],
     ['Casilla (correo entrante)', d.casilla, `${d.casilla.direcciones.join(', ')} · último recibido: ${fechaHora(d.casilla.ultimoRecibido)}`],
-    ['AltoqueAds (registros por red)', d.altoqueads, `${d.altoqueads.pendientes} en cola · último registro: ${fechaHora(d.altoqueads.ultimoRegistro)}`],
+    // El token del aviso a Web-redes va en el .env del servidor (se genera en el panel de Web-redes y se pasa sin mostrarlo).
+    ['Web-redes (aviso de cada registro)', d.redes, `${d.redes.url ? 'Configurado en el servidor (.env)' : 'Sin configurar en el .env del servidor'} · ${d.redes.pendientes} en cola · último registro: ${fechaHora(d.redes.ultimoRegistro)}`],
     ['Google Analytics (Measurement Protocol)', d.ga4, d.ga4.measurementId ?? 'Sin ID de Analytics (Configuración)'],
     ['API de Telemet (comprobar registros)', d.telemet, d.telemet.url],
     ['Clave maestra (MASTER_KEY)', d.claveMaestra, `${d.claveMaestra.secretos} secretos guardados${d.claveMaestra.ilegibles ? `, ${d.claveMaestra.ilegibles} ilegibles` : ''}`],
@@ -88,8 +89,7 @@ export function Integraciones() {
         extra={d?.casilla.estado === 'error'
           ? <button type="button" className="boton" disabled={ocupado} onClick={() => void hacer('/admin/integraciones/casilla/reintentar', 'POST', undefined, 'Casilla conectada.')}>Reintentar la casilla</button>
           : null} />
-      <Secreto titulo="AltoqueAds: token de eventos" clave="altoqueads_token" ocupado={ocupado} alGuardar={hacer} ayuda="AltoqueAds → Configuración → Proyectos → Centinela → Eventos del producto (empieza con ak_ev_). Se verifica con AltoqueAds al guardarlo." />
-      <Secreto titulo="Google Analytics: secreto de Measurement Protocol" clave="ga4_api_secret" ocupado={ocupado} alGuardar={hacer} ayuda="El que creó el alta de AltoqueAds (Analytics → Flujo web → Secretos de Measurement Protocol). Google no permite verificarlo: el semáforo se pone en Funciona con el primer envío." />
+      <Secreto titulo="Google Analytics: secreto de Measurement Protocol" clave="ga4_api_secret" ocupado={ocupado} alGuardar={hacer} ayuda="El de la propiedad de Analytics de Centinela (Analytics → Flujo web → Secretos de Measurement Protocol). Google no permite verificarlo: el semáforo se pone en Funciona con el primer envío." />
     </>
   )
 }

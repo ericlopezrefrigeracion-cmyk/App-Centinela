@@ -4,7 +4,7 @@
 //      (la cookie ak_atrib que dejó la landing /martin la lee el servidor) para seguirlo en el superadmin.
 //   2. confirmarRegistro: después de verificar el email e ingresar, manda el token de acceso UNA vez para que el
 //      servidor compruebe con Telemet (GET /app/perfil) que la cuenta es de verdad y cuente el registro como resultado
-//      (AltoqueAds y Google Analytics). El servidor no guarda ni loguea el token.
+//      (aviso a Web-redes y Google Analytics). El servidor no guarda ni loguea el token.
 // Nunca frenan ni rompen el registro: si fallan, se ignoran.
 import { capturarEnEsteNavegador } from '../../servidor/src/lib/altoqueads/navegador';
 import { ES_DEMO } from './modo';

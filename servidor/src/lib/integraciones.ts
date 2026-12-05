@@ -1,5 +1,5 @@
 // Integraciones (ESTANDARES.md D4): el estado de todas las claves y conexiones externas en un solo lugar (Resend,
-// la casilla, AltoqueAds, GA4, la API de Telemet y la MASTER_KEY, esta solo como estado). Nunca se devuelve un
+// la casilla, el aviso de registros a Web-redes, GA4, la API de Telemet y la MASTER_KEY, esta solo como estado). Nunca se devuelve un
 // valor. Semáforo: Funciona / Con error / Falta cargar / Cargada, sin uso todavía (como Ticketya).
 import type { Contexto } from '../contexto'
 import { una } from './db'
@@ -73,7 +73,8 @@ export async function estadoIntegraciones(ctx: Contexto) {
   try { idaYVuelta = cifrador.descifrar(cifrador.cifrar('prueba')) === 'prueba' } catch { /* no funciona */ }
 
   const resendCargada = cargados.has(SECRETOS.resendApiKey) || !!config.RESEND_API_KEY
-  const tokenCargado = cargados.has(SECRETOS.altoqueadsToken) || !!config.PANEL_ANUNCIOS_TOKEN
+  // El aviso a Web-redes se configura en el .env (URL y token del proyecto, generado en el panel de Web-redes).
+  const redesCargado = !!(config.REDES_REGISTROS_URL && config.REDES_REGISTROS_TOKEN)
   const ga4Cargado = (cargados.has(SECRETOS.ga4ApiSecret) || !!config.GA4_API_SECRET) && !!(medicion.ga4MeasurementId || config.GA4_MEASUREMENT_ID)
   const est = (u: UsoIntegracion, c: boolean) => ({ uso: u, estado: semaforo(u, c) })
   return {
@@ -88,9 +89,10 @@ export async function estadoIntegraciones(ctx: Contexto) {
       direcciones: casilla.map(c => c.direccion), webhookActualizado: cuando(SECRETOS.resendWebhook),
       urlWebhook: `${config.APP_URL}/api/webhooks/resend`, ultimoRecibido: iso(ultimoRecibido?.creado_en),
     },
-    altoqueads: {
-      ...est(conLoDeLaBase(mem('altoqueads'), { ok: msIso(colaOk?.creado_ms), error: msIso(colaError?.creado_ms), motivo: colaError?.error }), tokenCargado),
-      url: medicion.altoqueadsUrl, actualizado: cuando(SECRETOS.altoqueadsToken), pendientes: Number(pendientes?.n ?? 0),
+    // En la cola, el destino "altoqueads" es el aviso a Web-redes (el nombre es del módulo común cliente-altoqueads).
+    redes: {
+      ...est(conLoDeLaBase(mem('redes'), { ok: msIso(colaOk?.creado_ms), error: msIso(colaError?.creado_ms), motivo: colaError?.error }), redesCargado),
+      url: config.REDES_REGISTROS_URL ?? null, pendientes: Number(pendientes?.n ?? 0),
       ultimoRegistro: iso(ultimoConfirmado?.confirmado_en),
     },
     ga4: {

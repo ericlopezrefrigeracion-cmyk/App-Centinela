@@ -15,7 +15,6 @@ import { TIPOS_AVISO, type TipoAviso } from '../lib/casos'
 import { AppError } from '../lib/errores'
 import { isoDeInstante } from '../lib/fecha'
 import { cargarIntegraciones, estadoIntegraciones } from '../lib/integraciones'
-import { verificarTokenAltoqueads } from '../lib/medicion'
 import { mantenerCasilla } from '../lib/conexionCasilla'
 import {
   CLAVES_SECRETOS, guardarParametro, guardarSecreto, leerParametro, remitenteDe, SECRETOS, type ClaveSecreto,
@@ -241,12 +240,8 @@ export function rutasAdmin(ctx: Contexto): Router {
       if (!correo.verificarClave) throw new AppError(503, 'No se puede verificar la API key en este momento')
       await correo.verificarClave(valor)
     }
-    if (clave === SECRETOS.altoqueadsToken && !(await verificarTokenAltoqueads(ctx, valor))) {
-      throw new AppError(400, 'AltoqueAds no aceptó ese token (o la dirección de Configuración). No se guardó.')
-    }
     await guardarSecreto(db, cifrador, clave, valor)
     await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret })
-    if (clave === SECRETOS.altoqueadsToken) ctx.integraciones.ok('altoqueads')
     if (clave !== SECRETOS.resendApiKey) return void res.json({ ok: true })
     await cargarIntegraciones(ctx)
     ctx.integraciones.ok('resend')
@@ -338,7 +333,7 @@ export function rutasAdmin(ctx: Contexto): Router {
         .min(1).max(6)
         .refine(l => new Set(l.map(e => e.id)).size === l.length, 'Los códigos de los equipos no se pueden repetir'),
     }).optional(),
-    medicion: z.object({ altoqueadsUrl: z.string().trim().url(), ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
+    medicion: z.object({ ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
   })
 
   r.put('/configuracion', async (req, res) => {

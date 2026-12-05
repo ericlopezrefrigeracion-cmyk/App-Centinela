@@ -1,7 +1,7 @@
 // Registros que llegan desde la landing (/martin) o desde /registro de la app. La cuenta la crea la API de Telemet
 // (la app llama a /auth/registro como siempre); este servidor guarda la atribución de primer contacto (ESTANDARES.md
 // F2) y, cuando la persona confirma el email e ingresa, comprueba con Telemet que la cuenta es suya y cuenta el
-// registro como resultado (AltoqueAds y GA4) y le avisa al superadmin, que lo sigue en la sección Registros.
+// registro como resultado (aviso a Web-redes y GA4) y le avisa al superadmin, que lo sigue en la sección Registros.
 import { z } from 'zod'
 import type { Contexto } from '../contexto'
 import { atribucionDePedido, type Atribucion } from './altoqueads/index'
@@ -31,6 +31,11 @@ export interface FilaRegistro {
 /** La red de origen para mostrar: utm_source de la atribución, o "directo". */
 export function redDe(a: Atribucion | null | undefined): string {
   return a?.utm?.source?.toLowerCase() || (a?.gclid || a?.gbraid || a?.wbraid ? 'google' : 'directo')
+}
+
+/** Un registro de prueba: marcado en Registros o que llegó con una campaña "PRUEBA…" (las pruebas de punta a punta). */
+export function esRegistroDePrueba(r: Pick<FilaRegistro, 'prueba' | 'atribucion'>): boolean {
+  return r.prueba || /^prueba/i.test(r.atribucion?.utm?.campaign ?? '')
 }
 
 /**
@@ -72,10 +77,11 @@ export async function confirmarRegistro(ctx: Contexto, cuerpo: unknown): Promise
     "UPDATE registros SET estado = 'confirmado', confirmado_en = now() WHERE mail = $1 AND estado = 'pendiente' RETURNING *", [mail])
   if (!r) return { confirmado: false }
   await registrarBitacora(ctx.db, { accion: 'registro_confirmado', entidad: 'registro', entidadId: r.id, detalle: { red: redDe(r.atribucion) } })
-  if (!r.prueba) {
-    await medirRegistro(ctx, { id: r.id, atribucion: r.atribucion, confirmadoMs: (r.confirmado_en ?? ahora()).getTime() })
-    enSegundoPlano(ctx.log, 'aviso de registro', () => avisarRegistro(ctx, r))
-  }
+  // Una cuenta de prueba (marcada en Registros o con campaña "PRUEBA…") se le avisa a Web-redes marcada como prueba,
+  // que la muestra aparte y no la cuenta; no sale a GA4 ni se le avisa al superadmin.
+  const prueba = esRegistroDePrueba(r)
+  await medirRegistro(ctx, { id: r.id, atribucion: r.atribucion, confirmadoMs: (r.confirmado_en ?? ahora()).getTime(), prueba })
+  if (!prueba) enSegundoPlano(ctx.log, 'aviso de registro', () => avisarRegistro(ctx, r))
   return { confirmado: true }
 }
 

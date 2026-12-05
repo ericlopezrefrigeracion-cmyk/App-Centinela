@@ -1,5 +1,5 @@
-// Configuración: direcciones de la casilla (agregar, editar y quitar), a quién avisar, medición (AltoqueAds y el ID de
-// Analytics), los casos de uso de la landing (agregar, editar, ordenar y quitar), el mensaje central con sus pilares y
+// Configuración: direcciones de la casilla (agregar, editar y quitar), a quién avisar, medición (el ID de
+// Analytics; el aviso de registros a Web-redes va en el .env del servidor), los casos de uso de la landing (agregar, editar, ordenar y quitar), el mensaje central con sus pilares y
 // preguntas (ídem) y el tema del panel. Nada fijo en el código; cada cambio queda en la actividad.
 import { useEffect, useState } from 'react'
 import { SelectorTema } from '../componentes/SelectorTema'
@@ -13,7 +13,7 @@ import type { Tema } from '../lib/tema'
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
 interface Marca { nombre: string; lema: string }
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { altoqueadsUrl: string; ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
 type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
 interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
 interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
@@ -91,8 +91,6 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
       </section>
       <section className="tarjeta">
         <h2>Medición</h2>
-        <label htmlFor="ak">Dirección de eventos de AltoqueAds</label>
-        <input id="ak" type="url" value={c.medicion.altoqueadsUrl} onChange={e => setC({ ...c, medicion: { ...c.medicion, altoqueadsUrl: e.target.value } })} />
         <label htmlFor="ga4">ID de Google Analytics (G-…)</label>
         <input id="ga4" value={c.medicion.ga4MeasurementId} onChange={e => setC({ ...c, medicion: { ...c.medicion, ga4MeasurementId: e.target.value.trim() } })} />
         <p className="sub chico">La landing toma el ID al publicarse (sitio/src/landing/medicion.json); este es el que usa el servidor para mandar los registros.</p>

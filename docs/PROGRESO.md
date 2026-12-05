@@ -3,6 +3,29 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Registros a Web-redes, sin AltoqueAds (05/12/2026, Web-redes/docs/una-landing-por-proyecto.md)
+
+Centinela no tiene publicidad paga: deja de hablar con AltoqueAds y cada registro se le avisa a Web-redes, que lo
+atribuye a la publicación y al ángulo por `utm_content` (registros por ángulo, por red y por proyecto).
+
+- **Aviso** (`servidor/src/lib/medicion.ts`): el registro confirmado (misma definición de siempre: confirmó el email e
+  ingresó, comprobado con Telemet) sale enseguida y en segundo plano a `REDES_REGISTROS_URL`
+  (`https://redes.altoque.pro/api/ingest/registros`) con `Authorization: Bearer REDES_REGISTROS_TOKEN`, por la misma
+  cola de Postgres y el mismo módulo cliente-altoqueads (cuerpo del contrato, id `registro:<id>`, reintentos 1, 5, 15
+  min…). Una sola vuelta de la cola a la vez. Sin las dos variables, el aviso espera en la cola y GA4 sale igual. Nunca
+  frena el registro. El token lo genera el panel de Web-redes y se pasa por tubería al `.env` (`/opt/centinela/.env`),
+  nunca se muestra; para que lo tome: `docker compose up -d --force-recreate api`.
+- **Atribución**: la de primer contacto guardada en el registro (cookie `ak_atrib` que pone el servidor, F15, con
+  `utm_content`); no hay ingreso con Google en Centinela.
+- **Pruebas**: un registro marcado "prueba" en Registros, o con `utm_campaign` que empieza con "PRUEBA", sale a
+  Web-redes con `subtipo: "prueba"` (lo muestra aparte, fuera de las métricas), nunca a GA4 ni al email del superadmin.
+- **Lo que dejó de ir a AltoqueAds**: el registro, el latido y el clic a las redes (`/api/clic-red` se retiró; el clic
+  va solo a GA4 desde el navegador). Sin token ni dirección de AltoqueAds en Integraciones ni en Configuración.
+- **Migración 007**: borra de la cola todo lo del destino AltoqueAds, encola para Web-redes los registros confirmados
+  de antes (los de prueba, marcados), borra el token de AltoqueAds guardado y la dirección de AltoqueAds de Configuración.
+- Integraciones: fila "Web-redes (aviso de cada registro)" con su semáforo (latido cada hora). Tests:
+  `servidor/test/medicion.test.ts`, `registros.test.ts`, `redesLanding.test.ts`.
+
 ## Una sola landing: /martin con el título y los pilares del documento (05/12/2026, Web-redes/docs/una-landing-por-proyecto.md)
 
 Tests: `servidor/test/mensaje.test.ts` (texto de entrada y migración 006), `sitio/test/landing.test.ts`.

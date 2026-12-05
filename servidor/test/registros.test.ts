@@ -1,10 +1,11 @@
 // Registros de la landing: atribución de primer contacto (cuerpo o cookie), confirmación comprobada con Telemet (un
 // token que Telemet no acepta no confirma nada; una cuenta sin registro pendiente tampoco), un solo resultado por
-// registro hacia AltoqueAds y GA4, y las cuentas de prueba que no salen.
+// registro hacia Web-redes y GA4, y las cuentas de prueba que van a Web-redes marcadas (nunca a GA4).
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { codificarAtribucion } from '../src/lib/altoqueads/index'
 import { guardarParametro, guardarSecreto, SECRETOS } from '../src/lib/parametros'
+import { esRegistroDePrueba } from '../src/lib/registros'
 import { crearArnes, telemetFalso, type Arnes } from './arnes'
 
 const tokens = new Map<string, string>([['tok-ana-de-prueba', 'ana@prueba.com'], ['tok-cliente-viejo', 'viejo@prueba.com'], ['tok-beto-de-prueba', 'beto@prueba.com']])
@@ -66,24 +67,39 @@ describe('confirmación', () => {
     expect(await cola()).toEqual([])
   })
 
-  it('confirma una sola vez y encola un registro para AltoqueAds con la red de origen', async () => {
+  it('confirma una sola vez y encola un registro para Web-redes con la red de origen', async () => {
     expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-ana-de-prueba' }).expect(200)).body).toEqual({ confirmado: true })
     expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-ana-de-prueba' }).expect(200)).body).toEqual({ confirmado: false })
     const r = await registro('ana@prueba.com')
     expect(r.estado).toBe('confirmado')
     const filas = await cola()
-    // Sin GA4 configurado: solo la fila de AltoqueAds.
+    // Sin GA4 configurado: solo la fila del aviso a Web-redes (destino "altoqueads" del módulo común).
     expect(filas.map(f => f.id)).toEqual([`altoqueads:registro:${r.id}`])
     expect(filas[0]!.datos.tipo).toBe('registro')
     expect(filas[0]!.datos.atribucion.utm).toEqual({ source: 'instagram', medium: 'social', campaign: 'martin' })
   })
 
-  it('con GA4 cargado también encola el sign_up; una cuenta de prueba no sale a ningún lado', async () => {
-    await guardarParametro(a.db, 'medicion', { altoqueadsUrl: 'https://ads.altoque.pro/api/ingest/events', ga4MeasurementId: 'G-PRUEBA1' })
+  it('con GA4 cargado, una cuenta de prueba va solo a Web-redes, marcada como prueba, y no se le avisa al superadmin', async () => {
+    await guardarParametro(a.db, 'medicion', { ga4MeasurementId: 'G-PRUEBA1' })
     await guardarSecreto(a.db, a.ctx.cifrador, SECRETOS.ga4ApiSecret, 'secreto-ga4-de-prueba')
     await a.db.query("UPDATE registros SET prueba = true WHERE mail = 'beto@prueba.com'")
-    const antes = (await cola()).length
+    const antes = await cola()
+    const mails = a.correo.enviados.length
     expect((await request(a.app).post('/api/registro/confirmar').send({ token: 'tok-beto-de-prueba' }).expect(200)).body).toEqual({ confirmado: true })
-    expect((await cola()).length).toBe(antes)
+    const r = await registro('beto@prueba.com')
+    const nuevas = (await cola()).filter(f => !antes.some(x => x.id === f.id))
+    expect(nuevas.map(f => f.id)).toEqual([`altoqueads:registro:${r.id}`])
+    expect((nuevas[0]!.datos as unknown as { subtipo?: string }).subtipo).toBe('prueba')
+    expect(a.correo.enviados.length).toBe(mails)
+  })
+})
+
+describe('esRegistroDePrueba', () => {
+  it('marcado en Registros o con campaña que empieza con "prueba", sin importar mayúsculas', () => {
+    expect(esRegistroDePrueba({ prueba: true, atribucion: null })).toBe(true)
+    expect(esRegistroDePrueba({ prueba: false, atribucion: { utm: { campaign: 'PRUEBA-redes' } } })).toBe(true)
+    expect(esRegistroDePrueba({ prueba: false, atribucion: { utm: { campaign: 'martin' } } })).toBe(false)
+    expect(esRegistroDePrueba({ prueba: false, atribucion: { utm: { campaign: 'martin-prueba' } } })).toBe(false)
+    expect(esRegistroDePrueba({ prueba: false, atribucion: null })).toBe(false)
   })
 })

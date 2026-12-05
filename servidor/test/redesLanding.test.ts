@@ -84,23 +84,10 @@ describe('redes en la landing', () => {
 })
 
 describe('clic a una red', () => {
-  it('encola el evento clic_red para AltoqueAds con la red, la landing y el primer contacto de la cookie', async () => {
+  it('desde el 05/12/2026 no hay backend del clic (solo GA4 desde el navegador): /api/clic-red no existe y nada se encola', async () => {
     const cookie = `ak_atrib=${codificarAtribucion({ utm: { source: 'instagram', campaign: 'martin' }, landing: '/martin' })}`
     await request(a.app).post('/api/clic-red').set('Cookie', cookie)
-      .send({ tipo: 'clic_red', subtipo: 'youtube', red: 'youtube', personaje: 'Lola', pagina: '/martin' }).expect(204)
-    const filas = (await a.db.query("SELECT id, destino, datos FROM altoqueads_cola WHERE id LIKE 'altoqueads:clic_red:%'")).rows as { id: string; destino: string; datos: Record<string, unknown> }[]
-    expect(filas.length).toBe(1)
-    expect(filas[0]!.id).toMatch(/^altoqueads:clic_red:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
-    expect(filas[0]!.destino).toBe('altoqueads')
-    expect(filas[0]!.datos).toMatchObject({ tipo: 'clic_red', subtipo: 'youtube', atribucion: { utm: { source: 'instagram', campaign: 'martin' }, landing: '/martin' } })
-    // Nunca por Measurement Protocol (GA4 lo recibe del navegador).
-    expect((await a.db.query("SELECT 1 FROM altoqueads_cola WHERE id LIKE 'ga4:clic_red:%'")).rowCount).toBe(0)
-  })
-
-  it('sin red válida, 400; una página con forma rara no va como landing', async () => {
-    await request(a.app).post('/api/clic-red').send({ subtipo: 'Mal Red' }).expect(400)
-    await request(a.app).post('/api/clic-red').send({ subtipo: 'tiktok', pagina: '/<script>' }).expect(204)
-    const f = (await a.db.query("SELECT datos FROM altoqueads_cola WHERE datos->>'subtipo' = 'tiktok'")).rows[0] as { datos: Record<string, unknown> }
-    expect(f.datos.atribucion ?? null).toBeNull()
+      .send({ tipo: 'clic_red', subtipo: 'youtube', red: 'youtube', personaje: 'Lola', pagina: '/martin' }).expect(404)
+    expect((await a.db.query("SELECT 1 FROM altoqueads_cola WHERE id LIKE '%clic_red%'")).rowCount).toBe(0)
   })
 })

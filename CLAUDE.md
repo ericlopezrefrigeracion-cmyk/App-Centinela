@@ -10,7 +10,8 @@ puede cambiar desde acá). No es parte de ClimaDesk: otro negocio, otro servidor
 Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `servidor/` y `sitio/`):
 - `/martin`: landing pública del personaje Martín (indexable), con captura de UTM (`sitio/martin`, `sitio/src/landing`).
 - `/api`: API propia (`servidor/`, Express + Postgres, imagen en GHCR): registros de la landing con su atribución,
-  medición (AltoqueAds y GA4 por Measurement Protocol, módulo cliente-altoqueads), superadmin con Google
+  medición (cada registro se le avisa a Web-redes con sus UTM, y GA4 por Measurement Protocol; cola del módulo
+  cliente-altoqueads; desde el 05/12/2026 Centinela no habla con AltoqueAds: no tiene publicidad paga), superadmin con Google
   Authenticator, casilla de correo (Resend) e integraciones cifradas. A Telemet solo le pregunta `GET /app/perfil`
   con el token de quien acaba de confirmar (para contar el registro); nunca crea ni cambia nada allá.
 - `/admin`: superadmin (`sitio/`): Registros, Casilla, Integraciones, Configuración y Actividad.
@@ -49,7 +50,7 @@ deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispat
 ## Reglas que no se negocian
 
 - **Secretos**: nunca pedirlos, mostrarlos, loguearlos ni commitearlos (el repo es público). La sesión del usuario la
-  da la API de Telemet; los secretos propios (base, MASTER_KEY, Resend, AltoqueAds, GA4) van solo en el `.env` del
+  da la API de Telemet; los secretos propios (base, MASTER_KEY, Resend, token de Web-redes, GA4) van solo en el `.env` del
   servidor o cifrados en Integraciones.
 - **La API es de Telemet**: no tenemos acceso a `api.telemet.com.ar`; si algo necesita un cambio ahí, se reporta.
   Por eso la sesión va en `localStorage` (deuda aceptada) y el PDF se arma en el navegador.

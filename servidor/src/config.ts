@@ -17,8 +17,13 @@ const esquema = z.object({
   TELEMET_API_URL: z.string().url().default('https://api.telemet.com.ar'),
   /** Respaldo de Integraciones: lo cargado en el panel (cifrado) manda sobre esto. */
   RESEND_API_KEY: z.string().optional(),
-  PANEL_ANUNCIOS_URL: z.string().url().optional(),
-  PANEL_ANUNCIOS_TOKEN: z.string().optional(),
+  /**
+   * Aviso de cada registro a Web-redes (registros por ángulo de las publicaciones; desde el 05/12/2026 Centinela no habla
+   * con AltoqueAds): https://redes.altoque.pro/api/ingest/registros y el token del proyecto, que se genera en el panel de
+   * Web-redes y se pasa por una tubería al .env (nunca se muestra). Sin los dos, el aviso espera en la cola.
+   */
+  REDES_REGISTROS_URL: z.string().url().optional(),
+  REDES_REGISTROS_TOKEN: z.string().min(16).optional(),
   GA4_MEASUREMENT_ID: z.string().optional(),
   GA4_API_SECRET: z.string().optional(),
   /**

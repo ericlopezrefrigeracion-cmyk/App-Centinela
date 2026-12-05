@@ -12,7 +12,6 @@ import { filas, una, type Consultor } from './db'
 export const SECRETOS = {
   resendApiKey: 'resend_api_key',
   resendWebhook: 'resend_webhook_secret',
-  altoqueadsToken: 'altoqueads_token',
   ga4ApiSecret: 'ga4_api_secret',
 } as const
 export type ClaveSecreto = (typeof SECRETOS)[keyof typeof SECRETOS]
@@ -38,8 +37,8 @@ export const PARAMETROS_INICIALES = {
   mensaje: MENSAJE_INICIAL as MensajeLanding,
   // A quién se avisa cada registro confirmado (y los errores 500).
   avisos: { para: 'ericlopezrefrigeracion@gmail.com' },
-  // Medición: AltoqueAds (URL del ingreso de eventos) y el ID de Analytics (público; el secreto va en SECRETOS).
-  medicion: { altoqueadsUrl: 'https://ads.altoque.pro/api/ingest/events', ga4MeasurementId: '' },
+  // Medición: el ID de Analytics (público; el secreto va en SECRETOS). El aviso a Web-redes va en el .env.
+  medicion: { ga4MeasurementId: '' },
   // Códigos de verificación de las redes (lib/codigosVerificacion.ts): de qué remitentes se buscan, cuántas horas
   // quedan arriba de la Casilla y si se avisa por email. Editable en Configuración.
   codigos: {
