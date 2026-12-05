@@ -51,14 +51,14 @@ describe('el mensaje de entrada', () => {
       'No tengo WiFi ahí.',
     ])
   })
-  it('pilares y objeciones con el texto del documento una-landing-por-proyecto (05/12/2026)', () => {
+  it('pilares y objeciones con el texto del documento una-landing-por-proyecto y el aviso de conexión con las palabras de Eric (05/12/2026)', () => {
     expect(MENSAJE_INICIAL.pilares.map(p => p.prueba)).toEqual([
-      'Mide minuto a minuto y avisa por WhatsApp y mail cuando sale del rango o cuando el dispositivo pierde conexión (corte de luz o de WiFi). Rango y demora configurables.',
+      'Mide minuto a minuto y, si sale del rango, te llega el aviso por WhatsApp y mail. Avisa que el equipo perdió conexión. Puede suceder por falta de energía o por falta de internet. Rango y demora configurables.',
       'Registro exportable: desde cuándo, cuánto tiempo y hasta qué temperatura.',
       'Cinco minutos, sin técnico. Necesita WiFi y un enchufe.',
     ])
     expect(MENSAJE_INICIAL.preguntas.slice(0, 5).map(p => p.respuesta)).toEqual([
-      'Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual.',
+      'Cierto, no funciona sin luz. Pero avisa que el equipo perdió conexión, así te enterás igual.',
       'Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas.',
       'Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó.',
       'Se configura una demora: avisa solo si sigue fuera de rango pasado ese tiempo.',
@@ -153,9 +153,63 @@ describe('el mensaje en la API', () => {
     // Una sola entrada en la actividad (la segunda corrida no encuentra lo viejo y no cambia nada).
     const despues = Number((await a.db.query("SELECT count(*) AS n FROM bitacora WHERE accion = 'configuracion_editada'")).rows[0].n)
     expect(despues - antes).toBe(1)
-    // Lo que deja es lo mismo que trae una base nueva por el seed (las cinco objeciones y los pilares).
-    expect(valor.pilares).toEqual(MENSAJE_INICIAL.pilares)
-    expect(valor.preguntas.slice(0, 5)).toEqual(MENSAJE_INICIAL.preguntas.slice(0, 5))
+    // Con la 008 encima queda lo mismo que trae una base nueva por el seed (las cinco objeciones y los pilares).
+    await a.db.query(readFileSync(join(import.meta.dirname, '..', 'migraciones', '008_aviso_perdio_conexion.sql'), 'utf8'))
+    const final = (await a.db.query("SELECT valor FROM parametros WHERE clave = 'mensaje'")).rows[0].valor
+    expect(final.pilares).toEqual(MENSAJE_INICIAL.pilares)
+    expect(final.preguntas.slice(0, 5)).toEqual(MENSAJE_INICIAL.preguntas.slice(0, 5))
+  })
+
+  it('migración 008: el aviso de que el equipo perdió conexión en el primer pilar y en la objeción de la luz, con bitácora y una sola vez', async () => {
+    // Lo que dejó la migración 006 (escrito a mano), con una sexta pregunta que no se toca.
+    const de006 = {
+      central: 'Central.',
+      pilares: [
+        { nombre: 'Aviso en el momento', prueba: 'Mide minuto a minuto y avisa por WhatsApp y mail cuando sale del rango o cuando el dispositivo pierde conexión (corte de luz o de WiFi). Rango y demora configurables.' },
+        { nombre: 'Otro', prueba: 'Igual.' },
+      ],
+      preguntas: [
+        { pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual.' },
+        { pregunta: '¿Sexta?', respuesta: 'Se queda.' },
+      ],
+    }
+    await a.db.query("INSERT INTO parametros (clave, valor) VALUES ('mensaje', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor", [JSON.stringify(de006)])
+    const antes = Number((await a.db.query("SELECT count(*) AS n FROM bitacora WHERE accion = 'configuracion_editada'")).rows[0].n)
+    const sql = readFileSync(join(import.meta.dirname, '..', 'migraciones', '008_aviso_perdio_conexion.sql'), 'utf8')
+    await a.db.query(sql)
+    await a.db.query(sql)
+    const valor = (await a.db.query("SELECT valor FROM parametros WHERE clave = 'mensaje'")).rows[0].valor
+    expect(valor).toEqual({
+      central: 'Central.',
+      pilares: [
+        { nombre: 'Aviso en el momento', prueba: 'Mide minuto a minuto y, si sale del rango, te llega el aviso por WhatsApp y mail. Avisa que el equipo perdió conexión. Puede suceder por falta de energía o por falta de internet. Rango y demora configurables.' },
+        { nombre: 'Otro', prueba: 'Igual.' },
+      ],
+      preguntas: [
+        { pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto, no funciona sin luz. Pero avisa que el equipo perdió conexión, así te enterás igual.' },
+        { pregunta: '¿Sexta?', respuesta: 'Se queda.' },
+      ],
+    })
+    const despues = Number((await a.db.query("SELECT count(*) AS n FROM bitacora WHERE accion = 'configuracion_editada'")).rows[0].n)
+    expect(despues - antes).toBe(1)
+  })
+
+  it('migración 008: respeta cada texto que Eric ya editó (cambia solo el que sigue siendo el de la 006)', async () => {
+    const mezcla = {
+      central: 'Central.',
+      pilares: [{ nombre: 'Aviso en el momento', prueba: 'Mío.' }],
+      preguntas: [{ pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual.' }],
+    }
+    await a.db.query("INSERT INTO parametros (clave, valor) VALUES ('mensaje', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor", [JSON.stringify(mezcla)])
+    await a.db.query(readFileSync(join(import.meta.dirname, '..', 'migraciones', '008_aviso_perdio_conexion.sql'), 'utf8'))
+    const valor = (await a.db.query("SELECT valor FROM parametros WHERE clave = 'mensaje'")).rows[0].valor
+    expect(valor.pilares).toEqual([{ nombre: 'Aviso en el momento', prueba: 'Mío.' }])
+    expect(valor.preguntas[0].respuesta).toBe('Cierto, no funciona sin luz. Pero avisa que el equipo perdió conexión, así te enterás igual.')
+    // Todo editado: no cambia nada.
+    const editado = { central: 'Otro.', pilares: [{ nombre: 'Mío', prueba: 'Propio' }], preguntas: [{ pregunta: '¿A?', respuesta: 'B' }] }
+    await a.db.query("INSERT INTO parametros (clave, valor) VALUES ('mensaje', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor", [JSON.stringify(editado)])
+    await a.db.query(readFileSync(join(import.meta.dirname, '..', 'migraciones', '008_aviso_perdio_conexion.sql'), 'utf8'))
+    expect((await a.db.query("SELECT valor FROM parametros WHERE clave = 'mensaje'")).rows[0].valor).toEqual(editado)
   })
 
   it('migración 006: no toca un mensaje que Eric ya editó', async () => {

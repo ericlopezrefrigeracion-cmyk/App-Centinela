@@ -3,6 +3,21 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Landing /martin: el aviso de que el equipo perdió conexión, con las palabras de Eric (05/12/2026)
+
+Decisión de Eric: la landing tiene que decir, textual, "Avisa que el equipo perdió conexión. Puede suceder por falta de
+energía o por falta de internet." Cambian dos textos de Configuración → Mensaje y preguntas (sin el rango de 5 a 180
+minutos, que no se pidió; sin prometer que funciona sin luz ni sin WiFi):
+- Pilar "Aviso en el momento": "Mide minuto a minuto y, si sale del rango, te llega el aviso por WhatsApp y mail. Avisa
+  que el equipo perdió conexión. Puede suceder por falta de energía o por falta de internet. Rango y demora configurables."
+- Objeción "Si se corta la luz, tampoco anda.": "Cierto, no funciona sin luz. Pero avisa que el equipo perdió conexión,
+  así te enterás igual."
+
+Por la vía de la app: `MENSAJE_INICIAL` (seed de una base nueva) y la **migración 008** para producción, que cambia cada
+texto solo si sigue siendo el que dejó la 006 (lo editado se respeta, uno por uno) y deja una entrada
+`configuracion_editada` en la actividad. Tests: `servidor/test/mensaje.test.ts` (entrada, 006 + 008 = seed, 008 una
+sola vez y respetando lo editado), `sitio/test/landing.test.ts`.
+
 ## Registros a Web-redes, sin AltoqueAds (05/12/2026, Web-redes/docs/una-landing-por-proyecto.md)
 
 Centinela no tiene publicidad paga: deja de hablar con AltoqueAds y cada registro se le avisa a Web-redes, que lo

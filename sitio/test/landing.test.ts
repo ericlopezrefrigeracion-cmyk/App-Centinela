@@ -38,7 +38,8 @@ describe('contenido de la landing', () => {
   const textoArmado = armada.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').toLowerCase()
   it('preguntas honestas: sin luz no mide pero avisa, necesita WiFi, no certifica normas', () => {
     expect(textoArmado).toContain('no certifica ninguna norma ni reemplaza los controles')
-    expect(textoArmado).toContain('no funciona sin luz. por eso, cuando deja de reportar, el aviso sale igual')
+    expect(textoArmado).toContain('no funciona sin luz. pero avisa que el equipo perdió conexión, así te enterás igual')
+    expect(textoArmado).toContain('avisa que el equipo perdió conexión. puede suceder por falta de energía o por falta de internet.')
     expect(textoArmado).toContain('necesita wifi')
     expect(textoArmado).toContain('dejó de reportar')
   })

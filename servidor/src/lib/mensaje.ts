@@ -39,11 +39,12 @@ export const PALABRAS_A_EVITAR = ['iot', 'telemetría', 'telemetria', 'monitoreo
 export const MENSAJE_INICIAL: MensajeLanding = {
   central: 'Si la temperatura se va de rango o el equipo se queda sin luz, te enterás en el momento. No cuando abrís la puerta.',
   // Pilares y objeciones con el texto de Web-redes/docs/una-landing-por-proyecto.md (05/12/2026): en producción los cambia
-  // la migración 006 (el seed no pisa un parámetro que ya está).
+  // la migración 006 (el seed no pisa un parámetro que ya está). El aviso de que el equipo perdió conexión, con las
+  // palabras de Eric (05/12/2026), en el primer pilar y en la objeción de la luz: en producción, la migración 008.
   pilares: [
     {
       nombre: 'Aviso en el momento',
-      prueba: 'Mide minuto a minuto y avisa por WhatsApp y mail cuando sale del rango o cuando el dispositivo pierde conexión (corte de luz o de WiFi). Rango y demora configurables.',
+      prueba: 'Mide minuto a minuto y, si sale del rango, te llega el aviso por WhatsApp y mail. Avisa que el equipo perdió conexión. Puede suceder por falta de energía o por falta de internet. Rango y demora configurables.',
     },
     {
       nombre: 'Historial para responder "¿qué pasó?"',
@@ -56,7 +57,7 @@ export const MENSAJE_INICIAL: MensajeLanding = {
   ],
   preguntas: [
     // Las cinco objeciones, con la respuesta del documento.
-    { pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto, no funciona sin luz. Por eso, cuando deja de reportar, el aviso sale igual.' },
+    { pregunta: 'Si se corta la luz, tampoco anda.', respuesta: 'Cierto, no funciona sin luz. Pero avisa que el equipo perdió conexión, así te enterás igual.' },
     { pregunta: 'Ya paso a mirar todos los días.', respuesta: 'Entre una pasada y la otra hay muchas horas; una heladera cerrada aguanta pocas.' },
     { pregunta: 'Ya tengo un termómetro con máxima y mínima.', respuesta: 'Te dice que pasó. No avisa mientras pasa ni dice a qué hora empezó.' },
     { pregunta: '¿Y si me llena de alarmas por abrir la puerta?', respuesta: 'Se configura una demora: avisa solo si sigue fuera de rango pasado ese tiempo.' },
