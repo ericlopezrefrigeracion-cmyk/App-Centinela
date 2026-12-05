@@ -58,8 +58,9 @@ describe('contenido de la landing', () => {
     const central = MENSAJE_INICIAL.central
     expect(armada).toContain(`<h1 class="titulo-mensaje">${central}</h1>`)
     expect(armada).toContain(`<meta name="description" content="La tranquilidad de saber. ${central} `)
-    // La bajada vieja ("Monitoreo de temperatura para lo que no puede fallar") ya no se ve: la reemplaza el mensaje.
-    expect(textoArmado).not.toContain('monitoreo de temperatura para lo que no puede fallar')
+    // La bajada vieja ("Monitoreo de temperatura para lo que no puede fallar") ya no está en la página: la reemplaza el
+    // mensaje (en el <title> queda "monitoreo de temperatura", por búsqueda).
+    expect(armada.slice(armada.indexOf('<body')).toLowerCase()).not.toContain('monitoreo de temperatura para lo que no puede fallar')
   })
   it('tres pilares y un solo bloque de preguntas con las cinco objeciones, igual al único FAQPage', () => {
     expect(html).toMatch(/<div class="tarjetas tarjetas-pilares">\s*\{\{pilares\}\}\s*<\/div>/)
