@@ -23,12 +23,12 @@ export interface EstadoServidor {
     actualizaciones: { pendientes: number; seguridad: number; reinicio: boolean } | null
     ipsBloqueadas: number | null
     swap: { usadaMb: number; totalMb: number | null } | null
-    backup: { ultimo: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null } | null
+    backup: { ultimo: string | null; spaces: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null } | null
     generado: string | null
     leido: boolean
     viejo: boolean
   }
-  backup: { alDia: boolean; pruebaAlDia: boolean }
+  backup: { alDia: boolean; spacesAlDia: boolean; pruebaAlDia: boolean }
   colas: {
     medicion: { pendientes: number; reintentando: number; masVieja: string | null }
     facturas: { pendientes: number; atrasadas: number; rechazadas: number }
@@ -80,6 +80,13 @@ export function semaforos(e: EstadoServidor): Semaforo[] {
       detalle: sinMonitor ?? (!s.backup ? 'Sin datos del backup' : s.backup.ultimo
         ? `Último: ${fechaHora(s.backup.ultimo)} · ${plural(s.backup.copias ?? 0, 'copia', 'copias')}${s.backup.mb !== null ? `, ${numero(s.backup.mb, 0)} MB` : ''}`
         : 'Nunca se hizo'),
+    },
+    {
+      parte: 'Copia en Spaces',
+      nivel: !s.backup ? 'atencion' : e.backup.spacesAlDia ? 'ok' : 'problema',
+      detalle: sinMonitor ?? (!s.backup ? 'Sin datos del backup' : s.backup.spaces
+        ? `Última subida: ${fechaHora(s.backup.spaces)}${e.backup.spacesAlDia ? '' : ' (el último backup no se subió)'}`
+        : 'Nunca se subió'),
     },
     {
       parte: 'Prueba de restauración',

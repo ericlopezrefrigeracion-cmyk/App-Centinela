@@ -41,6 +41,21 @@ Centinela en `servidor/src/lib/legibleCentinela.ts`. Tests: `servidor/test/legib
   `/api/marca` (sin lema, el nombre): `/llms.txt` 200 + text/plain + el lema, `.txt` y `.png` inexistentes 404 y el grupo
   de IA en robots.txt; además, sin `$` + número en el `/llms.txt` y `Allow: /martin` en robots.
 
+## Backup a DigitalOcean Spaces (E6, 08/12/2026)
+
+Decisión de Eric: el backup de Centinela sube a Spaces **reusando la clave y el bucket de Ticketya**, con la carpeta
+propia `centinela/` (`backup.sh` sube a `s3://$SPACES_BUCKET/$PROYECTO/`). Las cuatro variables `SPACES_*` se pasaron por
+tubería del `/opt/scripts/ticketya-backup.env` al `/opt/scripts/centinela-backup.env` (600), sin mostrarse ni quedar en
+el repo. `backup/backup.conf`: `DESTINO=spaces` y la retención del estándar (en Spaces, todas las copias de la base; en
+el servidor, las últimas 7, antes 14). Se cifra antes de subir (AES-256, la misma clave de siempre). La prueba de
+restauración mensual (día 1, 05:00) es la del script común, igual que en los demás: restaura el último backup del
+servidor en un Postgres temporal; `restaurar <archivo>` baja de Spaces lo que no esté en el disco. La pestaña Servidor
+suma el semáforo "Copia en Spaces" (última subida, en rojo si el último backup no se subió), que lee el monitor del
+registro del backup (`spacesUltimo` en `servidor.json`).
+**Ojo (consecuencia de reusar la clave, para que Eric decida)**: la clave es de Ticketya y alcanza todo su bucket, así que desde el servidor de
+Centinela se podrían leer o borrar los backups de Ticketya (y al revés). Lo prolijo (A4) es una clave propia limitada
+a `centinela/` o a un bucket propio: solo la puede crear Eric en DigitalOcean.
+
 ## Superadmin contra ESTANDARES.md: Servidor (D3), versión nueva (D7), ayuda en cada pantalla (D8) y tabla de cumplimiento (08/12/2026)
 
 Pedido de Eric: ¿el superadmin de Centinela sigue los estándares? Faltaban D3, D7 y D8; se revisó todo ESTANDARES.md
@@ -95,7 +110,7 @@ contra `servidor/`, `sitio/`, `deploy/` y la config del VPS (la app de la raíz 
 | D4, D5, D6 | Cumple | Integraciones con semáforo y sin Probar/Conectar; casilla idempotente y sincronizada; "Act. HH:MM", Actualizar solo en la computadora, tirar para actualizar. |
 | D7, D8 | Cumple (nuevo) | Aviso de versión nueva; GuiaAyuda en cada pantalla. |
 | D9, D10, D11 | Cumple | Versión de términos con re-aceptación; bajas automáticas con lista y Reintentar; menú lateral común. |
-| E1–E6, E8–E10 | Cumple | AppError/Zod/404/cierre ordenado y ahora timeout; salud con la base y HEALTHCHECK; monitor + vigilancia del Mayorista; alerta de 500; un envío de email con `{error}` y reintentos; `backup.sh` común (solo local: Spaces espera credenciales de Eric); pino con redact; comandos de consola; Mercado Pago con idempotencia y ciclo de vida. |
+| E1–E6, E8–E10 | Cumple | AppError/Zod/404/cierre ordenado y ahora timeout; salud con la base y HEALTHCHECK; monitor + vigilancia del Mayorista; alerta de 500; un envío de email con `{error}` y reintentos; `backup.sh` común, cifrado y subido a Spaces (desde el 08/12, ver abajo); pino con redact; comandos de consola; Mercado Pago con idempotencia y ciclo de vida. |
 | E7 | Cumple | Utilidad de fecha con guardián; `timestamptz` en todo; helper SQL y guardián de base nuevos. |
 | F1–F3, F13, F15–F18 | Cumple | Primer contacto por cookie del servidor, atribución en el alta, GA4 sin aviso de cookies y por Measurement Protocol, redes de Web-redes, registros a Web-redes, legible por IA. |
 | F4–F12, F14 | No aplica | Centinela no tiene publicidad paga (F17): ni AltoqueAds ni Google Ads. |
@@ -565,7 +580,6 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
 - La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
   se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
 - B2 (tests solo de lo que cambió) y B6 (web con cambio de enlace): ver la tabla del 08/12/2026.
-- Backups solo en el servidor (DESTINO=local); para subirlos a Spaces hacen falta credenciales.
 
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.

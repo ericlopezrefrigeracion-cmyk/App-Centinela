@@ -19,10 +19,10 @@ const BASE: EstadoServidor = {
   db: { ok: true, latenciaMs: 2, tamanoMb: 12, conexiones: 4, version: '16.6' },
   sistema: {
     sslDias: 60, actualizaciones: { pendientes: 2, seguridad: 0, reinicio: false }, ipsBloqueadas: 5, swap: { usadaMb: 300, totalMb: 2047 },
-    backup: { ultimo: '2026-12-08T06:30:00.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:00.000Z', pruebaOk: true },
+    backup: { ultimo: '2026-12-08T06:30:00.000Z', spaces: '2026-12-08T06:30:00.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:00.000Z', pruebaOk: true },
     generado: '2026-12-08T14:58:00.000Z', leido: true, viejo: false,
   },
-  backup: { alDia: true, pruebaAlDia: true },
+  backup: { alDia: true, spacesAlDia: true, pruebaAlDia: true },
   colas: { medicion: { pendientes: 0, reintentando: 0, masVieja: null }, facturas: { pendientes: 0, atrasadas: 0, rechazadas: 0 }, bajas: { pendientes: 0, conError: 0 } },
   tareas: [{ nombre: 'Cola de medición', cadaMin: 1, corriendo: false, ultimoInicio: null, ultimoOk: '2026-12-08T14:59:00.000Z', ultimoError: null, error: null, duracionMs: 20, nivel: 'ok' }],
   peticiones: { peticiones: 10, errores: 0, latenciaP95Ms: 40 },
@@ -43,8 +43,9 @@ describe('semáforo del servidor', () => {
     expect(nivel({ ...BASE, sistema: { ...BASE.sistema, sslDias: 6 } }, 'Certificado SSL')).toBe('problema')
   })
   it('backup viejo es problema; prueba de restauración fallida, problema', () => {
-    expect(nivel({ ...BASE, backup: { alDia: false, pruebaAlDia: true } }, 'Backup diario')).toBe('problema')
-    const fallida = { ...BASE, backup: { alDia: true, pruebaAlDia: false }, sistema: { ...BASE.sistema, backup: { ...BASE.sistema.backup!, pruebaOk: false } } }
+    expect(nivel({ ...BASE, backup: { alDia: false, spacesAlDia: true, pruebaAlDia: true } }, 'Backup diario')).toBe('problema')
+    expect(nivel({ ...BASE, backup: { alDia: true, spacesAlDia: false, pruebaAlDia: true } }, 'Copia en Spaces')).toBe('problema')
+    const fallida = { ...BASE, backup: { alDia: true, spacesAlDia: true, pruebaAlDia: false }, sistema: { ...BASE.sistema, backup: { ...BASE.sistema.backup!, pruebaOk: false } } }
     expect(nivel(fallida, 'Prueba de restauración')).toBe('problema')
   })
   it('sin la foto del monitor: atención y lo dice', () => {

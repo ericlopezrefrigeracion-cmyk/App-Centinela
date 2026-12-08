@@ -9,7 +9,7 @@ import request from 'supertest'
 import { Secret, TOTP } from 'otpauth'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
-  backupAlDia, crearRegistroTareas, guardarMuestra, leerEstadoHost, nivelTarea, porcentajeCpu, pruebaAlDia, serieServidor, tiemposCpu,
+  backupAlDia, spacesAlDia, crearRegistroTareas, guardarMuestra, leerEstadoHost, nivelTarea, porcentajeCpu, pruebaAlDia, serieServidor, tiemposCpu,
   type EstadoTarea,
 } from '../src/lib/monitor'
 import { tramoBsAs } from '../src/lib/fechaSql'
@@ -35,13 +35,13 @@ describe('foto del host (deploy/monitor.sh)', () => {
   it('lee todo lo que escribe el monitor', () => {
     const h = leerEstadoHost(JSON.stringify({
       instante: '2026-12-08T10:00:00-03:00', sslDias: 61, actualizaciones: 4, actualizacionesSeguridad: 1, reinicioPendiente: true,
-      ipsBloqueadas: 3, swapUsadaMb: 300, swapTotalMb: 2047, backupUltimo: '2026-12-08T03:30:05-03:00', backupCopias: 14, backupMb: 3,
+      ipsBloqueadas: 3, swapUsadaMb: 300, swapTotalMb: 2047, backupUltimo: '2026-12-08T03:30:05-03:00', spacesUltimo: '2026-12-08T03:30:05-03:00', backupCopias: 14, backupMb: 3,
       pruebaUltima: '2026-12-01T05:00:40-03:00', pruebaOk: true,
     }))
     expect(h.sslDias).toBe(61)
     expect(h.actualizaciones).toEqual({ pendientes: 4, seguridad: 1, reinicio: true })
     expect(h.swap).toEqual({ usadaMb: 300, totalMb: 2047 })
-    expect(h.backup).toEqual({ ultimo: '2026-12-08T06:30:05.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:40.000Z', pruebaOk: true })
+    expect(h.backup).toEqual({ ultimo: '2026-12-08T06:30:05.000Z', spaces: '2026-12-08T06:30:05.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:40.000Z', pruebaOk: true })
     expect(h.generado).toBe('2026-12-08T13:00:00.000Z')
   })
   it('sin archivo, roto o con nulls: null en cada parte, nunca un error', () => {
@@ -49,7 +49,7 @@ describe('foto del host (deploy/monitor.sh)', () => {
     const h = leerEstadoHost('{"instante":"2026-12-08T10:00:00-03:00","sslDias":null,"actualizaciones":null,"backupUltimo":null,"backupCopias":0,"pruebaOk":null}')
     expect(h.sslDias).toBeNull()
     expect(h.actualizaciones).toBeNull()
-    expect(h.backup).toEqual({ ultimo: null, copias: 0, mb: null, prueba: null, pruebaOk: null })
+    expect(h.backup).toEqual({ ultimo: null, spaces: null, copias: 0, mb: null, prueba: null, pruebaOk: null })
   })
 })
 
@@ -61,6 +61,14 @@ describe('backups al día', () => {
     // 07/12 02:00 UTC es el 06/12 a las 23:00 en Buenos Aires: dos días antes del 08.
     expect(backupAlDia('2026-12-07T02:00:00Z', '2026-12-08')).toBe(false)
     expect(backupAlDia(null, '2026-12-08')).toBe(false)
+  })
+  it('Spaces al día: el último backup también se subió (y es de hoy o de ayer)', () => {
+    expect(spacesAlDia('2026-12-08T06:30:05Z', '2026-12-08T06:30:05Z', '2026-12-08')).toBe(true)
+    // El de hoy quedó solo en el servidor; el último subido es el de ayer.
+    expect(spacesAlDia('2026-12-08T06:30:05Z', '2026-12-07T06:30:05Z', '2026-12-08')).toBe(false)
+    expect(spacesAlDia('2026-12-08T06:30:05Z', null, '2026-12-08')).toBe(false)
+    // Los dos son de hace tres días: el backup mismo está atrasado.
+    expect(spacesAlDia('2026-12-05T06:30:05Z', '2026-12-05T06:30:05Z', '2026-12-08')).toBe(false)
   })
   it('la prueba de restauración: bien y en los últimos 35 días', () => {
     expect(pruebaAlDia('2026-11-01T08:00:00Z', true, '2026-12-06')).toBe(true) // 35 días justos

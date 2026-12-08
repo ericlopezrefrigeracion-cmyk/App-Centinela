@@ -189,7 +189,8 @@ export interface EstadoHost {
   actualizaciones: { pendientes: number; seguridad: number; reinicio: boolean } | null
   ipsBloqueadas: number | null
   swap: { usadaMb: number; totalMb: number | null } | null
-  backup: { ultimo: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null } | null
+  /** spaces: el último backup subido a DigitalOcean Spaces (E6). */
+  backup: { ultimo: string | null; spaces: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null } | null
   /** Cuándo lo armó el monitor; si es viejo, el monitor no está corriendo. */
   generado: string | null
 }
@@ -216,7 +217,7 @@ export function leerEstadoHost(texto: string | null): EstadoHost {
     ipsBloqueadas: numero(j.ipsBloqueadas),
     swap: swapUsada === null ? null : { usadaMb: swapUsada, totalMb: numero(j.swapTotalMb) },
     backup: hayBackup ? {
-      ultimo: isoONull(j.backupUltimo), copias: numero(j.backupCopias), mb: numero(j.backupMb),
+      ultimo: isoONull(j.backupUltimo), spaces: isoONull(j.spacesUltimo), copias: numero(j.backupCopias), mb: numero(j.backupMb),
       prueba: isoONull(j.pruebaUltima), pruebaOk: typeof j.pruebaOk === 'boolean' ? j.pruebaOk : null,
     } : null,
     generado: isoONull(j.instante),
@@ -226,6 +227,11 @@ export function leerEstadoHost(texto: string | null): EstadoHost {
 /** Al día: el backup es de hoy o de ayer (corre a las 03:30), en días de Buenos Aires. */
 export function backupAlDia(ultimo: string | null, hoy: string = hoyBsAs()): boolean {
   return !!ultimo && fechaBsAs(instanteDeISO(ultimo)) >= sumarDiasFecha(hoy, -1)
+}
+
+/** La copia en Spaces está al día si el último backup (de hoy o de ayer) también se subió. */
+export function spacesAlDia(ultimo: string | null, spaces: string | null, hoy: string = hoyBsAs()): boolean {
+  return !!ultimo && !!spaces && instanteDeISO(spaces) >= instanteDeISO(ultimo) && backupAlDia(spaces, hoy)
 }
 
 /** La prueba de restauración es el 1.° de cada mes: al día si fue en los últimos 35 días y salió bien. */
@@ -309,6 +315,7 @@ export async function estadoServidor(f: FuenteMonitor) {
     sistema: { ...host, leido: hostJson !== null, viejo: !host.generado || msEntre(instanteDeISO(host.generado), ahora()) > MINUTOS_HOST_VIEJO * 60_000 },
     backup: {
       alDia: backupAlDia(host.backup?.ultimo ?? null),
+      spacesAlDia: spacesAlDia(host.backup?.ultimo ?? null, host.backup?.spaces ?? null),
       pruebaAlDia: pruebaAlDia(host.backup?.prueba ?? null, host.backup?.pruebaOk ?? null),
     },
     colas: colas ? {
