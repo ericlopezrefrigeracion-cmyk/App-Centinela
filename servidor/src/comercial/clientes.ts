@@ -9,7 +9,7 @@ import type { Contexto } from '../contexto'
 import { registrarBitacora } from '../lib/bitacora'
 import { filas, una } from '../lib/db'
 import { AppError, enSegundoPlano } from '../lib/errores'
-import { ahora, ahoraMs, fechaBsAs, formatearFecha, hoyBsAs, inicioDelDiaBsAs, instanteDeISO } from '../lib/fecha'
+import { ahora, ahoraMs, fechaBsAs, formatearFecha, hoyBsAs, inicioDelDiaBsAs, instanteDeISO, sumarDiasFecha } from '../lib/fecha'
 import { leerParametro } from '../lib/parametros'
 import { equiposDeSesionTelemet, perfilDeSesionTelemet, type EquipoTelemet } from '../lib/telemet'
 import { enviarAlCliente } from './emails'
@@ -59,13 +59,15 @@ export interface OrigenCliente { origen: 'existente' | 'nuevo'; motivo: string; 
  *      nuevo pasa por ahí desde el 04/12/2026).
  *   3. Si ya tiene equipos vinculados en Telemet (y ningún registro nuevo), los compró antes: existente.
  *   4. Si no, nuevo (sin equipos no hay nada que dejar sin cargo).
- * El año sin cargo vale hasta gratis.hasta; si se lo identifica después, ya no tiene.
+ * El año sin cargo vale hasta gratis.hasta. Si a un cliente de antes se lo identifica cuando ya terminó (o faltan menos
+ * de diasMinimosAviso días), sus equipos no se cortan de golpe: tiene diasMinimosAviso días desde hoy, con aviso.
  */
 export function origenDelCliente(d: {
-  perfilCreadoEn: string | null; registroCreadoEn: Date | null; equipos: number; hoy: string; gratis: { desde: string; hasta: string }
+  perfilCreadoEn: string | null; registroCreadoEn: Date | null; equipos: number; hoy: string; gratis: { desde: string; hasta: string }; diasMinimosAviso: number
 }): OrigenCliente {
   const inicio = inicioDelDiaBsAs(d.gratis.desde)
-  const gratisHasta = d.hoy < d.gratis.hasta ? d.gratis.hasta : null
+  const minimo = sumarDiasFecha(d.hoy, d.diasMinimosAviso)
+  const gratisHasta = d.gratis.hasta > minimo ? d.gratis.hasta : minimo
   let creada: Date | null = null
   if (d.perfilCreadoEn) { try { creada = instanteDeISO(d.perfilCreadoEn) } catch { creada = null } }
   if (creada) {
@@ -112,7 +114,7 @@ export async function clienteDeSesion(ctx: Contexto, token: string | undefined):
       leerParametro(ctx.db, 'comercial'),
       una<{ creado_en: Date }>(ctx.db, 'SELECT creado_en FROM registros WHERE mail = $1', [perfil.mail]),
     ])
-    const o = origenDelCliente({ perfilCreadoEn: perfil.creadoEn, registroCreadoEn: registro?.creado_en ?? null, equipos: equipos?.length ?? 0, hoy: hoyBsAs(), gratis: comercial.gratisExistentes })
+    const o = origenDelCliente({ perfilCreadoEn: perfil.creadoEn, registroCreadoEn: registro?.creado_en ?? null, equipos: equipos?.length ?? 0, hoy: hoyBsAs(), gratis: comercial.gratisExistentes, diasMinimosAviso: comercial.diasMinimosAviso })
     c = await una<FilaCliente>(ctx.db,
       `INSERT INTO clientes (mail, telemet_usuario_id, nombre, apellido, telefono, origen, origen_motivo, gratis_hasta, equipos_telemet, equipos_vistos_en, ultima_visita)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now()) ON CONFLICT (mail) DO NOTHING RETURNING *`,
@@ -149,7 +151,7 @@ export async function avisarAnioSinCargo(ctx: Contexto, c: FilaCliente): Promise
   await enviarAlCliente(ctx, c.mail, {
     asunto: 'Centinela: tus equipos siguen sin cargo por un año',
     titulo: 'Un año sin cargo para tus equipos',
-    texto: `Gracias por usar Centinela desde antes. Los equipos que ya tenés vinculados siguen funcionando sin cargo desde el ${formatearFecha(gratisExistentes.desde)} hasta el ${formatearFecha(c.gratis_hasta)}. Antes de esa fecha te vamos a avisar cómo seguir. Si sumás equipos nuevos, esos se pagan con la suscripción anual.`,
+    texto: `Gracias por usar Centinela desde antes. Los equipos que ya tenés vinculados siguen funcionando sin cargo desde el ${formatearFecha(gratisExistentes.desde)} hasta el ${formatearFecha(c.gratis_hasta)}. Para que sigan avisando después, suscribilos desde Mi suscripción (sin envío: son los que ya tenés); te lo vamos a recordar antes. Si sumás equipos nuevos, esos se pagan con la suscripción anual.`,
     boton: { texto: 'Abrir Centinela', ruta: '/' },
   })
   await ctx.db.query('UPDATE clientes SET aviso_gratis_en = now() WHERE id = $1 AND aviso_gratis_en IS NULL', [c.id])

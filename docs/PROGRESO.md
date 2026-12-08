@@ -59,8 +59,16 @@ fecha del próximo cobro a 12 meses) y su arrepentimiento; Twilio para WhatsApp 
 **Pendientes de Carlos**: los endpoints de `docs/pedido-telemet.md` (lista de clientes con `creado_en`, estado de la
 cuenta, avisos firmados `equipo.vinculado` y `alerta`) y que la API acepte pedidos de la app solo desde el servidor
 de Eric (hoy quien use su token directo contra `api.telemet.com.ar` saltea el proxy).
-**Pendiente propio**: el fin del año sin cargo (08/12/2027) corta los equipos sin licencia de los clientes de antes:
-antes de esa fecha hace falta la forma de suscribir esos equipos (pedido sin envío) y los avisos previos.
+**Resuelto el mismo día (pedido del coordinador)**:
+- *Sin Mercado Pago cargado* (hoy): `/suscripcion` pone primero "¿Ya tenés el equipo en la mano? Vincular un equipo"
+  (el camino de siempre, `/equipo/agregar`), un mensaje amable de que todavía no se puede comprar desde ahí y no
+  muestra ningún botón de pago.
+- *Fin del año sin cargo* (migración 011): avisos por email y WhatsApp 30, 7 y 1 días antes (configurable) nombrando
+  los equipos sin licencia (`avisarFinSinCargo`, tarea cada 10 minutos) y aviso en la app; nunca se corta con menos de
+  `diasMinimosAviso` (7) días de aviso: si el primer aviso llega tarde o el cliente aparece después del fin, el sin
+  cargo se estira solo (bitácora `sin_cargo_estirado`). Cambiar la fecha de fin en Configuración mueve la de los
+  clientes que la tenían. Los equipos de antes se suscriben **sin envío** desde `/suscripcion` (pedido con sus ids de
+  Telemet; licencias activas con esa serie; el año pago empieza al terminar el sin cargo; solo datos de factura).
 
 ## Demo: id estable de las alertas simuladas (05/12/2026)
 

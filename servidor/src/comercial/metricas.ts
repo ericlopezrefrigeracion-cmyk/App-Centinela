@@ -39,7 +39,7 @@ export async function metricasComerciales(ctx: Contexto) {
       (SELECT COALESCE(sum(cantidad), 0) FROM p WHERE estado IN ('activa', 'pago_rechazado', 'cortada', 'suspendida')) AS equipos_pagos,
       (SELECT count(*) FROM licencias l JOIN c ON c.id = l.cliente_id WHERE l.estado = 'activa') AS licencias_activas,
       (SELECT count(*) FROM licencias l JOIN c ON c.id = l.cliente_id WHERE l.estado = 'despachada') AS por_activar,
-      (SELECT count(*) FROM p WHERE pagado_en IS NOT NULL AND despachado_en IS NULL AND estado NOT IN ('cancelada', 'abandonado')) AS por_despachar,
+      (SELECT count(*) FROM p WHERE pagado_en IS NOT NULL AND NOT sin_envio AND despachado_en IS NULL AND estado NOT IN ('cancelada', 'abandonado')) AS por_despachar,
       (SELECT COALESCE(sum(total), 0) FROM p WHERE estado IN ('activa', 'pago_rechazado')) AS ingreso_anual,
       (SELECT COALESCE(sum(monto), 0) FROM co WHERE devuelto_en IS NULL AND creado_en >= $1) AS cobrado_mes,
       (SELECT COALESCE(sum(monto), 0) FROM co WHERE devuelto_en IS NULL AND creado_en >= $2) AS cobrado_anio,

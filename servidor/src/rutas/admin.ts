@@ -41,7 +41,7 @@ export function rutasAdmin(ctx: Contexto): Router {
       (SELECT count(*) FROM registros WHERE NOT prueba AND atendido_en IS NULL) AS registros,
       (SELECT count(*) FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL) AS casilla,
       (SELECT count(DISTINCT p.cliente_id) FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE c.eliminado_en IS NULL AND NOT c.prueba
-         AND ((p.pagado_en IS NOT NULL AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) OR p.mp_pendiente IS NOT NULL OR p.estado = 'pago_rechazado')) AS clientes,
+         AND ((p.pagado_en IS NOT NULL AND NOT p.sin_envio AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) OR p.mp_pendiente IS NOT NULL OR p.estado = 'pago_rechazado')) AS clientes,
       (SELECT count(*) FROM solicitudes_baja WHERE estado = 'error') AS bajas`)
     // Clientes: los que necesitan algo de Eric (despachar, Mercado Pago pendiente, cobro rechazado). Bajas: con error.
     res.json({ registrosSinAtender: Number(f?.registros ?? 0), casillaSinLeer: Number(f?.casilla ?? 0), clientesAtender: Number(f?.clientes ?? 0), bajasConError: Number(f?.bajas ?? 0) })
@@ -365,6 +365,8 @@ export function rutasAdmin(ctx: Contexto): Router {
       diasCancelarPendienteMP: z.number().int().min(0).max(90),
       diasArrepentimiento: z.number().int().min(10, 'La ley pide al menos 10 días').max(60),
       horasEsperaDatosFactura: z.number().int().min(1).max(240),
+      avisosFinSinCargo: z.array(z.number().int().min(1).max(120)).min(1, 'Al menos un aviso antes del fin del año sin cargo').max(6),
+      diasMinimosAviso: z.number().int().min(3, 'Al menos 3 días de aviso').max(60),
       gratisExistentes: z.object({ desde: z.string().refine(esFechaValida, 'Fecha AAAA-MM-DD'), hasta: z.string().refine(esFechaValida, 'Fecha AAAA-MM-DD') })
         .refine(g => g.desde < g.hasta, 'El año sin cargo termina después de empezar'),
     }).optional(),
@@ -382,7 +384,17 @@ export function rutasAdmin(ctx: Contexto): Router {
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
     if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
     if (d.demo) await guardarParametro(db, 'demo', d.demo)
-    if (d.comercial) await guardarParametro(db, 'comercial', d.comercial)
+    if (d.comercial) {
+      const antes = await leerParametro(db, 'comercial')
+      await guardarParametro(db, 'comercial', d.comercial)
+      // Si cambia el fin del año sin cargo, se mueve el de los clientes de antes que tenían el de la configuración
+      // (los corregidos a mano en su ficha no se tocan). Los avisos se vuelven a mandar con la fecha nueva.
+      if (antes.gratisExistentes.hasta !== d.comercial.gratisExistentes.hasta) {
+        const r = await db.query("UPDATE clientes SET gratis_hasta = $2, aviso_fin_gratis_dias = NULL WHERE origen = 'existente' AND gratis_hasta = $1",
+          [antes.gratisExistentes.hasta, d.comercial.gratisExistentes.hasta])
+        await bitacora(req, 'sin_cargo_movido', 'parametros', null, { antes: antes.gratisExistentes.hasta, despues: d.comercial.gratisExistentes.hasta, clientes: r.rowCount })
+      }
+    }
     if (d.legales) await guardarParametro(db, 'legales', d.legales)
     await bitacora(req, 'configuracion_editada', 'parametros', null, { ...d })
     res.json({ ok: true })

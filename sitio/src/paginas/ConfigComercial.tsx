@@ -43,8 +43,10 @@ export function ConfigComercial({ inicial, legales, guardar }: { inicial: Comerc
         ))}
         <button type="button" className="boton" style={{ marginTop: 8 }} onClick={() => setC({ ...c, descuentos: [...c.descuentos, { desde: 5, porcentaje: 0 }] })}><Icono nombre="mas" /> Agregar un descuento</button>
         <h3>Año sin cargo de los clientes que Telemet ya tenía</h3>
-        <p className="sub chico">Del {fechaCalendario(c.gratisExistentes.desde)} al {fechaCalendario(c.gratisExistentes.hasta)}. Rige para los que se identifiquen como clientes de antes (ficha de cada cliente).</p>
+        <p className="sub chico">Del {fechaCalendario(c.gratisExistentes.desde)} al {fechaCalendario(c.gratisExistentes.hasta)}. Rige para los que se identifiquen como clientes de antes (ficha de cada cliente). Antes del fin se les avisa por email y WhatsApp con los equipos que se cortarían y pueden suscribirlos sin envío; nunca se corta con menos de los días mínimos de aviso (se estira solo). Si cambiás la fecha de fin, se mueve la de los clientes que tenían esta.</p>
         <div className="grilla-campos">
+          <div><label htmlFor="g-avisos">Avisos antes del fin (días, separados por coma)</label><input id="g-avisos" value={c.avisosFinSinCargo.join(', ')} onChange={e => setC({ ...c, avisosFinSinCargo: e.target.value.split(/[\s,;]+/).filter(Boolean).map(Number) })} /></div>
+          <div><label htmlFor="g-min">Días mínimos de aviso antes de cortar</label><input id="g-min" {...num('diasMinimosAviso')} /></div>
           <div><label htmlFor="g-desde">Desde (AAAA-MM-DD)</label><input id="g-desde" value={c.gratisExistentes.desde} onChange={e => setC({ ...c, gratisExistentes: { ...c.gratisExistentes, desde: e.target.value.trim() } })} /></div>
           <div><label htmlFor="g-hasta">Hasta (AAAA-MM-DD)</label><input id="g-hasta" value={c.gratisExistentes.hasta} onChange={e => setC({ ...c, gratisExistentes: { ...c.gratisExistentes, hasta: e.target.value.trim() } })} /></div>
         </div>

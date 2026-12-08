@@ -29,6 +29,13 @@ export interface ConfigComercial {
   diasArrepentimiento: number
   /** Horas que la factura espera los datos del cliente (DNI o CUIT) antes de salir a consumidor final. */
   horasEsperaDatosFactura: number
+  /** Días antes del fin del año sin cargo en que se avisa (por email y WhatsApp), de mayor a menor. */
+  avisosFinSinCargo: number[]
+  /**
+   * Días de aviso mínimos antes de cortar un equipo sin licencia al terminar el año sin cargo: si el primer aviso sale
+   * más tarde (o el cliente aparece después del fin), el año sin cargo se estira hasta cumplirlos. Nunca se corta sin avisar.
+   */
+  diasMinimosAviso: number
   /** Año sin cargo de los clientes que Telemet ya tenía (decisión 8 del 08/12/2026). Fechas "AAAA-MM-DD". */
   gratisExistentes: { desde: string; hasta: string }
 }
@@ -49,6 +56,8 @@ export const COMERCIAL_INICIAL: ConfigComercial = {
   diasCancelarPendienteMP: 7,
   diasArrepentimiento: 10,
   horasEsperaDatosFactura: 48,
+  avisosFinSinCargo: [30, 7, 1],
+  diasMinimosAviso: 7,
   gratisExistentes: { desde: '2026-12-08', hasta: '2027-12-08' },
 }
 
@@ -83,4 +92,15 @@ export function totalPedido(cantidad: number, c: Pick<ConfigComercial, 'precioMe
   const descuentoPct = descuentoPara(cantidad, c.descuentos)
   const descuento = centavos(subtotal * descuentoPct / 100)
   return { cantidad, precioPeriodo, subtotal, descuentoPct, descuento, total: centavos(subtotal - descuento) }
+}
+
+/**
+ * Qué aviso del fin del año sin cargo corresponde mandar hoy: el escalón más chico alcanzado (faltan `diasRestantes`
+ * días) que todavía no salió. null si no toca ninguno. `yaEnviado`: el escalón más chico que ya salió.
+ */
+export function avisoFinSinCargo(diasRestantes: number, escalones: number[], yaEnviado: number | null): number | null {
+  const alcanzados = escalones.filter(e => diasRestantes <= e)
+  if (!alcanzados.length) return null
+  const toca = Math.min(...alcanzados)
+  return yaEnviado === null || toca < yaEnviado ? toca : null
 }

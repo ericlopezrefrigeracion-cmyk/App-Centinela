@@ -38,12 +38,21 @@ export interface FilaLicencia {
   telemet_equipo_id: string | null; baja_en: Date | null; creado_en: Date
 }
 
-/** Crea las licencias de un pedido pagado (una por equipo). Idempotente: si ya están, no crea más. */
-export async function crearLicencias(db: Consultor, pedido: { id: string; cliente_id: string; cantidad: number }): Promise<number> {
+/**
+ * Crea las licencias de un pedido pagado (una por equipo). Idempotente: si ya están, no crea más. Con equipos que el
+ * cliente ya tenía (pedido sin envío), nacen activas con la serie de cada uno: no hay nada que despachar.
+ */
+export async function crearLicencias(db: Consultor, pedido: { id: string; cliente_id: string; cantidad: number; equipos_existentes?: string[] | null }): Promise<number> {
   const ya = Number((await una<{ n: string }>(db, 'SELECT count(*) AS n FROM licencias WHERE pedido_id = $1', [pedido.id]))?.n ?? 0)
   let creadas = 0
   for (let i = ya; i < pedido.cantidad; i++) {
-    await db.query('INSERT INTO licencias (pedido_id, cliente_id, codigo) VALUES ($1, $2, $3)', [pedido.id, pedido.cliente_id, codigoLicencia()])
+    const serie = pedido.equipos_existentes?.[i]
+    if (serie) {
+      await db.query("INSERT INTO licencias (pedido_id, cliente_id, codigo, serie, estado, activada_en, activada_por) VALUES ($1, $2, $3, $4, 'activa', now(), 'existente')",
+        [pedido.id, pedido.cliente_id, codigoLicencia(), serieNormalizada(serie)])
+    } else {
+      await db.query('INSERT INTO licencias (pedido_id, cliente_id, codigo) VALUES ($1, $2, $3)', [pedido.id, pedido.cliente_id, codigoLicencia()])
+    }
     creadas++
   }
   return creadas

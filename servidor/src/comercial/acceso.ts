@@ -10,6 +10,9 @@ import { filas } from '../lib/db'
 import { isoDeInstante } from '../lib/fecha'
 import type { FilaCliente } from './clientes'
 import { idEquipo, vigencias, type MotivoVigencia } from './vigencia'
+import { equiposParaSuscribir } from './pedidos'
+import { leerParametro } from '../lib/parametros'
+import { hoyBsAs, sumarDiasFecha } from '../lib/fecha'
 
 export interface Intervalo { desde: string; hasta: string | null }
 
@@ -31,6 +34,8 @@ export interface ResumenAcceso {
   vencidos: { id: string; nombre: string | null; motivo: MotivoVigencia }[]
   /** Cobros rechazados en gracia: la fecha del corte y los equipos que se cortarían. */
   porCortar: { corteEl: string; equipos: string[] }[]
+  /** El fin del año sin cargo, si está cerca y hay equipos de antes sin suscribir ("AAAA-MM-DD"). */
+  finSinCargo: { fecha: string; equipos: string[] } | null
 }
 
 export async function resumenAcceso(ctx: Contexto, c: FilaCliente): Promise<ResumenAcceso> {
@@ -49,6 +54,16 @@ export async function resumenAcceso(ctx: Contexto, c: FilaCliente): Promise<Resu
       const vi = v.get(idEquipo(e.id))
       return vi && !vi.vigente && vi.motivo !== 'suspendida' ? [{ id: e.id, nombre: e.nombre, motivo: vi.motivo }] : []
     }),
+    finSinCargo: await finSinCargo(ctx, c),
     porCortar: gracias.map(g => ({ corteEl: isoDeInstante(g.gracia_hasta), equipos: licencias.filter(l => l.pedido_id === g.id).map(l => nombre(l.serie)) })),
   }
+}
+
+async function finSinCargo(ctx: Contexto, c: FilaCliente): Promise<ResumenAcceso['finSinCargo']> {
+  if (!c.gratis_hasta) return null
+  const { avisosFinSinCargo } = await leerParametro(ctx.db, 'comercial')
+  const hoy = hoyBsAs()
+  if (c.gratis_hasta <= hoy || c.gratis_hasta > sumarDiasFecha(hoy, Math.max(...avisosFinSinCargo))) return null
+  const equipos = await equiposParaSuscribir(ctx, c)
+  return equipos.length ? { fecha: c.gratis_hasta, equipos: equipos.map(e => e.nombre ?? e.id) } : null
 }

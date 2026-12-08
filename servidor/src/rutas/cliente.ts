@@ -14,7 +14,7 @@ import { aceptarTerminos, clienteDeSesion, terminosPendientes, type FilaCliente 
 import { clienteMP } from '../comercial/cuentaMP'
 import { configFacturacion, facturaParaMostrar, type FilaFactura } from '../comercial/facturas'
 import { codigoParaMostrar, type FilaLicencia } from '../comercial/licencias'
-import { aplicarEventoMP, envioSchema, guardarEnvio, iniciarPedido, type FilaPedido } from '../comercial/pedidos'
+import { aplicarEventoMP, envioSchema, equiposParaSuscribir, facturaSchema, guardarEnvio, guardarFactura, iniciarPedido, type FilaPedido } from '../comercial/pedidos'
 import { plazoArrepentimiento, confirmarSolicitud, registrarSolicitud } from '../comercial/bajas'
 import { totalPedido } from '../comercial/precio'
 import { resumenAcceso } from '../comercial/acceso'
@@ -58,10 +58,12 @@ export function rutasCliente(ctx: Contexto): Router {
         descuentos: comercial.descuentos, maxPorPedido: comercial.maxPorPedido, diasArrepentimiento: comercial.diasArrepentimiento,
       },
       pagoDisponible: !!mp,
+      // Los equipos que ya tiene sin suscripción (los de antes): se suscriben sin envío.
+      equiposParaSuscribir: await equiposParaSuscribir(ctx, c),
       pedidos: pedidos.map(p => {
         const plazo = plazoArrepentimiento(p, comercial.diasArrepentimiento)
         return {
-          id: p.id, cantidad: p.cantidad, total: Number(p.total), descuentoPct: Number(p.descuento_pct), estado: p.estado, creadoEn: iso(p.creado_en),
+          id: p.id, cantidad: p.cantidad, total: Number(p.total), descuentoPct: Number(p.descuento_pct), estado: p.estado, creadoEn: iso(p.creado_en), sinEnvio: p.sin_envio,
           pagadoEn: iso(p.pagado_en), proximoCobro: p.proximo_cobro ? fechaBsAs(p.proximo_cobro) : null, graciaHasta: p.gracia_hasta ? fechaBsAs(p.gracia_hasta) : null,
           envio: p.envio, despacho: p.despachado_en ? { empresa: p.empresa_envio, seguimiento: p.seguimiento, en: iso(p.despachado_en) } : null, entregadoEn: iso(p.entregado_en),
           licencias: licencias.filter(l => l.pedido_id === p.id).map(l => ({ codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado })),
@@ -99,10 +101,12 @@ export function rutasCliente(ctx: Contexto): Router {
     const { maxPorPedido } = await leerParametro(ctx.db, 'comercial')
     const d = z.object({
       cantidad: z.number({ error: 'Elegí la cantidad' }).int().min(1, 'Al menos 1 equipo').max(maxPorPedido, `Por pedido, hasta ${maxPorPedido} equipos`),
+      // Suscribir equipos que ya tiene, sin envío (sus ids de Telemet). La cantidad sale de la lista.
+      equipos: z.array(z.string().trim().min(1).max(60)).min(1).max(maxPorPedido).optional(),
       terminos: z.string({ error: 'Aceptá los términos para seguir' }).min(1).max(20),
       emailMercadoPago: z.string().trim().toLowerCase().email('Revisá el email de Mercado Pago').max(200).nullish(),
     }).parse(req.body)
-    res.json(await iniciarPedido(ctx, c, { cantidad: d.cantidad, terminos: d.terminos, email: d.emailMercadoPago ?? null, ip: req.ip ?? null }))
+    res.json(await iniciarPedido(ctx, c, { cantidad: d.equipos?.length ?? d.cantidad, terminos: d.terminos, email: d.emailMercadoPago ?? null, ip: req.ip ?? null, ...(d.equipos ? { equipos: d.equipos } : {}) }))
   })
 
   // Volviendo de Mercado Pago: se consulta la suscripción en el momento (sin esperar el aviso) y devuelve el estado.
@@ -119,6 +123,13 @@ export function rutasCliente(ctx: Contexto): Router {
   r.put('/pedidos/:id/envio', async (req, res) => {
     const c = await cliente(req)
     await guardarEnvio(ctx, z.string().uuid().parse(req.params.id), c.id, envioSchema.parse(req.body), { ip: req.ip ?? null })
+    res.json({ ok: true })
+  })
+
+  // Los datos de factura sin envío (equipos que ya tenía).
+  r.put('/factura', async (req, res) => {
+    const c = await cliente(req)
+    await guardarFactura(ctx, c.id, facturaSchema.parse(req.body), req.ip ?? null)
     res.json({ ok: true })
   })
 

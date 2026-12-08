@@ -1,7 +1,7 @@
 // Lo comercial, las cuentas puras (08/12/2026). Los esperados están hechos a mano: $21.000 × 12 meses = $252.000 por
 // equipo por año; nunca se copian de lo que devuelve el código.
 import { describe, expect, it } from 'vitest'
-import { descuentoPara, totalPedido, COMERCIAL_INICIAL } from '../src/comercial/precio'
+import { avisoFinSinCargo, descuentoPara, totalPedido, COMERCIAL_INICIAL } from '../src/comercial/precio'
 import { origenDelCliente } from '../src/comercial/clientes'
 import { ALFABETO_LICENCIA, bitsLicencia, codigoLicencia, codigoParaMostrar, LARGO_LICENCIA, serieNormalizada } from '../src/comercial/licencias'
 import { motivoParaCancelar, esDeLaApp } from '../src/comercial/pendientesMP'
@@ -63,24 +63,28 @@ describe('fechas del período y montos', () => {
 
 describe('cliente que Telemet ya tenía (un año sin cargo)', () => {
   const gratis = { desde: '2026-12-08', hasta: '2027-12-08' }
+  const m = { diasMinimosAviso: 7 }
   it('con equipos y sin registro nuevo: existente, sin cargo hasta el 08/12/2027', () => {
-    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 2, hoy: '2026-12-08', gratis })).toMatchObject({ origen: 'existente', gratisHasta: '2027-12-08' })
+    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 2, hoy: '2026-12-08', gratis, ...m })).toMatchObject({ origen: 'existente', gratisHasta: '2027-12-08' })
   })
   it('un registro de la landing desde el 08/12/2026: nuevo, aunque ya tenga equipos', () => {
-    const r = origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: new Date('2026-12-08T10:00:00-03:00'), equipos: 1, hoy: '2026-12-09', gratis })
+    const r = origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: new Date('2026-12-08T10:00:00-03:00'), equipos: 1, hoy: '2026-12-09', gratis, ...m })
     expect(r).toMatchObject({ origen: 'nuevo', gratisHasta: null })
   })
   it('un registro de antes del inicio (04/12) con equipos: existente', () => {
-    const r = origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: new Date('2026-12-05T10:00:00-03:00'), equipos: 1, hoy: '2026-12-09', gratis })
+    const r = origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: new Date('2026-12-05T10:00:00-03:00'), equipos: 1, hoy: '2026-12-09', gratis, ...m })
     expect(r.origen).toBe('existente')
   })
   it('si el perfil trae la fecha de alta, manda la fecha', () => {
-    expect(origenDelCliente({ perfilCreadoEn: '2026-12-07T23:59:00-03:00', registroCreadoEn: null, equipos: 0, hoy: '2026-12-09', gratis }).origen).toBe('existente')
-    expect(origenDelCliente({ perfilCreadoEn: '2026-12-08T00:00:00-03:00', registroCreadoEn: null, equipos: 3, hoy: '2026-12-09', gratis }).origen).toBe('nuevo')
+    expect(origenDelCliente({ perfilCreadoEn: '2026-12-07T23:59:00-03:00', registroCreadoEn: null, equipos: 0, hoy: '2026-12-09', gratis, ...m }).origen).toBe('existente')
+    expect(origenDelCliente({ perfilCreadoEn: '2026-12-08T00:00:00-03:00', registroCreadoEn: null, equipos: 3, hoy: '2026-12-09', gratis, ...m }).origen).toBe('nuevo')
   })
-  it('sin equipos ni fecha: nuevo; identificado después del año sin cargo: sin beneficio', () => {
-    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 0, hoy: '2026-12-09', gratis }).origen).toBe('nuevo')
-    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 1, hoy: '2027-12-08', gratis })).toMatchObject({ origen: 'existente', gratisHasta: null })
+  it('sin equipos ni fecha: nuevo; un cliente de antes que aparece al final o después: 7 días con aviso, nunca un corte de golpe', () => {
+    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 0, hoy: '2026-12-09', gratis, ...m }).origen).toBe('nuevo')
+    // 08/12/2027 + 7 días = 15/12/2027
+    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 1, hoy: '2027-12-08', gratis, ...m })).toMatchObject({ origen: 'existente', gratisHasta: '2027-12-15' })
+    // 05/12/2027: faltan 3 días, menos que el mínimo: 12/12/2027
+    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 1, hoy: '2027-12-05', gratis, ...m }).gratisHasta).toBe('2027-12-12')
   })
 })
 
@@ -236,5 +240,18 @@ describe('vigencia por equipo (el corte es por equipo)', () => {
     expect(msDeFechaTelemet('2026-03-30T14:00:00Z')).toBe(Date.parse('2026-03-30T14:00:00Z'))
     expect(rangoVisible('2027-01-01', '2027-02-01', [{ desde: Date.parse('2026-12-10T03:00:00Z'), hasta: Infinity }])).toBe(true)
     expect(rangoVisible('2026-12-01', '2027-02-01', [{ desde: Date.parse('2026-12-10T03:00:00Z'), hasta: Infinity }])).toBe(false)
+  })
+})
+
+describe('avisos del fin del año sin cargo (30, 7 y 1 días antes)', () => {
+  const e = [30, 7, 1]
+  it('cada escalón sale una vez, y si el primero llega tarde sale el que corresponde', () => {
+    expect(avisoFinSinCargo(31, e, null)).toBeNull()
+    expect(avisoFinSinCargo(30, e, null)).toBe(30)
+    expect(avisoFinSinCargo(20, e, 30)).toBeNull()
+    expect(avisoFinSinCargo(7, e, 30)).toBe(7)
+    expect(avisoFinSinCargo(5, e, null)).toBe(7)
+    expect(avisoFinSinCargo(1, e, 7)).toBe(1)
+    expect(avisoFinSinCargo(1, e, 1)).toBeNull()
   })
 })

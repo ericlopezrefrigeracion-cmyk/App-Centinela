@@ -7,7 +7,7 @@ import request from 'supertest'
 import { Secret, TOTP } from 'otpauth'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { guardarParametro, guardarSecreto, leerParametro, SECRETOS, SECRETOS_ARCA } from '../src/lib/parametros'
-import { cortarVencidos, recordarCortes } from '../src/comercial/pedidos'
+import { avisarFinSinCargo, cortarVencidos, recordarCortes } from '../src/comercial/pedidos'
 import { enviarAviso } from '../src/avisos/avisos'
 import { equipoVinculado } from '../src/comercial/licencias'
 import { COMERCIAL_INICIAL } from '../src/comercial/precio'
@@ -316,5 +316,47 @@ describe('pendientes, arrepentimiento y eliminación', () => {
     expect(c.envio).toBeNull()
     // Las facturas se conservan (obligación legal).
     expect((await a.db.query("SELECT count(*)::int AS n FROM facturas WHERE cliente_id = $1 AND estado = 'autorizada'", [clienteId])).rows[0].n).toBeGreaterThan(0)
+  })
+})
+
+describe('fin del año sin cargo de un cliente de antes', () => {
+  const sumar = (dias: number) => new Date(Date.now() + dias * 86_400_000 - 3 * 3600_000).toISOString().slice(0, 10)
+
+  it('avisa antes nombrando los equipos, una vez por escalón; si el aviso llega tarde, estira el sin cargo', async () => {
+    await a.db.query("UPDATE clientes SET gratis_hasta = $1, aviso_fin_gratis_dias = NULL WHERE mail = 'vieja@prueba.com'", [sumar(10)])
+    expect(await avisarFinSinCargo(a.ctx)).toBe(1)
+    expect(await avisarFinSinCargo(a.ctx)).toBe(0)
+    const mail = a.correo.enviados.filter(m => m.para === 'vieja@prueba.com' && /termina el año sin cargo/.test(m.asunto)).at(-1)!
+    expect(mail.texto).toContain('Cámara (EQ-1)')
+    expect(mail.texto).toContain('sin envío')
+    // Faltan 2 días y nunca se avisó: el sin cargo se estira a 7 días desde hoy y sale el aviso.
+    await a.db.query("UPDATE clientes SET gratis_hasta = $1, aviso_fin_gratis_dias = NULL WHERE mail = 'vieja@prueba.com'", [sumar(2)])
+    expect(await avisarFinSinCargo(a.ctx)).toBe(1)
+    expect((await a.db.query("SELECT gratis_hasta FROM clientes WHERE mail = 'vieja@prueba.com'")).rows[0].gratis_hasta).toBe(sumar(7))
+    a.ctx.sesionesClientes.clear()
+    const r = (await comoCliente('token-existente-123').get('/acceso').expect(200)).body
+    expect(r.finSinCargo).toEqual({ fecha: sumar(7), equipos: ['Cámara'] })
+  })
+
+  it('suscribe sus equipos sin envío: licencia activa con su serie y el año pago empieza al terminar el sin cargo', async () => {
+    const { version } = await leerParametro(a.db, 'legales')
+    const c = comoCliente('token-existente-123')
+    expect((await c.get('/estado').expect(200)).body.equiposParaSuscribir).toEqual([{ id: 'EQ-1', nombre: 'Cámara' }])
+    await c.post('/pedidos', { cantidad: 1, terminos: version, equipos: ['OTRO-9'] }).expect(409)
+    const { pedidoId } = (await c.post('/pedidos', { cantidad: 1, terminos: version, equipos: ['EQ-1'] }).expect(200)).body
+    const pre = [...mp.suscripciones.values()].find(x => x.externalReference === pedidoId)!
+    expect(pre.monto).toBe(252000)
+    mp.autorizar(pre.id)
+    await webhook('subscription_preapproval', pre.id).expect(200)
+    await webhook('subscription_authorized_payment', mp.cobro(pre.id, 'approved')).expect(200)
+    expect((await a.db.query('SELECT serie, estado, activada_por FROM licencias WHERE pedido_id = $1', [pedidoId])).rows).toEqual([{ serie: 'EQ-1', estado: 'activa', activada_por: 'existente' }])
+    expect((await a.db.query('SELECT periodo_desde FROM cobros WHERE pedido_id = $1', [pedidoId])).rows[0].periodo_desde).toBe(sumar(7))
+    expect(a.correo.enviados.some(m => m.para === 'vieja@prueba.com' && /siguen andando/.test(m.asunto))).toBe(true)
+    // Nada que despachar, y ya no quedan equipos para suscribir.
+    expect((await c.get('/estado').expect(200)).body.equiposParaSuscribir).toEqual([])
+    const ficha = (await request(a.app).get('/api/admin/clientes?filtro=por_despachar').set('Cookie', cookies).expect(200)).body.clientes
+    expect(ficha.some((x: { mail: string }) => x.mail === 'vieja@prueba.com')).toBe(false)
+    // Datos de factura sin envío.
+    await c.put('/factura', { nombre: 'Vieja SRL', docTipo: 'CUIT', docNro: '20-32292512-4', condicionIva: 'MONOTRIBUTO' }).expect(200)
   })
 })

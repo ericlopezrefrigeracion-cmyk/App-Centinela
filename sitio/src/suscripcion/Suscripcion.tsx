@@ -11,16 +11,17 @@ import { imprimirFactura, type FacturaVista } from './factura'
 interface Envio { nombre: string; telefono: string; direccion: string; localidad: string; provincia: string; codigoPostal: string; aclaracion: string | null }
 interface Fiscal { nombre: string; docTipo: 'DNI' | 'CUIT'; docNro: string; condicionIva: string }
 interface Pedido {
-  id: string; cantidad: number; total: number; descuentoPct: number; estado: string; creadoEn: string; pagadoEn: string | null; proximoCobro: string | null
+  id: string; cantidad: number; total: number; descuentoPct: number; estado: string; creadoEn: string; sinEnvio: boolean; pagadoEn: string | null; proximoCobro: string | null
   graciaHasta: string | null; envio: Envio | null; despacho: { empresa: string | null; seguimiento: string | null; en: string } | null; entregadoEn: string | null
   licencias: { codigo: string; serie: string | null; estado: string }[]; arrepentimiento: { abierto: boolean; hasta: string | null } | null; puedeBaja: boolean
 }
 interface Estado {
   cliente: { nombre: string | null; mail: string; origen: string; gratisHasta: string | null; suspendido: boolean; fiscal: Fiscal | null; envio: Envio | null }
   terminos: { version: string; pendiente: boolean }
-  acceso: { suspendida: boolean; vencidos: { id: string; nombre: string | null }[]; porCortar: { corteEl: string; equipos: string[] }[] }
+  acceso: { suspendida: boolean; vencidos: { id: string; nombre: string | null }[]; porCortar: { corteEl: string; equipos: string[] }[]; finSinCargo: { fecha: string; equipos: string[] } | null }
   precio: { precioMensual: number; meses: number; precioPeriodo: number; descuentos: DescuentoCantidad[]; maxPorPedido: number; diasArrepentimiento: number }
   pagoDisponible: boolean
+  equiposParaSuscribir: { id: string; nombre: string | null }[]
   pedidos: Pedido[]
   facturas: FacturaVista[]
 }
@@ -61,7 +62,16 @@ export function Suscripcion() {
       <AvisoAcceso e={e} />
       {e.cliente.gratisHasta && <p className="aviso aviso-info">Los equipos que ya tenías siguen sin cargo hasta el {fechaCalendario(e.cliente.gratisHasta)}.</p>}
       {e.terminos.pendiente && !e.pedidos.length && <TerminosNuevos version={e.terminos.version} alAceptar={cargar} />}
-      <AgregarEquipos e={e} alError={t => setMensaje({ tipo: 'error', texto: t })} />
+      {/* Mientras no se pueda pagar desde acá, lo primero es el camino de siempre: vincular el equipo que ya tiene. */}
+      <section className="tarjeta" aria-labelledby="t-vincular" style={e.pagoDisponible ? undefined : { borderColor: 'var(--marca)' }}>
+        <h2 id="t-vincular">¿Ya tenés el equipo en la mano?</h2>
+        <p className="sub">Enchufalo y vinculalo a tu cuenta con el código impreso en el equipo.</p>
+        <a className={`boton${e.pagoDisponible ? '' : ' boton-principal'}`} href="/equipo/agregar">Vincular un equipo</a>
+      </section>
+      {!e.pagoDisponible && <p className="aviso aviso-info">Todavía no se pueden comprar ni suscribir equipos desde acá: estamos terminando de configurar el cobro. Si querés un equipo, respondé cualquier email de Centinela y te ayudamos.</p>}
+      {e.pagoDisponible && e.equiposParaSuscribir.length > 0 && <SuscribirExistentes e={e} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
+      {e.pagoDisponible && <AgregarEquipos e={e} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
+      {e.pedidos.some(p => p.sinEnvio && p.pagadoEn) && !e.cliente.fiscal && <FormFactura alGuardar={async t => { setMensaje({ tipo: 'ok', texto: t }); await cargar() }} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
       {e.pedidos.length > 0 && <h2 style={{ marginTop: 20 }}>Mis pedidos</h2>}
       {e.pedidos.map(p => <PedidoCliente key={p.id} p={p} e={e} alCambiar={async (t) => { setMensaje({ tipo: 'ok', texto: t }); await cargar() }} alError={t => setMensaje({ tipo: 'error', texto: t })} />)}
       {e.facturas.length > 0 && (
@@ -75,7 +85,6 @@ export function Suscripcion() {
           ))}</ul>
         </section>
       )}
-      <p className="sub">¿Ya te llegó el equipo? Enchufalo y vinculalo en la app: <a href="/equipo/agregar">Vincular un equipo</a>.</p>
     </Marco>
   )
 }
@@ -97,6 +106,7 @@ function AvisoAcceso({ e }: { e: Estado }) {
   return (
     <>
       {a.vencidos.length > 0 && <p className="aviso aviso-error">La suscripción de {a.vencidos.map(v => v.nombre ?? v.id).join(', ')} está vencida: no se ven sus datos ni llegan sus avisos. Si el cobro fue rechazado, revisá el medio de pago en Mercado Pago (lo vuelve a intentar solo); si querés volver a contratar, hacé un pedido nuevo abajo.</p>}
+      {a.finSinCargo && <p className="aviso aviso-error">El {fechaCalendario(a.finSinCargo.fecha)} termina el año sin cargo de {a.finSinCargo.equipos.join(', ')}. Suscribilos abajo para que sigan avisando: es sin envío y el año pago empieza cuando termina el sin cargo.</p>}
       {a.porCortar.map((p, i) => <p key={i} className="aviso aviso-error">No pudimos cobrar la suscripción de {p.equipos.join(', ') || 'tus equipos'}: si no se regulariza, el {fechaHora(p.corteEl).slice(0, 10)} se cortan sus avisos y sus datos. Revisá el medio de pago en Mercado Pago.</p>)}
     </>
   )
@@ -152,7 +162,6 @@ function AgregarEquipos({ e, alError }: { e: Estado; alError: (t: string) => voi
         <input id="mp-mail" type="email" value={otroMail} onChange={x => setOtroMail(x.target.value)} placeholder={e.cliente.mail} />
       </details>
       <label className="check"><input type="checkbox" checked={acepto} onChange={x => setAcepto(x.target.checked)} /> <span>Acepto los <a href="/legales/terminos" target="_blank" rel="noopener">términos</a> (comodato, renovación automática, aviso antes del corte, arrepentimiento en {e.precio.diasArrepentimiento} días) y la <a href="/legales/privacidad" target="_blank" rel="noopener">privacidad</a>.</span></label>
-      {!e.pagoDisponible && <p className="aviso aviso-info">Todavía no se puede pagar desde acá: estamos terminando de configurar el cobro.</p>}
       <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={!acepto || ocupado || !e.pagoDisponible} onClick={() => void pagar()}>{ocupado ? 'Yendo a Mercado Pago…' : 'Pagar con Mercado Pago'}</button>
     </section>
   )
@@ -177,13 +186,13 @@ function PedidoCliente({ p, e, alCambiar, alError }: { p: Pedido; e: Estado; alC
   return (
     <section className="tarjeta">
       <div className="fila" style={{ justifyContent: 'space-between' }}>
-        <strong>{p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`} · {pesos(p.total)} por año</strong>
+        <strong>{p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`}{p.sinEnvio ? ' que ya tenías' : ''} · {pesos(p.total)} por año</strong>
         <span className={`etiqueta ${estado[1]}`}>{estado[0]}</span>
       </div>
       <p className="sub chico">Pedido el {fechaHora(p.creadoEn)}{p.pagadoEn ? ` · pagado el ${fechaHora(p.pagadoEn)}` : ''}{p.proximoCobro && p.estado === 'activa' ? ` · se renueva el ${fechaCalendario(p.proximoCobro)}` : ''}</p>
       {p.despacho ? <p>Salió por <strong>{p.despacho.empresa}</strong>, seguimiento <strong>{p.despacho.seguimiento}</strong>{p.entregadoEn ? ' · entregado' : ''}.</p>
         : pagado && p.envio ? <p className="sub">Ya tenemos los datos de envío: te avisamos por email cuando salga.</p> : null}
-      {pagado && (!p.envio || editando) && !p.despacho
+      {p.sinEnvio ? <p className="sub chico">Sin envío: son los equipos que ya tenías.</p> : pagado && (!p.envio || editando) && !p.despacho
         ? <FormEnvio p={p} e={e} alGuardar={async t => { setEditando(false); await alCambiar(t) }} alError={alError} />
         : p.envio && !p.despacho ? <p className="chico">Envío a: {p.envio.nombre}, {p.envio.direccion}, {p.envio.localidad}, {p.envio.provincia} ({p.envio.codigoPostal}). <button type="button" className="boton" onClick={() => setEditando(true)}>Corregir</button></p> : null}
       {p.licencias.length > 0 && (
@@ -243,5 +252,61 @@ function FormEnvio({ p, e, alGuardar, alError }: { p: Pedido; e: Estado; alGuard
       <textarea id={`env-${p.id}-acl`} value={f.aclaracion} onChange={x => setF({ ...f, aclaracion: x.target.value })} maxLength={300} style={{ minHeight: 60 }} />
       <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={ocupado} onClick={() => void guardar()}>Guardar</button>
     </div>
+  )
+}
+
+function SuscribirExistentes({ e, alError }: { e: Estado; alError: (t: string) => void }) {
+  const [elegidos, setElegidos] = useState<string[]>(e.equiposParaSuscribir.map(x => x.id))
+  const [acepto, setAcepto] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const t = elegidos.length ? totalPedido(elegidos.length, e.precio) : null
+  async function pagar() {
+    setOcupado(true)
+    try {
+      const r = await pedirCliente<{ initPoint: string }>('/pedidos', { metodo: 'POST', cuerpo: { cantidad: elegidos.length, equipos: elegidos, terminos: e.terminos.version } })
+      window.location.assign(r.initPoint)
+    } catch (x) {
+      alError(x instanceof Error ? x.message : 'No se pudo iniciar el pago')
+      setOcupado(false)
+    }
+  }
+  return (
+    <section className="tarjeta" aria-labelledby="t-existentes">
+      <h2 id="t-existentes">Suscribir los equipos que ya tenés</h2>
+      <p className="sub">Sin envío ni instalación: siguen funcionando como hasta ahora.{e.cliente.gratisHasta ? ` El año pago empieza el ${fechaCalendario(e.cliente.gratisHasta)}, cuando termina el sin cargo.` : ''}</p>
+      {e.equiposParaSuscribir.map(x => (
+        <label key={x.id} className="check"><input type="checkbox" checked={elegidos.includes(x.id)} onChange={c => setElegidos(c.target.checked ? [...elegidos, x.id] : elegidos.filter(y => y !== x.id))} /> {x.nombre ? `${x.nombre} (${x.id})` : x.id}</label>
+      ))}
+      {t && <p>Total por año: <span className="total-grande">{pesos(t.total)}</span>{t.descuento > 0 && <span className="sub chico"> ({pesos(t.subtotal)} − {t.descuentoPct} %)</span>}</p>}
+      <label className="check"><input type="checkbox" checked={acepto} onChange={x => setAcepto(x.target.checked)} /> <span>Acepto los <a href="/legales/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/legales/privacidad" target="_blank" rel="noopener">privacidad</a>.</span></label>
+      <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={!acepto || ocupado || !elegidos.length} onClick={() => void pagar()}>{ocupado ? 'Yendo a Mercado Pago…' : 'Pagar con Mercado Pago'}</button>
+    </section>
+  )
+}
+
+function FormFactura({ alGuardar, alError }: { alGuardar: (t: string) => Promise<void>; alError: (t: string) => void }) {
+  const [f, setF] = useState({ nombre: '', docTipo: 'DNI', docNro: '', condicionIva: 'CONSUMIDOR_FINAL' })
+  const [ocupado, setOcupado] = useState(false)
+  async function guardar() {
+    setOcupado(true)
+    try {
+      await pedirCliente('/factura', { metodo: 'PUT', cuerpo: { ...f, condicionIva: f.docTipo === 'DNI' ? 'CONSUMIDOR_FINAL' : f.condicionIva } })
+      await alGuardar('Datos de factura guardados.')
+    } catch (x) { alError(x instanceof Error ? x.message : 'No se pudo guardar') } finally { setOcupado(false) }
+  }
+  return (
+    <section className="tarjeta">
+      <h2>Datos de factura</h2>
+      <div className="grilla-campos">
+        <div><label htmlFor="fac-nombre">Nombre y apellido o razón social</label><input id="fac-nombre" value={f.nombre} onChange={x => setF({ ...f, nombre: x.target.value })} /></div>
+        <div><label htmlFor="fac-doc">DNI o CUIT</label><select id="fac-doc" value={f.docTipo} onChange={x => setF({ ...f, docTipo: x.target.value })}><option value="DNI">DNI</option><option value="CUIT">CUIT</option></select></div>
+        <div><label htmlFor="fac-nro">Número</label><input id="fac-nro" inputMode="numeric" value={f.docNro} onChange={x => setF({ ...f, docNro: x.target.value })} /></div>
+        {f.docTipo === 'CUIT' && <div><label htmlFor="fac-iva">Condición frente al IVA</label>
+          <select id="fac-iva" value={f.condicionIva} onChange={x => setF({ ...f, condicionIva: x.target.value })}>
+            <option value="CONSUMIDOR_FINAL">Elegí…</option><option value="RESPONSABLE_INSCRIPTO">Responsable inscripto</option><option value="MONOTRIBUTO">Monotributo</option><option value="EXENTO">Exento</option>
+          </select></div>}
+      </div>
+      <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={ocupado} onClick={() => void guardar()}>Guardar</button>
+    </section>
   )
 }

@@ -14,7 +14,7 @@ import type { Contexto } from '../contexto'
 import { registrarBitacora } from '../lib/bitacora'
 import { filas, transaccion, una } from '../lib/db'
 import { AppError } from '../lib/errores'
-import { ahora, desdeAhora, fechaBsAs, formatearFecha, formatearPesos, hoyBsAs, instanteDeISO, sumarDiasFecha, sumarMesesFecha } from '../lib/fecha'
+import { ahora, desdeAhora, fechaBsAs, formatearFecha, formatearPesos, hoyBsAs, inicioDelDiaBsAs, instanteDeISO, sumarDiasFecha, sumarMesesFecha } from '../lib/fecha'
 import { leerParametro } from '../lib/parametros'
 import { esCuitValida, normalizarCuit } from '../lib/arca'
 import type { DatosEnvio, DatosFiscales, FilaCliente } from './clientes'
@@ -25,7 +25,7 @@ import { crearLicencias, serieNormalizada } from './licencias'
 import { esCancelada } from './mercadopago'
 import { cancelarSuscripcionMP } from './pendientesMP'
 import { claveSuspension, sincronizarMP } from './suspensionMP'
-import { descuentoPara, totalPedido } from './precio'
+import { avisoFinSinCargo, descuentoPara, totalPedido } from './precio'
 import { enviarAviso } from '../avisos/avisos'
 
 export type EstadoPedido = 'pendiente_pago' | 'activa' | 'pago_rechazado' | 'cortada' | 'suspendida' | 'cancelada' | 'abandonado'
@@ -38,7 +38,8 @@ export interface FilaPedido {
   mp_pendiente: 'pausar' | 'reanudar' | null; mp_pendiente_clave: string | null; mp_pendiente_error: string | null; mp_pendiente_intentos: number
   mp_pendiente_desde: Date | null; mp_pausada_en: Date | null
   envio: DatosEnvio | null; envio_cargado_en: Date | null; empresa_envio: string | null; seguimiento: string | null
-  despachado_en: Date | null; aviso_despacho_en: Date | null; entregado_en: Date | null; recordatorio_corte_en: Date | null; creado_en: Date
+  despachado_en: Date | null; aviso_despacho_en: Date | null; entregado_en: Date | null; recordatorio_corte_en: Date | null
+  sin_envio: boolean; equipos_existentes: string[] | null; creado_en: Date
 }
 
 /**
@@ -97,9 +98,16 @@ export function separarEnvio(d: DatosEnvioForm): { fiscal: DatosFiscales; envio:
  * Un pedido nuevo: su suscripción anual en Mercado Pago (pendiente hasta que el cliente la autorice en el checkout).
  * La pendiente de un pedido anterior sin pagar del mismo cliente se cancela (E10, 6).
  */
-export async function iniciarPedido(ctx: Contexto, c: FilaCliente, d: { cantidad: number; terminos: string; email: string | null; ip: string | null }): Promise<{ pedidoId: string; initPoint: string }> {
+export async function iniciarPedido(ctx: Contexto, c: FilaCliente, d: { cantidad: number; terminos: string; email: string | null; ip: string | null; equipos?: string[] }): Promise<{ pedidoId: string; initPoint: string }> {
   const [comercial, legales] = await Promise.all([leerParametro(ctx.db, 'comercial'), leerParametro(ctx.db, 'legales')])
   if (d.terminos !== legales.version) throw new AppError(409, 'Hay una versión más nueva de los términos: recargá la página.', 'terminos_viejos')
+  // Suscribir equipos que ya tiene (sin envío): tienen que ser suyos, sin licencia y no estar en otro pedido.
+  const equipos = d.equipos?.length ? [...new Set(d.equipos.map(serieNormalizada))] : null
+  if (equipos) {
+    const libres = new Set((await equiposParaSuscribir(ctx, c)).map(e => serieNormalizada(e.id)))
+    if (!equipos.every(e => libres.has(e))) throw new AppError(409, 'Alguno de esos equipos ya tiene suscripción o no es tuyo. Recargá la página.')
+    d = { ...d, cantidad: equipos.length }
+  }
   if (d.cantidad > comercial.maxPorPedido) throw new AppError(400, `Por pedido, hasta ${comercial.maxPorPedido} equipos. Para más, escribinos.`)
   if (c.suspendido_en) throw new AppError(409, 'Tu cuenta está suspendida: escribinos para resolverlo.', 'cliente_suspendido')
   const mp = await exigirMP(ctx)
@@ -110,17 +118,17 @@ export async function iniciarPedido(ctx: Contexto, c: FilaCliente, d: { cantidad
   }
   const anteriores = await filas<FilaPedido>(ctx.db, "SELECT * FROM pedidos WHERE cliente_id = $1 AND estado = 'pendiente_pago'", [c.id])
   const pedido = (await una<FilaPedido>(ctx.db,
-    `INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, descuento_pct, total, email_pago, terminos_version)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [c.id, d.cantidad, comercial.precioMensual, comercial.meses, t.descuentoPct, t.total, d.email ?? c.mail, legales.version]))!
+    `INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, descuento_pct, total, email_pago, terminos_version, sin_envio, equipos_existentes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+    [c.id, d.cantidad, comercial.precioMensual, comercial.meses, t.descuentoPct, t.total, d.email ?? c.mail, legales.version, !!equipos, equipos ? JSON.stringify(equipos) : null]))!
   const anual = comercial.meses === 12
   const r = await mp.crearSuscripcion({
     referencia: pedido.id, email: d.email ?? c.mail, monto: t.total, moneda: 'ARS', frecuenciaMeses: comercial.meses,
-    motivo: `Centinela: ${d.cantidad === 1 ? '1 equipo' : `${d.cantidad} equipos`} (suscripción ${anual ? 'anual' : `cada ${comercial.meses} meses`})`,
+    motivo: `Centinela: ${d.cantidad === 1 ? '1 equipo' : `${d.cantidad} equipos`}${equipos ? ' que ya tenés' : ''} (suscripción ${anual ? 'anual' : `cada ${comercial.meses} meses`})`,
     volverA: volverA(ctx, pedido.id), intento: pedido.id,
   })
   await ctx.db.query('UPDATE pedidos SET preapproval_id = $2 WHERE id = $1', [pedido.id, r.id])
-  await registrarBitacora(ctx.db, { accion: 'pedido_iniciado', entidad: 'pedido', entidadId: pedido.id, detalle: { cliente: c.id, cantidad: d.cantidad, total: t.total, descuentoPct: t.descuentoPct, preapprovalId: r.id }, ip: d.ip })
+  await registrarBitacora(ctx.db, { accion: 'pedido_iniciado', entidad: 'pedido', entidadId: pedido.id, detalle: { cliente: c.id, cantidad: d.cantidad, total: t.total, descuentoPct: t.descuentoPct, preapprovalId: r.id, ...(equipos ? { sinEnvio: equipos } : {}) }, ip: d.ip })
   for (const a of anteriores) {
     if (!a.preapproval_id) { await ctx.db.query("UPDATE pedidos SET estado = 'abandonado' WHERE id = $1 AND estado = 'pendiente_pago'", [a.id]); continue }
     await cancelarSuscripcionMP(ctx, { preapprovalId: a.preapproval_id, pedidoId: a.id, motivo: 'reemplazada', soloPendiente: true, ip: d.ip })
@@ -201,7 +209,12 @@ export async function registrarCobro(ctx: Contexto, p: FilaPedido, pago: { pagoI
     // Si el pedido llegó a cortarse, el período nuevo empieza hoy: los días sin pago quedan ocultos (decisión del 04/12).
     const ultimo = await una<{ periodo_hasta: string }>(tx, 'SELECT periodo_hasta FROM cobros WHERE pedido_id = $1 ORDER BY periodo_hasta DESC LIMIT 1', [p.id])
     const actual = await una<{ estado: EstadoPedido }>(tx, 'SELECT estado FROM pedidos WHERE id = $1', [p.id])
-    const desde = ultimo && actual?.estado !== 'cortada' ? sumarDiasFecha(ultimo.periodo_hasta, 1) : hoyBsAs()
+    let desde = ultimo && actual?.estado !== 'cortada' ? sumarDiasFecha(ultimo.periodo_hasta, 1) : hoyBsAs()
+    // Equipos de antes, suscriptos sin envío antes de que termine su año sin cargo: el año pago empieza al terminar.
+    if (!ultimo && p.sin_envio) {
+      const g = await una<{ gratis_hasta: string | null }>(tx, 'SELECT gratis_hasta FROM clientes WHERE id = $1', [p.cliente_id])
+      if (g?.gratis_hasta && g.gratis_hasta > desde) desde = g.gratis_hasta
+    }
     const hasta = sumarDiasFecha(sumarMesesFecha(desde, p.meses), -1)
     const c = await una<{ id: string }>(tx,
       `INSERT INTO cobros (pedido_id, cliente_id, mp_pago_id, monto, cantidad, periodo_desde, periodo_hasta)
@@ -232,7 +245,18 @@ export async function registrarCobro(ctx: Contexto, p: FilaPedido, pago: { pagoI
   await facturarCobro(ctx, cobro.id, { horasEspera: comercial.horasEsperaDatosFactura })
   if (p.estado === 'cortada') await registrarBitacora(ctx.db, { accion: 'pedido_reactivado_por_pago', entidad: 'pedido', entidadId: p.id })
   if (cliente.prueba) return
-  if (primero) {
+  if (primero && p.sin_envio) {
+    await enviarAlCliente(ctx, cliente.mail, {
+      asunto: 'Centinela: tus equipos siguen andando', titulo: 'Tus equipos quedaron suscriptos',
+      texto: `Recibimos el pago de ${p.cantidad === 1 ? '1 equipo que ya tenías' : `${p.cantidad} equipos que ya tenías`} (${formatearPesos(Number(p.total))} por año). Siguen funcionando sin cortes: el año pago va del ${formatearFecha(cobro.desde)} al ${formatearFecha(cobro.hasta)}. No hay nada que enviar ni que instalar.`,
+      boton: { texto: 'Ver mi suscripción', ruta: '/suscripcion' },
+    }).catch(err => ctx.log.warn({ err }, 'No se pudo avisar el pago al cliente'))
+    await avisarSuperadmin(ctx, {
+      asunto: `Centinela: suscribió ${p.cantidad === 1 ? '1 equipo que ya tenía' : `${p.cantidad} equipos que ya tenía`}`, titulo: 'Suscripción de equipos existentes',
+      texto: `${[cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || cliente.mail} pagó ${formatearPesos(Number(p.total))}. Sin envío.`,
+      boton: { texto: 'Abrir la ficha', ruta: `/admin/clientes/${p.cliente_id}` },
+    })
+  } else if (primero) {
     await enviarAlCliente(ctx, cliente.mail, {
       asunto: 'Centinela: recibimos tu pago', titulo: 'Recibimos tu pago',
       texto: `Tu suscripción por ${p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`} está activa (${formatearPesos(Number(p.total))} por año, hasta el ${formatearFecha(cobro.hasta)}; se renueva sola y te avisamos antes).${p.envio ? '' : '\n\nFalta un paso: cargá los datos de envío y de factura para que te mandemos el equipo.'}`,
@@ -291,6 +315,25 @@ export async function guardarEnvio(ctx: Contexto, pedidoId: string, clienteId: s
   }
 }
 
+/** Pedidos sin envío (equipos que ya tenía): solo los datos de factura. */
+export const facturaSchema = z.object({
+  nombre: textoCorto('el nombre o la razón social', 120),
+  docTipo: z.enum(['DNI', 'CUIT'], { error: 'Elegí DNI o CUIT' }),
+  docNro: z.string({ error: 'Completá el DNI o CUIT' }).trim().transform(normalizarCuit),
+  condicionIva: z.enum(['RESPONSABLE_INSCRIPTO', 'MONOTRIBUTO', 'EXENTO', 'CONSUMIDOR_FINAL']).default('CONSUMIDOR_FINAL'),
+}).superRefine((d, c) => {
+  if (d.docTipo === 'DNI' && !/^\d{7,8}$/.test(d.docNro)) c.addIssue({ code: 'custom', path: ['docNro'], message: 'El DNI tiene 7 u 8 números' })
+  if (d.docTipo === 'CUIT' && !esCuitValida(d.docNro)) c.addIssue({ code: 'custom', path: ['docNro'], message: 'Revisá la CUIT: no es válida' })
+  if (d.docTipo === 'CUIT' && d.condicionIva === 'CONSUMIDOR_FINAL') c.addIssue({ code: 'custom', path: ['condicionIva'], message: 'Con CUIT, elegí la condición frente al IVA' })
+})
+
+export async function guardarFactura(ctx: Contexto, clienteId: string, d: z.infer<typeof facturaSchema>, ip: string | null): Promise<void> {
+  const fiscal: DatosFiscales = { nombre: d.nombre, docTipo: d.docTipo, docNro: d.docNro, condicionIva: d.docTipo === 'DNI' ? 'CONSUMIDOR_FINAL' : d.condicionIva }
+  await ctx.db.query('UPDATE clientes SET fiscal = $2 WHERE id = $1', [clienteId, JSON.stringify(fiscal)])
+  await registrarBitacora(ctx.db, { accion: 'datos_factura_cargados', entidad: 'cliente', entidadId: clienteId, ip, detalle: { docTipo: fiscal.docTipo, condicionIva: fiscal.condicionIva } })
+  await completarDatosFactura(ctx, { clienteId })
+}
+
 // ─── 4. Despacho (Eric) ───────────────────────────────────────────────────────────────────────────────────────
 
 export const despachoSchema = z.object({
@@ -341,6 +384,60 @@ export async function avisarDespacho(ctx: Contexto, pedidoId: string): Promise<v
   })
   await ctx.db.query('UPDATE pedidos SET aviso_despacho_en = now() WHERE id = $1', [p.id])
   await registrarBitacora(ctx.db, { accion: 'despacho_avisado', entidad: 'pedido', entidadId: p.id, detalle: { seguimiento: p.seguimiento } })
+}
+
+// ─── Equipos que el cliente ya tenía (fin del año sin cargo) ──────────────────────────────────────────────────
+
+/** Los equipos propios del cliente (lo último que se vio en Telemet) sin licencia ni pedido en curso: se pueden suscribir sin envío. */
+export async function equiposParaSuscribir(ctx: Contexto, c: Pick<FilaCliente, 'id' | 'equipos_telemet'>): Promise<{ id: string; nombre: string | null }[]> {
+  const ocupados = new Set((await filas<{ id: string }>(ctx.db,
+    `SELECT upper(serie) AS id FROM licencias WHERE estado <> 'baja' AND serie IS NOT NULL
+     UNION SELECT upper(jsonb_array_elements_text(equipos_existentes)) FROM pedidos WHERE cliente_id = $1 AND estado = 'pendiente_pago' AND equipos_existentes IS NOT NULL`,
+    [c.id])).map(x => x.id))
+  return c.equipos_telemet.filter(e => e.rol !== 'compartido' && !ocupados.has(serieNormalizada(e.id))).map(e => ({ id: e.id, nombre: e.nombre }))
+}
+
+/**
+ * Avisos del fin del año sin cargo (30, 7 y 1 días antes, configurable), por email y WhatsApp, nombrando los equipos que
+ * se cortarían y con el camino para suscribirlos sin envío. Nunca se corta sin avisar: si el primer aviso sale con
+ * menos de diasMinimosAviso días (el cliente se identificó tarde, o se cambió la fecha), el año sin cargo se estira
+ * hasta cumplirlos, con bitácora.
+ */
+export async function avisarFinSinCargo(ctx: Contexto): Promise<number> {
+  const { avisosFinSinCargo, diasMinimosAviso } = await leerParametro(ctx.db, 'comercial')
+  const maximo = Math.max(...avisosFinSinCargo, diasMinimosAviso)
+  const hoy = hoyBsAs()
+  const candidatos = await filas<FilaCliente & { aviso_fin_gratis_dias: number | null }>(ctx.db,
+    `SELECT * FROM clientes WHERE eliminado_en IS NULL AND gratis_hasta IS NOT NULL AND gratis_hasta > $1 AND gratis_hasta <= $2`,
+    [hoy, sumarDiasFecha(hoy, maximo)])
+  let enviados = 0
+  for (const c of candidatos) {
+    const equipos = await equiposParaSuscribir(ctx, c)
+    if (!equipos.length) continue
+    let fin = c.gratis_hasta!
+    // Primer aviso con poco margen: se estira el año sin cargo para que haya al menos diasMinimosAviso días.
+    if (c.aviso_fin_gratis_dias === null && fin < sumarDiasFecha(hoy, diasMinimosAviso)) {
+      const nuevo = sumarDiasFecha(hoy, diasMinimosAviso)
+      await ctx.db.query('UPDATE clientes SET gratis_hasta = $2 WHERE id = $1', [c.id, nuevo])
+      await registrarBitacora(ctx.db, { accion: 'sin_cargo_estirado', entidad: 'cliente', entidadId: c.id, detalle: { antes: fin, despues: nuevo, motivo: 'aviso_minimo' } })
+      fin = nuevo
+    }
+    const dias = Math.round((inicioDelDiaBsAs(fin).getTime() - inicioDelDiaBsAs(hoy).getTime()) / 86_400_000)
+    const toca = avisoFinSinCargo(dias, avisosFinSinCargo, c.aviso_fin_gratis_dias)
+    if (toca === null) continue
+    await ctx.db.query('UPDATE clientes SET aviso_fin_gratis_dias = $2 WHERE id = $1', [c.id, toca])
+    await registrarBitacora(ctx.db, { accion: 'fin_sin_cargo_avisado', entidad: 'cliente', entidadId: c.id, detalle: { fin, dias, equipos: equipos.map(e => e.id) } })
+    enviados++
+    if (c.prueba) continue
+    const lista = equipos.map(e => (e.nombre ? `${e.nombre} (${e.id})` : e.id)).join(', ')
+    await enviarAviso(ctx, {
+      tipo: 'cuenta', mail: c.mail, telefono: telefonoDe(c), canales: ['email', 'whatsapp'], entidad: { tipo: 'cliente', id: c.id },
+      asunto: `Centinela: el ${formatearFecha(fin)} termina el año sin cargo`, titulo: 'Termina tu año sin cargo',
+      texto: `El ${formatearFecha(fin)} termina el año sin cargo de ${lista}. Desde ese día, si no están suscriptos, se cortan sus avisos y el acceso a sus datos.\n\nPara que sigan andando, suscribilos desde Mi suscripción: es sin envío (son los que ya tenés) y el año pago empieza cuando termina el sin cargo.`,
+      boton: { texto: 'Suscribir mis equipos', ruta: '/suscripcion' },
+    })
+  }
+  return enviados
 }
 
 // ─── Quitar un equipo de un pedido de varios ──────────────────────────────────────────────────────────────────

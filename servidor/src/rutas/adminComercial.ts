@@ -59,7 +59,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
         (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.estado NOT IN ('abandonado', 'cancelada')) AS pedidos_vivos,
         (SELECT count(*) FROM licencias l WHERE l.cliente_id = c.id AND l.estado <> 'baja') AS equipos,
         (SELECT count(*) FROM licencias l WHERE l.cliente_id = c.id AND l.estado = 'activa') AS activas,
-        (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.pagado_en IS NOT NULL AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) AS por_despachar,
+        (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.pagado_en IS NOT NULL AND NOT p.sin_envio AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) AS por_despachar,
         (SELECT COALESCE(sum(monto), 0) FROM cobros co WHERE co.cliente_id = c.id AND co.devuelto_en IS NULL) AS cobrado,
         (SELECT min(proximo_cobro) FROM pedidos p WHERE p.cliente_id = c.id AND p.estado = 'activa') AS proximo,
         (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.estado = 'pago_rechazado') AS rechazados,

@@ -6,7 +6,7 @@ import type { Contexto } from '../contexto'
 import { reintentarSolicitudes } from './bajas'
 import { reintentarFacturas } from './facturas'
 import { barrerPendientesMP } from './pendientesMP'
-import { avisarRenovaciones, cerrarLicenciasVencidas, cortarVencidos, recordarCortes } from './pedidos'
+import { avisarFinSinCargo, avisarRenovaciones, cerrarLicenciasVencidas, cortarVencidos, recordarCortes } from './pedidos'
 import { reintentarSincronizacionesMP } from './suspensionMP'
 
 export async function tareasComerciales(ctx: Contexto): Promise<void> {
@@ -14,6 +14,7 @@ export async function tareasComerciales(ctx: Contexto): Promise<void> {
     ['recordatorio del corte', () => recordarCortes(ctx)],
     ['corte por falta de pago', () => cortarVencidos(ctx)],
     ['aviso de renovación', () => avisarRenovaciones(ctx)],
+    ['aviso del fin del año sin cargo', () => avisarFinSinCargo(ctx)],
     ['facturas', () => reintentarFacturas(ctx)],
     ['Mercado Pago pendiente', () => reintentarSincronizacionesMP(ctx)],
     ['bajas', () => reintentarSolicitudes(ctx)],

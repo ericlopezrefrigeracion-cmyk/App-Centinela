@@ -35,6 +35,8 @@ export interface DatosLicencia {
   pedidoEstado: string
   /** Fechas de calendario "AAAA-MM-DD" de los cobros sin devolver. */
   cobros: { desde: string; hasta: string }[]
+  /** Un equipo que el cliente ya tenía, suscripto sin envío: además se ve todo lo de su año sin cargo. */
+  sinEnvio?: boolean
 }
 
 /** Resta los intervalos ocultos a una lista de períodos. */
@@ -71,6 +73,9 @@ export function vigenciaDeEquipo(d: {
       .sort((a, b) => a.desde - b.desde)
     const abierta = ['activa', 'pago_rechazado', 'suspendida'].includes(d.licencia.pedidoEstado)
     if (abierta && periodos.length) periodos[periodos.length - 1] = { ...periodos[periodos.length - 1]!, hasta: Infinity }
+    // Equipo de antes suscripto sin envío: su año sin cargo (y lo anterior) sigue a la vista y vigente hasta que empieza
+    // el período pago.
+    if (d.licencia.sinEnvio && d.gratisHasta) periodos.unshift({ desde: -Infinity, hasta: inicioDelDiaBsAs(d.gratisHasta).getTime() })
     // Cortado por falta de pago: no vigente aunque un período cobrado llegue hasta hoy (lo que manda es el corte).
     const enCurso = d.licencia.pedidoEstado !== 'cortada' && periodos.some(p => d.ahoraMs >= p.desde && d.ahoraMs < p.hasta)
     motivo = !enCurso ? (['cancelada', 'abandonado'].includes(d.licencia.pedidoEstado) ? 'baja' : 'vencido')
@@ -124,8 +129,8 @@ export const idEquipo = (id: unknown) => serieNormalizada(String(id ?? ''))
 export async function vigencias(ctx: Contexto, c: FilaCliente, equipos: { id: string; rol: string | null }[]): Promise<Map<string, VigenciaEquipo>> {
   const ids = [...new Set(equipos.map(e => idEquipo(e.id)))]
   const [licencias, cambios] = await Promise.all([
-    ids.length ? filas<{ serie: string | null; telemet_equipo_id: string | null; pedido_id: string; estado: string }>(ctx.db,
-      `SELECT l.serie, l.telemet_equipo_id, l.pedido_id, p.estado FROM licencias l JOIN pedidos p ON p.id = l.pedido_id
+    ids.length ? filas<{ serie: string | null; telemet_equipo_id: string | null; pedido_id: string; estado: string; sin_envio: boolean }>(ctx.db,
+      `SELECT l.serie, l.telemet_equipo_id, l.pedido_id, p.estado, p.sin_envio FROM licencias l JOIN pedidos p ON p.id = l.pedido_id
        WHERE l.estado <> 'baja' AND (upper(l.serie) = ANY($1::text[]) OR upper(l.telemet_equipo_id) = ANY($1::text[]))`, [ids]) : Promise.resolve([]),
     filas<{ estado: 'activo' | 'suspendido'; creado_en: Date }>(ctx.db, 'SELECT estado, creado_en FROM cambios_telemet WHERE cliente_id = $1 ORDER BY creado_en', [c.id]),
   ])
@@ -140,7 +145,7 @@ export async function vigencias(ctx: Contexto, c: FilaCliente, equipos: { id: st
     const id = idEquipo(e.id)
     const l = licencias.find(x => (x.serie && idEquipo(x.serie) === id) || (x.telemet_equipo_id && idEquipo(x.telemet_equipo_id) === id))
     out.set(id, vigenciaDeEquipo({
-      licencia: l ? { pedidoId: l.pedido_id, pedidoEstado: l.estado, cobros: cobros.filter(x => x.pedido_id === l.pedido_id).map(x => ({ desde: x.periodo_desde, hasta: x.periodo_hasta })) } : null,
+      licencia: l ? { pedidoId: l.pedido_id, pedidoEstado: l.estado, sinEnvio: l.sin_envio, cobros: cobros.filter(x => x.pedido_id === l.pedido_id).map(x => ({ desde: x.periodo_desde, hasta: x.periodo_hasta })) } : null,
       gratisHasta: c.gratis_hasta, rol: e.rol, suspendida: !!c.suspendido_en, ocultosCuenta, ahoraMs,
     }))
   }

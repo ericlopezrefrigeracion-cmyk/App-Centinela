@@ -135,3 +135,11 @@ No se espera a Telemet.
    - **Lo que no cierra:** el cliente sigue teniendo su token de Telemet; quien lo use contra `api.telemet.com.ar` a
      mano puede saltear el proxy. Lo cierra Telemet (que acepte pedidos de la app solo desde el servidor de Eric, o
      que suspenda cuentas por `PUT /integracion/clientes/{id}/estado`).
+
+## Verificación del 08/12/2026 (coordinador): sin Mercado Pago cargado y fin del año sin cargo
+
+- Mientras Mercado Pago no esté cargado, "Agregar" lleva a `/suscripcion`, que muestra primero vincular un equipo (el
+  camino de siempre) y un mensaje claro; no hay botón de pago.
+- El fin del año sin cargo no corta a nadie sin aviso: avisos 30, 7 y 1 días antes (email y WhatsApp) con los equipos;
+  al menos 7 días de aviso siempre (se estira solo); los equipos de antes se suscriben sin envío y su año pago empieza
+  cuando termina el sin cargo.

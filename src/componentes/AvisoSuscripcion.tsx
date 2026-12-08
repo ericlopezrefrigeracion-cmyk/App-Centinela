@@ -15,6 +15,7 @@ interface Resumen {
   suspendida: boolean;
   vencidos: { id: string; nombre: string | null; motivo: string }[];
   porCortar: { corteEl: string; equipos: string[] }[];
+  finSinCargo: { fecha: string; equipos: string[] } | null;
   terminos: string | null;
 }
 
@@ -42,7 +43,8 @@ export function AvisoSuscripcion() {
   const texto = r.suspendida ? 'Tu cuenta está suspendida: escribinos para resolverlo.'
     : r.vencidos.length ? `La suscripción de ${nombres(r.vencidos.map((v) => v.nombre ?? v.id))} está vencida: no se ven sus datos ni llegan sus avisos.`
       : r.porCortar.length ? `No pudimos cobrar la suscripción de ${nombres(r.porCortar.flatMap((p) => p.equipos)) || 'tus equipos'}: el ${formatFecha(r.porCortar[0]!.corteEl)} se cortan sus avisos y sus datos.`
-        : null;
+        : r.finSinCargo ? `El ${formatFecha(`${r.finSinCargo.fecha}T12:00:00-03:00`)} termina el año sin cargo de ${nombres(r.finSinCargo.equipos)}: suscribilos para que sigan avisando (sin envío).`
+          : null;
 
   async function aceptar() {
     if (!r?.terminos) return;
@@ -60,7 +62,7 @@ export function AvisoSuscripcion() {
       {texto && (
         <div role="status" style={{ backgroundColor: r.suspendida || r.vencidos.length ? C.rojoFondo : C.ambarFondo, color: C.text, padding: Spacing.md, display: 'flex', flexWrap: 'wrap', gap: Spacing.sm, alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: FontSizes.md, flex: '1 1 240px' }}>{texto}</span>
-          <Boton variante="primario" onPress={() => window.location.assign(URL_SUSCRIPCION)}>{r.suspendida ? 'Ver mi suscripción' : 'Pagar'}</Boton>
+          <Boton variante="primario" onPress={() => window.location.assign(URL_SUSCRIPCION)}>{r.suspendida ? 'Ver mi suscripción' : r.vencidos.length || r.porCortar.length ? 'Pagar' : 'Suscribir'}</Boton>
         </div>
       )}
       {r.terminos && (
