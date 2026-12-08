@@ -18,9 +18,10 @@ const telemet = (async (url: string | URL | Request, init?: RequestInit) => {
   const u = new URL(String(url))
   const auth = new Headers(init?.headers).get('authorization')
   llamadas.push({ url: u.pathname + u.search, metodo: init?.method ?? 'GET', auth, cuerpo: typeof init?.body === 'string' ? init.body : null })
-  if (auth !== `Bearer ${TOKEN}`) return new Response('{"detail":"Token inválido"}', { status: 401 })
   const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } })
   const p = u.pathname
+  if (p === '/auth/login') return json({ token: { access_token: 'x', refresh_token: 'y' } })
+  if (auth !== `Bearer ${TOKEN}`) return new Response('{"detail":"Token inválido"}', { status: 401 })
   if (p === '/app/perfil') return json({ mail: 'pro@prueba.com', nombre: 'Pro' })
   if (p === '/app/equipos') {
     return json([

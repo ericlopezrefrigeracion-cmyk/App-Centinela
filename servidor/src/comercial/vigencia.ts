@@ -71,7 +71,8 @@ export function vigenciaDeEquipo(d: {
       .sort((a, b) => a.desde - b.desde)
     const abierta = ['activa', 'pago_rechazado', 'suspendida'].includes(d.licencia.pedidoEstado)
     if (abierta && periodos.length) periodos[periodos.length - 1] = { ...periodos[periodos.length - 1]!, hasta: Infinity }
-    const enCurso = periodos.some(p => d.ahoraMs >= p.desde && d.ahoraMs < p.hasta)
+    // Cortado por falta de pago: no vigente aunque un período cobrado llegue hasta hoy (lo que manda es el corte).
+    const enCurso = d.licencia.pedidoEstado !== 'cortada' && periodos.some(p => d.ahoraMs >= p.desde && d.ahoraMs < p.hasta)
     motivo = !enCurso ? (['cancelada', 'abandonado'].includes(d.licencia.pedidoEstado) ? 'baja' : 'vencido')
       : d.licencia.pedidoEstado === 'pago_rechazado' ? 'gracia' : 'pagado'
   } else if (d.gratisHasta) {
