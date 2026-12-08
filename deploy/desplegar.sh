@@ -53,6 +53,9 @@ docker compose run --rm --no-deps -T api node dist/seed.js
 
 echo "== API"
 mkdir -p /var/log/centinela/nginx
+# La web publicada (B6): la primera vez arma publicado/actual con la dist/ de antes, así nginx y la API la tienen
+# montada desde ya; la versión nueva la publica el workflow de una vez (deploy/publicar-web.sh).
+bash /opt/centinela/deploy/publicar-web.sh iniciar
 # La carpeta del monitor (la API la monta solo lectura para la pestaña Servidor): tiene que existir antes de levantarla.
 mkdir -p /var/lib/centinela-monitor
 docker compose up -d api

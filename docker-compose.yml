@@ -25,7 +25,9 @@ services:
       - "443:443"
     volumes:
       - ./nginx:/etc/nginx/centinela:ro
-      - ./dist:/var/www/html:ro
+      # La web publicada de una vez (ESTANDARES B6, deploy/publicar-web.sh): versiones/<sha> y el enlace actual, que
+      # nginx sigue en cada pedido (root /var/www/publicado/actual).
+      - ./publicado:/var/www/publicado:ro
       - certbot_data:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
       # El log de accesos queda en el host (ESTANDARES.md F13 e): sobrevive a los deploys; rota cada semana.
@@ -72,9 +74,9 @@ services:
       TZ: America/Argentina/Buenos_Aires
       # Lo publicado del sitio (la misma dist/ que sirve nginx): la API sirve /martin para poner la cookie del primer
       # contacto al llegar desde un anuncio (ESTANDARES F15).
-      SITIO_DIR: /var/www/sitio
+      SITIO_DIR: /var/www/publicado/actual
     volumes:
-      - ./dist:/var/www/sitio:ro
+      - ./publicado:/var/www/publicado:ro
       # La foto del host que deja deploy/monitor.sh cada 5 minutos (certificado, actualizaciones, swap y backups), solo
       # lectura: la pestaña Servidor del superadmin (ESTANDARES D3) la lee de ahí (ESTADO_HOST).
       - /var/lib/centinela-monitor:/var/lib/centinela-monitor:ro

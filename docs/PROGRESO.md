@@ -41,6 +41,23 @@ Centinela en `servidor/src/lib/legibleCentinela.ts`. Tests: `servidor/test/legib
   `/api/marca` (sin lema, el nombre): `/llms.txt` 200 + text/plain + el lema, `.txt` y `.png` inexistentes 404 y el grupo
   de IA en robots.txt; además, sin `$` + número en el `/llms.txt` y `Allow: /martin` en robots.
 
+## Web publicada de una vez (B6, 08/12/2026)
+
+Decisión de Eric: que la web no se vea nunca a medio actualizar, como en ClimaDesk y Ticketya. Antes el workflow copiaba
+`dist/` con scp encima de lo que se estaba sirviendo. Ahora (`deploy/publicar-web.sh`, adaptado del `publicar-web.sh`
+de ClimaDesk): el CI sube un `web.tgz` a `/opt/centinela/publicar/`; el script lo arma en
+`/opt/centinela/publicado/versiones/<sha>`, verifica que estén todas las páginas (app, `/demo`, `/martin` y su
+plantilla, `/admin`, `/suscripcion`, `/legales/terminos` y `/privacidad`, `robots.txt`), suma los archivos con hash de
+la versión anterior de hasta 30 días (una pestaña abierta con la versión vieja puede pedirlos) y cambia el enlace
+simbólico relativo `publicado/actual` con un rename atómico. Como en Centinela nginx corre en Docker, se monta la
+carpeta de arriba (`./publicado:/var/www/publicado:ro`, `root /var/www/publicado/actual`), igual que ClimaDesk monta
+`/var/www/climadesk`; la API (que sirve `/martin` y `/llms.txt` desde lo publicado) monta lo mismo con
+`SITIO_DIR=/var/www/publicado/actual`. Los dos siguen el enlace en cada pedido: no hace falta reiniciar nada. Si la
+verificación en el dominio falla, el paso siguiente corre `publicar-web.sh volver <sha>` y vuelve la versión anterior.
+Quedan las tres últimas versiones. La primera vez, `desplegar.sh` corre `publicar-web.sh iniciar` (arma la versión
+"inicial" con la `dist/` de antes, así nadie queda sin sitio entre el cambio del compose y la primera publicación); la
+`dist/` vieja, con los restos de Expo, se borra después de la primera publicación.
+
 ## Backup a DigitalOcean Spaces (E6, 08/12/2026)
 
 Decisión de Eric: el backup de Centinela sube a Spaces **reusando la clave y el bucket de Ticketya**, con la carpeta
@@ -106,7 +123,7 @@ contra `servidor/`, `sitio/`, `deploy/` y la config del VPS (la app de la raíz 
 | A12 | Cumple | `deploy/actualizacion-mensual.sh`, 1.er lunes 02:00. |
 | B1, B3, B4, B5 | Cumple | Imagen en GHCR; tests con Postgres real y migraciones; fila de deploys; migrar antes de reemplazar, seed idempotente. |
 | B2 | Parcial | Los tres jobs (app, servidor, sitio) corren en paralelo, pero sin filtro por cambios: la imagen se etiqueta con el sha del commit y el deploy la pide; saltear el job dejaría al deploy sin imagen. Pendiente: re-etiquetar la anterior cuando `servidor/` no cambia. |
-| B6 | Parcial | `nginx -t` con vuelta atrás, sí. La web se sube con scp sobre `dist/` (no con cambio de enlace): nginx monta `dist/` como carpeta y cambiarla por un enlace pide montar la carpeta de arriba. Pendiente, de bajo riesgo: mientras dura la copia (segundos), un index.html nuevo podría pedir un archivo con hash que todavía no llegó. |
+| B6 | Cumple | `nginx -t` con vuelta atrás; la web se publica de una vez con `deploy/publicar-web.sh` (versión aparte y cambio de enlace, vuelta atrás si la verificación falla; ver abajo). |
 | B7, B8 | Cumple | Verificación en el dominio (ahora también `/api/admin/servidor`); Dependabot, `npm audit`, Node 26 LTS. |
 | C1–C8 | Cumple | SSL por webroot con dry-run semanal y aviso a 20 días; cabeceras por zona; adjuntos y facturas solo con sesión; webhooks que fallan cerrados; sesiones con refresh rotativo y límite por IP y cuenta; secretos cifrados; `redact`; registro público sin pisar datos. |
 | D1, D2 | Cumple | Google Authenticator y `restablecerAutenticador`; bitácora inmutable, ahora con retención configurable. |
@@ -583,12 +600,10 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   (dominio de Eric ya verificado en Resend). Recomendado: seguir así hasta que Centinela tenga marca propia.
 - La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
   se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
-- B2 (tests solo de lo que cambió) y B6 (web con cambio de enlace): ver la tabla del 08/12/2026.
+- B2 (tests solo de lo que cambió): ver la tabla del 08/12/2026.
 
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.
 
-- En `/opt/centinela/dist` quedan archivos viejos de Expo (`_expo/`, `assets/node_modules`) porque el scp no borra:
-  inofensivos.
 - Sesión en `localStorage`: depende de que Telemet ofrezca cookies httpOnly en su API.
 - De Eric: borrar en expo.dev el proyecto EAS huérfano ("Centinela") que quedó de la migración (no tiene costo).

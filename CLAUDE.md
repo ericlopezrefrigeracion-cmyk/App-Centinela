@@ -33,7 +33,7 @@ del proxy), `src/componentes/AvisoSuscripcion.tsx` (montado en App) y el destino
 - Producción directa (no hay staging): `https://clientes.telemet.com.ar`, VPS DigitalOcean 137.184.10.166 (512 MB +
   2 GB de swap), carpeta `/opt/centinela`. Clave de acceso `~/.ssh/acceso_centinela` (usuario root, siempre con
   `-o IdentitiesOnly=yes`); el deploy usa su propia clave (secreto `VPS_SSH_KEY`).
-- En el servidor: nginx (sirve `dist/`, pasa `/api` a la API; cabeceras por zona en `nginx/cabeceras*.conf`), certbot
+- En el servidor: nginx (sirve `publicado/actual`, la versión publicada de una vez por `deploy/publicar-web.sh`; pasa `/api` a la API; cabeceras por zona en `nginx/cabeceras*.conf`), certbot
   (renueva por webroot cada 12 h), Postgres y la API. Secretos en `/opt/centinela/.env` (600; los genera
   `deploy/desplegar.sh` la primera vez) o cifrados en Integraciones. Backup diario cifrado (`backup/`) y monitor cada
   5 minutos (`deploy/monitor.sh`). El DNS de `telemet.com.ar` está en Cloudflare: `clientes` va en "DNS only" (con el proxy
@@ -46,8 +46,9 @@ del proxy), `src/componentes/AvisoSuscripcion.tsx` (montado en App) y el destino
 Push a `main` → `.github/workflows/deploy.yml`: jobs en paralelo de la app, `servidor/` (tests contra Postgres real) y
 `sitio/`; imagen de la API a GHCR; por SSH, `git reset` en `/opt/centinela`, `deploy/servidor.sh` (estándar A),
 `deploy/desplegar.sh` (secretos, base, migraciones, seed, API, backup y monitor), `nginx -t` con vuelta atrás, `docker compose
-up -d` y recarga de nginx, prueba semanal de renovación del SSL; scp de `dist/` y verificación en el dominio (versión
-nueva, ruta profunda, robots, noindex y cabeceras). Todo push dispara el deploy (también los de documentación). Los
+up -d` y recarga de nginx, prueba semanal de renovación del SSL; la web (un `web.tgz`) se arma en
+`publicado/versiones/<sha>` y se cambia el enlace `publicado/actual` de una vez (B6); verificación en el dominio (versión
+nueva, ruta profunda, robots, noindex, cabeceras, /suscripcion y /legales) y, si falla, vuelve el enlace a la anterior. Todo push dispara el deploy (también los de documentación). Los
 deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispatch`).
 
 ## Fuentes de verdad

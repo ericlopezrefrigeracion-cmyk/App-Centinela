@@ -198,15 +198,31 @@ jobs:
               else echo "$SALIDA" | tail -15; echo "✗ La renovación automática del SSL falla"; exit 1; fi
             fi
 
-      - name: Subir dist/ al VPS
+      # La web se publica de una vez (ESTANDARES B6): el paquete entero al servidor, se arma en una carpeta de versión
+      # aparte y se cambia el enlace; nunca se copia encima de lo que se está sirviendo.
+      - name: Empaquetar la web
+        run: tar -czf web.tgz -C dist .
+
+      - name: Subir el paquete de la web al VPS
         uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "dist/*"
-          target: "/opt/centinela/dist"
-          strip_components: 1
+          source: "web.tgz"
+          target: "/opt/centinela/publicar"
+
+      - name: Publicar la web (cambio de enlace)
+        id: publicar
+        uses: appleboy/ssh-action@v1
+        env:
+          VERSION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: VERSION
+          script: bash /opt/centinela/deploy/publicar-web.sh publicar "$VERSION"
 
       - name: Verificar en el dominio
         run: |
@@ -284,4 +300,20 @@ jobs:
           [ "$CODIGO" = "401" ] || { echo "✗ el proxy de Telemet respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
           CODIGO=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"mail":"x@x.x","password":"no"}' $B/api/demo/auth/login)
           [ "$CODIGO" = "401" ] || { echo "✗ la API de demostración respondió $CODIGO al ingreso inválido"; exit 1; }
+          # Suscripción y legales (lo comercial): sirven su página.
+          curl -fsS $B/suscripcion | grep -q 'recursos/suscripcion-' || { echo "✗ /suscripcion no sirve su página"; exit 1; }
+          for L in terminos privacidad; do curl -fsS -o /dev/null $B/legales/$L/ || { echo "✗ /legales/$L/ no responde"; exit 1; }; done
           echo "✓ Sitio, landing, superadmin y API responden OK con la versión nueva"
+
+      # Si la verificación falla después de publicar, vuelve la web anterior (el enlace) y el deploy queda en rojo.
+      - name: Volver a la web anterior si la verificación falló
+        if: failure() && steps.publicar.outcome == 'success'
+        uses: appleboy/ssh-action@v1
+        env:
+          VERSION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: VERSION
+          script: bash /opt/centinela/deploy/publicar-web.sh volver "$VERSION"
