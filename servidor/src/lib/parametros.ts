@@ -6,6 +6,7 @@ import type { ConfigDemo } from './demo'
 import type { MarcaTextos } from './lema'
 import { CASOS_INICIALES, type CasoUso } from './casos'
 import { MENSAJE_INICIAL, type MensajeLanding } from './mensaje'
+import { COMERCIAL_INICIAL, LEGALES_INICIAL, type ConfigComercial, type ConfigLegales } from '../comercial/precio'
 import { filas, una, type Consultor } from './db'
 
 /** Los secretos que se cargan en Integraciones (cifrados, nunca se devuelven). */
@@ -13,9 +14,27 @@ export const SECRETOS = {
   resendApiKey: 'resend_api_key',
   resendWebhook: 'resend_webhook_secret',
   ga4ApiSecret: 'ga4_api_secret',
+  // Cobro de la suscripción anual (08/12/2026): el access token de producción de la aplicación de Mercado Pago de Eric
+  // (se verifica al guardarlo con GET /users/me) y la clave secreta del webhook (no se puede verificar: la usa la firma).
+  mercadoPagoToken: 'mercadopago_access_token',
+  mercadoPagoWebhook: 'mercadopago_webhook_secret',
 } as const
 export type ClaveSecreto = (typeof SECRETOS)[keyof typeof SECRETOS]
 export const CLAVES_SECRETOS = Object.values(SECRETOS) as ClaveSecreto[]
+
+/**
+ * Facturación de ARCA (copia de Ticketya): la clave privada y el pedido de certificado se generan en el servidor (la
+ * clave nunca sale de acá), el certificado lo entrega ARCA y los datos del emisor los carga Eric. No se cargan por el
+ * PUT genérico de Integraciones: tienen sus propias rutas (rutas/adminComercial.ts).
+ */
+export const SECRETOS_ARCA = {
+  clavePrivada: 'arca_clave_privada',
+  csr: 'arca_csr',
+  certificado: 'arca_certificado',
+  datos: 'arca_datos_emisor',
+  tokens: 'arca_tokens_wsaa',
+} as const
+export type ClaveSecretoArca = (typeof SECRETOS_ARCA)[keyof typeof SECRETOS_ARCA]
 
 export interface DireccionCasilla { direccion: string; nombre: string }
 
@@ -35,6 +54,12 @@ export const PARAMETROS_INICIALES = {
   // en la landing /martin (título de la portada, descripciones, pilares y el único bloque de preguntas con su FAQPage).
   // Editable en Configuración → Mensaje y preguntas. Posible unificación futura con Web-redes (docs/PROGRESO.md).
   mensaje: MENSAJE_INICIAL as MensajeLanding,
+  // Lo comercial (decisiones de Eric del 08/12/2026, comercial/precio.ts): precio por equipo, meses que se cobran por
+  // adelantado, descuento por cantidad, días de gracia y de aviso, y el año sin cargo de los clientes que Telemet ya
+  // tenía. Editable en Configuración → Precio y cobro.
+  comercial: COMERCIAL_INICIAL as ConfigComercial,
+  // Términos y privacidad (D9): la versión vigente (una fecha). Al subirla, todos vuelven a aceptar.
+  legales: LEGALES_INICIAL as ConfigLegales,
   // A quién se avisa cada registro confirmado (y los errores 500).
   avisos: { para: 'ericlopezrefrigeracion@gmail.com' },
   // Medición: el ID de Analytics (público; el secreto va en SECRETOS). El aviso a Web-redes va en el .env.
@@ -91,12 +116,12 @@ export async function guardarParametro<K extends ClaveParametro>(db: Consultor, 
   )
 }
 
-export async function leerSecreto(db: Consultor, cifrador: Cifrador, clave: ClaveSecreto): Promise<string | null> {
+export async function leerSecreto(db: Consultor, cifrador: Cifrador, clave: ClaveSecreto | ClaveSecretoArca): Promise<string | null> {
   const f = await una<{ valor_cifrado: string }>(db, 'SELECT valor_cifrado FROM secretos WHERE clave = $1', [clave])
   return f ? cifrador.descifrar(f.valor_cifrado) : null
 }
 
-export async function guardarSecreto(db: Consultor, cifrador: Cifrador, clave: ClaveSecreto, valor: string): Promise<void> {
+export async function guardarSecreto(db: Consultor, cifrador: Cifrador, clave: ClaveSecreto | ClaveSecretoArca, valor: string): Promise<void> {
   await db.query(
     'INSERT INTO secretos (clave, valor_cifrado) VALUES ($1, $2) ON CONFLICT (clave) DO UPDATE SET valor_cifrado = EXCLUDED.valor_cifrado, actualizado_en = now()',
     [clave, cifrador.cifrar(valor)],

@@ -1,0 +1,172 @@
+// Lo comercial, las cuentas puras (08/12/2026). Los esperados están hechos a mano: $21.000 × 12 meses = $252.000 por
+// equipo por año; nunca se copian de lo que devuelve el código.
+import { describe, expect, it } from 'vitest'
+import { descuentoPara, totalPedido, COMERCIAL_INICIAL } from '../src/comercial/precio'
+import { origenDelCliente } from '../src/comercial/clientes'
+import { ALFABETO_LICENCIA, bitsLicencia, codigoLicencia, codigoParaMostrar, LARGO_LICENCIA, serieNormalizada } from '../src/comercial/licencias'
+import { motivoParaCancelar, esDeLaApp } from '../src/comercial/pendientesMP'
+import { estadoCliente } from '../src/comercial/metricas'
+import { tipoFacturaPara, importesDe } from '../src/comercial/facturas'
+import { textoEmailBaja } from '../src/comercial/bajas'
+import { formatearPesos, sumarMesesFecha, sumarDiasFecha } from '../src/lib/fecha'
+
+describe('precio de la suscripción anual', () => {
+  it('de entrada: $21.000 por mes, 12 meses, sin descuento', () => {
+    expect(COMERCIAL_INICIAL.precioMensual).toBe(21000)
+    expect(COMERCIAL_INICIAL.meses).toBe(12)
+    expect(COMERCIAL_INICIAL.descuentos).toEqual([])
+    const uno = totalPedido(1, COMERCIAL_INICIAL)
+    expect(uno.precioPeriodo).toBe(252000)
+    expect(uno.total).toBe(252000)
+    // 3 equipos: 3 × 252.000 = 756.000
+    expect(totalPedido(3, COMERCIAL_INICIAL)).toEqual({ cantidad: 3, precioPeriodo: 252000, subtotal: 756000, descuentoPct: 0, descuento: 0, total: 756000 })
+  })
+
+  it('descuento por cantidad: el escalón más alto alcanzado', () => {
+    const c = { precioMensual: 21000, meses: 12, descuentos: [{ desde: 10, porcentaje: 15 }, { desde: 5, porcentaje: 10 }] }
+    // 4 equipos: sin descuento, 4 × 252.000 = 1.008.000
+    expect(totalPedido(4, c).total).toBe(1008000)
+    // 5 equipos: 1.260.000 − 10 % (126.000) = 1.134.000
+    expect(totalPedido(5, c)).toMatchObject({ subtotal: 1260000, descuentoPct: 10, descuento: 126000, total: 1134000 })
+    // 12 equipos: 3.024.000 − 15 % (453.600) = 2.570.400
+    expect(totalPedido(12, c)).toMatchObject({ subtotal: 3024000, descuentoPct: 15, descuento: 453600, total: 2570400 })
+    expect(descuentoPara(9, c.descuentos)).toBe(10)
+  })
+
+  it('redondea al centavo: $1.000,55 por mes × 12 = $12.006,60; 3 equipos con 7 % = $33.498,41', () => {
+    const c = { precioMensual: 1000.55, meses: 12, descuentos: [{ desde: 3, porcentaje: 7 }] }
+    // 36.019,80 × 0,07 = 2.521,386 → 2.521,39; 36.019,80 − 2.521,39 = 33.498,41
+    expect(totalPedido(3, c)).toMatchObject({ precioPeriodo: 12006.6, subtotal: 36019.8, descuento: 2521.39, total: 33498.41 })
+  })
+
+  it('rechaza cantidades que no son enteros positivos', () => {
+    expect(() => totalPedido(0, COMERCIAL_INICIAL)).toThrow()
+    expect(() => totalPedido(1.5, COMERCIAL_INICIAL)).toThrow()
+  })
+})
+
+describe('fechas del período y montos', () => {
+  it('un año pago: del 10/12/2026 al 09/12/2027; el 31/01 + 1 mes cae el último día de febrero', () => {
+    expect(sumarDiasFecha(sumarMesesFecha('2026-12-10', 12), -1)).toBe('2027-12-09')
+    expect(sumarMesesFecha('2027-01-31', 1)).toBe('2027-02-28')
+    expect(sumarMesesFecha('2028-01-31', 1)).toBe('2028-02-29')
+    expect(sumarDiasFecha('2027-12-31', 1)).toBe('2028-01-01')
+  })
+  it('pesos con punto de miles y coma decimal', () => {
+    expect(formatearPesos(252000)).toBe('$ 252.000')
+    expect(formatearPesos(1234.5)).toBe('$ 1.234,50')
+    expect(formatearPesos(-21000)).toBe('−$ 21.000')
+  })
+})
+
+describe('cliente que Telemet ya tenía (un año sin cargo)', () => {
+  const gratis = { desde: '2026-12-08', hasta: '2027-12-08' }
+  it('con equipos y sin registro nuevo: existente, sin cargo hasta el 08/12/2027', () => {
+    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 2, hoy: '2026-12-08', gratis })).toMatchObject({ origen: 'existente', gratisHasta: '2027-12-08' })
+  })
+  it('un registro de la landing desde el 08/12/2026: nuevo, aunque ya tenga equipos', () => {
+    const r = origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: new Date('2026-12-08T10:00:00-03:00'), equipos: 1, hoy: '2026-12-09', gratis })
+    expect(r).toMatchObject({ origen: 'nuevo', gratisHasta: null })
+  })
+  it('un registro de antes del inicio (04/12) con equipos: existente', () => {
+    const r = origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: new Date('2026-12-05T10:00:00-03:00'), equipos: 1, hoy: '2026-12-09', gratis })
+    expect(r.origen).toBe('existente')
+  })
+  it('si el perfil trae la fecha de alta, manda la fecha', () => {
+    expect(origenDelCliente({ perfilCreadoEn: '2026-12-07T23:59:00-03:00', registroCreadoEn: null, equipos: 0, hoy: '2026-12-09', gratis }).origen).toBe('existente')
+    expect(origenDelCliente({ perfilCreadoEn: '2026-12-08T00:00:00-03:00', registroCreadoEn: null, equipos: 3, hoy: '2026-12-09', gratis }).origen).toBe('nuevo')
+  })
+  it('sin equipos ni fecha: nuevo; identificado después del año sin cargo: sin beneficio', () => {
+    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 0, hoy: '2026-12-09', gratis }).origen).toBe('nuevo')
+    expect(origenDelCliente({ perfilCreadoEn: null, registroCreadoEn: null, equipos: 1, hoy: '2027-12-08', gratis })).toMatchObject({ origen: 'existente', gratisHasta: null })
+  })
+})
+
+describe('licencias: el código no se puede adivinar', () => {
+  it('27 caracteres de un alfabeto sin letras que se confundan: al menos 128 bits', () => {
+    expect(ALFABETO_LICENCIA).not.toMatch(/[01ILOU]/)
+    expect(new Set(ALFABETO_LICENCIA).size).toBe(ALFABETO_LICENCIA.length)
+    // 27 × log2(30) = 132,48
+    expect(bitsLicencia()).toBeGreaterThanOrEqual(128)
+    const c = codigoLicencia()
+    expect(c).toHaveLength(LARGO_LICENCIA)
+    expect([...c].every(x => ALFABETO_LICENCIA.includes(x))).toBe(true)
+  })
+  it('no se repiten ni son correlativos', () => {
+    const codigos = new Set(Array.from({ length: 2000 }, codigoLicencia))
+    expect(codigos.size).toBe(2000)
+  })
+  it('se muestra en grupos de 4 y la serie se normaliza', () => {
+    expect(codigoParaMostrar('ABCDEFGHJ')).toBe('ABCD-EFGH-J')
+    expect(serieNormalizada('  cnt 001 ')).toBe('CNT001')
+  })
+})
+
+describe('suscripciones pendientes de Mercado Pago (E10, 6)', () => {
+  const appUrl = 'https://clientes.telemet.com.ar'
+  const ahora = new Date('2026-12-20T12:00:00Z')
+  const base = { id: 'pre-1', status: 'pending', externalReference: '3f2b8a52-6c1e-4b8e-9d0a-1c2d3e4f5a6b', backUrl: `${appUrl}/suscripcion?pedido=x`, motivo: null, monto: 252000 }
+  const pedido = { existe: true, preapprovalId: 'pre-1' }
+  it('una autorizada o pausada nunca entra (como la de $39.000 de Eric)', () => {
+    expect(motivoParaCancelar({ ...base, status: 'authorized', creada: '2026-11-01T00:00:00Z', monto: 39000 }, { appUrl, ahora, dias: 7, pedido: null })).toBeNull()
+    expect(motivoParaCancelar({ ...base, status: 'paused', creada: '2026-11-01T00:00:00Z' }, { appUrl, ahora, dias: 7, pedido: null })).toBeNull()
+  })
+  it('de otra app (otra dirección o una referencia que no es un pedido): no se toca', () => {
+    expect(esDeLaApp({ externalReference: base.externalReference, backUrl: 'https://otra.app/x' }, appUrl)).toBe(false)
+    expect(esDeLaApp({ externalReference: '1234', backUrl: base.backUrl }, appUrl)).toBe(false)
+  })
+  it('huérfana, reemplazada o vencida; nunca una de menos de una hora', () => {
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T11:30:00Z' }, { appUrl, ahora, dias: 7, pedido: null })).toBeNull()
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido: null })).toBe('sin_cuenta')
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido: { existe: true, preapprovalId: 'pre-2' } })).toBe('reemplazada')
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-19T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido })).toBeNull()
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-12T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido })).toBe('vencida')
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-12T10:00:00Z' }, { appUrl, ahora, dias: 0, pedido })).toBeNull()
+  })
+})
+
+describe('estado del cliente en una palabra', () => {
+  const d = { eliminado: false, suspendido: false, acceso: 'activo' as const, gratisHasta: null, hoy: '2026-12-10', estadosPedidos: [] as string[] }
+  it('de lo más urgente a lo más tranquilo', () => {
+    expect(estadoCliente({ ...d, suspendido: true, estadosPedidos: ['activa'] })).toBe('suspendido')
+    expect(estadoCliente({ ...d, acceso: 'cortado', estadosPedidos: ['cortada', 'activa'] })).toBe('cortado')
+    expect(estadoCliente({ ...d, estadosPedidos: ['activa', 'pago_rechazado'] })).toBe('pago_rechazado')
+    expect(estadoCliente({ ...d, estadosPedidos: ['activa', 'cancelada'] })).toBe('al_dia')
+    expect(estadoCliente({ ...d, gratisHasta: '2027-12-08' })).toBe('sin_cargo')
+    expect(estadoCliente({ ...d, gratisHasta: '2026-12-10' })).toBe('sin_pedidos')
+    expect(estadoCliente({ ...d, estadosPedidos: ['cancelada'] })).toBe('baja')
+  })
+})
+
+describe('factura: tipo e importes', () => {
+  it('emisor responsable inscripto: A a un CUIT inscripto o monotributista, B al resto', () => {
+    const ri = { condicionIva: 'IVA Responsable Inscripto' }
+    expect(tipoFacturaPara(ri, { docTipo: 'CUIT', condicionIva: 'RESPONSABLE_INSCRIPTO' })).toBe(1)
+    expect(tipoFacturaPara(ri, { docTipo: 'CUIT', condicionIva: 'MONOTRIBUTO' })).toBe(1)
+    expect(tipoFacturaPara(ri, { docTipo: 'CUIT', condicionIva: 'EXENTO' })).toBe(6)
+    expect(tipoFacturaPara(ri, { docTipo: 'DNI', condicionIva: 'CONSUMIDOR_FINAL' })).toBe(6)
+    expect(tipoFacturaPara(ri, null)).toBe(6)
+  })
+  it('emisor monotributista: siempre C, sin IVA', () => {
+    expect(tipoFacturaPara({ condicionIva: 'Responsable Monotributo' }, { docTipo: 'CUIT', condicionIva: 'RESPONSABLE_INSCRIPTO' })).toBe(11)
+    expect(importesDe(11, 252000)).toEqual({ neto: 252000, iva: 0 })
+  })
+  it('A y B: IVA 21 % incluido en el precio final ($252.000 = $208.264,46 + $43.735,54)', () => {
+    // 252.000 / 1,21 = 208.264,4628 → 208.264,46; IVA = 252.000 − 208.264,46 = 43.735,54
+    expect(importesDe(6, 252000)).toEqual({ neto: 208264.46, iva: 43735.54 })
+  })
+})
+
+describe('email de la baja', () => {
+  it('arrepentimiento con el equipo ya despachado: devolución y retiro sin cargo', () => {
+    const t = textoEmailBaja({ pedidos: [{ pedidoId: 'x', cantidad: 2, accion: 'arrepentimiento', devuelto: 504000, hasta: null, despachado: true }] }, 'arrepentimiento')
+    expect(t).toContain('$ 504.000')
+    expect(t).toContain('devolución sin cargo')
+  })
+  it('baja: sin reintegro, sigue hasta el fin del año pago y el equipo se devuelve (comodato)', () => {
+    const t = textoEmailBaja({ pedidos: [{ pedidoId: 'x', cantidad: 1, accion: 'baja', devuelto: 0, hasta: '2027-12-09', despachado: true }] }, 'baja')
+    expect(t).toContain('09/12/2027')
+    expect(t).toContain('comodato')
+    expect(t).not.toContain('devolvimos')
+  })
+})

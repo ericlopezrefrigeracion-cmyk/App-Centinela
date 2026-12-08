@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import pino from 'pino'
 import { crearApp } from '../src/app'
+import type { Deps } from '../src/contexto'
 import { leerConfig } from '../src/config'
 import { crearCifrador } from '../src/lib/cifrado'
 import { crearCorreoMemoria } from '../src/lib/correo'
@@ -28,7 +29,7 @@ export function telemetFalso(tokens: Map<string, string>, llamadas: string[] = [
   }) as typeof fetch
 }
 
-export async function crearArnes(o: { fetch?: typeof fetch; env?: Record<string, string> } = {}) {
+export async function crearArnes(o: { fetch?: typeof fetch; env?: Record<string, string>; deps?: Partial<Deps> } = {}) {
   const urlBase = process.env.TEST_PG_URL ?? 'postgresql://test:test@localhost:5432/postgres'
   const nombre = `centinela_test_${randomBytes(6).toString('hex')}`
   const admin = new pg.Client({ connectionString: urlBase })
@@ -50,7 +51,7 @@ export async function crearArnes(o: { fetch?: typeof fetch; env?: Record<string,
   })
   const correo = crearCorreoMemoria()
   const log = pino({ level: 'silent' })
-  const app = crearApp({ config, log, db, correo, cifrador: crearCifrador(config.MASTER_KEY), ...(o.fetch ? { fetch: o.fetch } : {}) })
+  const app = crearApp({ config, log, db, correo, cifrador: crearCifrador(config.MASTER_KEY), ...(o.fetch ? { fetch: o.fetch } : {}), ...o.deps })
   return {
     app, db, correo, ctx: app.contexto,
     async cerrar() {

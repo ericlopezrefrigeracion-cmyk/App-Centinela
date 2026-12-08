@@ -1,0 +1,151 @@
+// Lo comercial para el cliente (08/12/2026), en la página /suscripcion (sitio/) y en la ventana de términos de la app:
+// su estado, el pedido de equipos (va directo a Mercado Pago), los datos de envío, sus facturas y la baja. Se identifica
+// con el token de la app de clientes (Authorization: Bearer <token de Telemet>), comprobado con Telemet.
+// El botón de arrepentimiento público (sin sesión, Res. 424/2020) confirma por email.
+import { Router, type Request } from 'express'
+import rateLimit from 'express-rate-limit'
+import { z } from 'zod'
+import type { Contexto } from '../contexto'
+import { filas, una } from '../lib/db'
+import { AppError } from '../lib/errores'
+import { fechaBsAs, isoDeInstante } from '../lib/fecha'
+import { leerParametro } from '../lib/parametros'
+import { aceptarTerminos, clienteDeSesion, terminosPendientes, type FilaCliente } from '../comercial/clientes'
+import { clienteMP } from '../comercial/cuentaMP'
+import { configFacturacion, facturaParaMostrar, type FilaFactura } from '../comercial/facturas'
+import { codigoParaMostrar, type FilaLicencia } from '../comercial/licencias'
+import { aplicarEventoMP, envioSchema, guardarEnvio, iniciarPedido, type FilaPedido } from '../comercial/pedidos'
+import { plazoArrepentimiento, confirmarSolicitud, registrarSolicitud } from '../comercial/bajas'
+import { totalPedido } from '../comercial/precio'
+
+const iso = (d: Date | null) => (d ? isoDeInstante(d) : null)
+
+export function rutasCliente(ctx: Contexto): Router {
+  const r = Router()
+  const limite = rateLimit({
+    windowMs: 15 * 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false,
+    skip: () => ctx.config.NODE_ENV === 'test', message: { error: 'Demasiados pedidos. Esperá unos minutos y probá de nuevo.' },
+  })
+  const limitePublico = rateLimit({
+    windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false,
+    skip: () => ctx.config.NODE_ENV === 'test', message: { error: 'Demasiados pedidos. Esperá un rato y probá de nuevo.' },
+  })
+  r.use(limite)
+  // La respuesta tiene datos de la persona: nunca en caché.
+  r.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
+
+  const cliente = (req: Request) => clienteDeSesion(ctx, req.get('authorization')?.replace(/^Bearer\s+/i, ''))
+
+  async function estado(c: FilaCliente) {
+    const [comercial, pendiente, pedidos, facturas, licencias, mp, config] = await Promise.all([
+      leerParametro(ctx.db, 'comercial'), terminosPendientes(ctx, c),
+      filas<FilaPedido>(ctx.db, "SELECT * FROM pedidos WHERE cliente_id = $1 AND estado <> 'abandonado' ORDER BY creado_en DESC LIMIT 50", [c.id]),
+      filas<FilaFactura>(ctx.db, "SELECT * FROM facturas WHERE cliente_id = $1 AND estado = 'autorizada' ORDER BY creado_en DESC LIMIT 60", [c.id]),
+      filas<FilaLicencia>(ctx.db, 'SELECT * FROM licencias WHERE cliente_id = $1 ORDER BY creado_en', [c.id]),
+      clienteMP(ctx), configFacturacion(ctx),
+    ])
+    const legales = await leerParametro(ctx.db, 'legales')
+    return {
+      cliente: {
+        nombre: [c.nombre, c.apellido].filter(Boolean).join(' ') || null, mail: c.mail, origen: c.origen, gratisHasta: c.gratis_hasta,
+        acceso: c.acceso, suspendido: !!c.suspendido_en, fiscal: c.fiscal, envio: c.envio,
+      },
+      terminos: { version: legales.version, pendiente: pendiente !== null },
+      precio: {
+        precioMensual: comercial.precioMensual, meses: comercial.meses, precioPeriodo: totalPedido(1, comercial).precioPeriodo,
+        descuentos: comercial.descuentos, maxPorPedido: comercial.maxPorPedido, diasArrepentimiento: comercial.diasArrepentimiento,
+      },
+      pagoDisponible: !!mp,
+      pedidos: pedidos.map(p => {
+        const plazo = plazoArrepentimiento(p, comercial.diasArrepentimiento)
+        return {
+          id: p.id, cantidad: p.cantidad, total: Number(p.total), descuentoPct: Number(p.descuento_pct), estado: p.estado, creadoEn: iso(p.creado_en),
+          pagadoEn: iso(p.pagado_en), proximoCobro: p.proximo_cobro ? fechaBsAs(p.proximo_cobro) : null, graciaHasta: p.gracia_hasta ? fechaBsAs(p.gracia_hasta) : null,
+          envio: p.envio, despacho: p.despachado_en ? { empresa: p.empresa_envio, seguimiento: p.seguimiento, en: iso(p.despachado_en) } : null, entregadoEn: iso(p.entregado_en),
+          licencias: licencias.filter(l => l.pedido_id === p.id).map(l => ({ codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado })),
+          arrepentimiento: plazo && !['cancelada', 'abandonado'].includes(p.estado) ? plazo : null,
+          puedeBaja: ['activa', 'pago_rechazado', 'cortada', 'suspendida', 'pendiente_pago'].includes(p.estado),
+        }
+      }),
+      facturas: await Promise.all(facturas.map(f => facturaParaMostrar(ctx, f, config.datos))),
+    }
+  }
+
+  // El estado de su suscripción. También es la "visita" de la app (identifica al cliente que Telemet ya tenía).
+  r.get('/estado', async (req, res) => {
+    res.json(await estado(await cliente(req)))
+  })
+
+  r.post('/terminos', async (req, res) => {
+    const { version } = z.object({ version: z.string().min(1).max(20) }).parse(req.body)
+    await aceptarTerminos(ctx, await cliente(req), version, req.ip ?? null)
+    res.json({ ok: true })
+  })
+
+  // Pedir equipos: devuelve el enlace al checkout de Mercado Pago (suscripción anual).
+  r.post('/pedidos', async (req, res) => {
+    const c = await cliente(req)
+    const { maxPorPedido } = await leerParametro(ctx.db, 'comercial')
+    const d = z.object({
+      cantidad: z.number({ error: 'Elegí la cantidad' }).int().min(1, 'Al menos 1 equipo').max(maxPorPedido, `Por pedido, hasta ${maxPorPedido} equipos`),
+      terminos: z.string({ error: 'Aceptá los términos para seguir' }).min(1).max(20),
+      emailMercadoPago: z.string().trim().toLowerCase().email('Revisá el email de Mercado Pago').max(200).nullish(),
+    }).parse(req.body)
+    res.json(await iniciarPedido(ctx, c, { cantidad: d.cantidad, terminos: d.terminos, email: d.emailMercadoPago ?? null, ip: req.ip ?? null }))
+  })
+
+  // Volviendo de Mercado Pago: se consulta la suscripción en el momento (sin esperar el aviso) y devuelve el estado.
+  r.post('/pedidos/:id/consultar', async (req, res) => {
+    const c = await cliente(req)
+    const p = await una<FilaPedido>(ctx.db, 'SELECT * FROM pedidos WHERE id = $1 AND cliente_id = $2', [z.string().uuid().parse(req.params.id), c.id])
+    if (!p) throw new AppError(404, 'No existe ese pedido')
+    if (p.preapproval_id && p.estado === 'pendiente_pago') {
+      await aplicarEventoMP(ctx, 'preapproval', p.preapproval_id).catch(err => ctx.log.warn({ err }, 'No se pudo consultar la suscripción al volver'))
+    }
+    res.json(await estado((await una<FilaCliente>(ctx.db, 'SELECT * FROM clientes WHERE id = $1', [c.id]))!))
+  })
+
+  r.put('/pedidos/:id/envio', async (req, res) => {
+    const c = await cliente(req)
+    await guardarEnvio(ctx, z.string().uuid().parse(req.params.id), c.id, envioSchema.parse(req.body), { ip: req.ip ?? null })
+    res.json({ ok: true })
+  })
+
+  // Una factura autorizada suya, con la representación para imprimirla.
+  r.get('/facturas/:id', async (req, res) => {
+    const c = await cliente(req)
+    const f = await una<FilaFactura>(ctx.db, "SELECT * FROM facturas WHERE id = $1 AND cliente_id = $2 AND estado = 'autorizada'", [z.string().uuid().parse(req.params.id), c.id])
+    if (!f) throw new AppError(404, 'No existe esa factura')
+    res.json(await facturaParaMostrar(ctx, f))
+  })
+
+  const bajaSchema = z.object({
+    tipo: z.enum(['arrepentimiento', 'baja']),
+    pedidoId: z.string().uuid().nullish(),
+    motivo: z.string().trim().max(120).nullish(),
+    comentario: z.string().trim().max(1000).nullish(),
+  })
+
+  // Baja o arrepentimiento desde la página de la suscripción (con sesión): se procesa en el momento.
+  r.post('/baja', async (req, res) => {
+    const c = await cliente(req)
+    const d = bajaSchema.parse(req.body)
+    res.json(await registrarSolicitud(ctx, { tipo: d.tipo, mail: c.mail, pedidoId: d.pedidoId ?? null, motivo: d.motivo ?? null, comentario: d.comentario ?? null, ip: req.ip ?? null, cliente: c }))
+  })
+
+  // Botón de arrepentimiento público (sin sesión): se confirma con un enlace al email de la cuenta. La respuesta es la
+  // misma haya o no una cuenta con ese email (no sirve para averiguar quién es cliente).
+  r.post('/arrepentimiento', limitePublico, async (req, res) => {
+    const d = z.object({ mail: z.string().trim().toLowerCase().email('Revisá el email').max(200), comentario: z.string().trim().max(1000).nullish() }).parse(req.body)
+    await registrarSolicitud(ctx, { tipo: 'arrepentimiento', mail: d.mail, pedidoId: null, motivo: null, comentario: d.comentario ?? null, ip: req.ip ?? null, cliente: null })
+    res.json({ ok: true })
+  })
+
+  r.post('/arrepentimiento/confirmar', limitePublico, async (req, res) => {
+    const { token } = z.object({ token: z.string().min(20).max(200) }).parse(req.body)
+    const r2 = await confirmarSolicitud(ctx, token)
+    res.json({ estado: r2.estado })
+  })
+
+  return r
+}

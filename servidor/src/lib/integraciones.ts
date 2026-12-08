@@ -4,7 +4,7 @@
 import type { Contexto } from '../contexto'
 import { una } from './db'
 import { ahora, isoDeInstante, isoDeMs } from './fecha'
-import { leerParametro, leerSecreto, secretosCargados, SECRETOS } from './parametros'
+import { leerParametro, leerSecreto, secretosCargados, SECRETOS, SECRETOS_ARCA } from './parametros'
 
 export type Semaforo = 'falta' | 'ok' | 'error' | 'sin_uso'
 
@@ -61,6 +61,10 @@ export async function estadoIntegraciones(ctx: Contexto) {
     leerParametro(db, 'casilla'),
   ])
   const msIso = (ms: string | undefined) => (ms ? isoDeMs(Number(ms)) : null)
+  const [ultimoCobro, ultimaFactura] = await Promise.all([
+    una<{ creado_en: Date }>(db, 'SELECT creado_en FROM cobros ORDER BY creado_en DESC LIMIT 1'),
+    una<{ creado_en: Date }>(db, "SELECT creado_en FROM facturas WHERE estado = 'autorizada' ORDER BY creado_en DESC LIMIT 1"),
+  ])
   const [pendientes, ga4Ok] = await Promise.all([
     una<{ n: string }>(db, "SELECT count(*) AS n FROM altoqueads_cola WHERE estado = 'pendiente'"),
     una<{ creado_ms: string }>(db, "SELECT creado_ms FROM altoqueads_cola WHERE destino = 'ga4' AND estado = 'enviado' ORDER BY creado_ms DESC LIMIT 1"),
@@ -100,6 +104,15 @@ export async function estadoIntegraciones(ctx: Contexto) {
       measurementId: medicion.ga4MeasurementId || config.GA4_MEASUREMENT_ID || null, actualizado: cuando(SECRETOS.ga4ApiSecret),
     },
     telemet: { ...est(mem('telemet'), true), url: config.TELEMET_API_URL },
+    // Cobro y factura de la suscripción anual (08/12/2026).
+    mercadopago: {
+      ...est(conLoDeLaBase(mem('mercadopago'), { ok: iso(ultimoCobro?.creado_en) }), cargados.has(SECRETOS.mercadoPagoToken) && cargados.has(SECRETOS.mercadoPagoWebhook)),
+      token: cuando(SECRETOS.mercadoPagoToken), webhook: cuando(SECRETOS.mercadoPagoWebhook), urlWebhook: `${config.APP_URL}/api/webhooks/mercadopago`,
+    },
+    arca: {
+      ...est(conLoDeLaBase(mem('arca'), { ok: iso(ultimaFactura?.creado_en) }), cargados.has(SECRETOS_ARCA.certificado) && cargados.has(SECRETOS_ARCA.datos)),
+      certificado: cuando(SECRETOS_ARCA.certificado),
+    },
     claveMaestra: { ...est(conLoDeLaBase(VACIO, idaYVuelta && ilegibles === 0 ? { ok: isoDeInstante(ahora()) } : { error: isoDeInstante(ahora()), motivo: `no descifra ${ilegibles} secretos` }), true), secretos: cargados.size, ilegibles },
   }
 }

@@ -1,5 +1,6 @@
 // Punto de entrada de la API en producción, con sus tareas: la cola de medición cada minuto, el latido a Web-redes
-// cada hora y la limpieza diaria (sesiones vencidas, cola enviada vieja y bitácora más vieja que la retención).
+// cada hora, lo comercial cada 10 minutos (cortes, renovaciones, facturas, Mercado Pago y bajas) y la limpieza diaria
+// (sesiones vencidas, cola enviada vieja, bitácora más vieja que la retención y el barrido de pendientes de Mercado Pago).
 import pino from 'pino'
 import { leerConfig } from './config'
 import { crearApp } from './app'
@@ -13,6 +14,7 @@ import { cargarIntegraciones } from './lib/integraciones'
 import { mantenerCasilla } from './lib/conexionCasilla'
 import { latidoMedicion, limpiarMedicion, procesarMedicion } from './lib/medicion'
 import { leerParametro, remitenteDe } from './lib/parametros'
+import { barridoDiarioMP, tareasComerciales } from './comercial/tareas'
 
 const config = leerConfig()
 const log = pino({
@@ -44,7 +46,10 @@ setInterval(() => casillaAlDia('cada_hora'), 60 * 60_000).unref()
 setInterval(() => enSegundoPlano(log, 'cola de medición', () => procesarMedicion(ctx)), 60_000).unref()
 setTimeout(() => enSegundoPlano(log, 'latido Web-redes', () => latidoMedicion(ctx)), 2 * 60_000).unref()
 setInterval(() => enSegundoPlano(log, 'latido Web-redes', () => latidoMedicion(ctx)), 60 * 60_000).unref()
+setInterval(() => enSegundoPlano(log, 'tareas comerciales', () => tareasComerciales(ctx)), 10 * 60_000).unref()
+setTimeout(() => enSegundoPlano(log, 'tareas comerciales', () => tareasComerciales(ctx)), 3 * 60_000).unref()
 setInterval(() => enSegundoPlano(log, 'limpieza diaria', async () => {
+  await barridoDiarioMP(ctx).catch(err => log.error({ err }, 'Falló el barrido de pendientes de Mercado Pago'))
   await db.query('DELETE FROM sesiones WHERE expira_en < now()')
   await db.query('DELETE FROM tokens_email WHERE expira_en < now()')
   await limpiarMedicion(ctx)

@@ -11,6 +11,8 @@ import { rutasPublicas } from './rutas/publico'
 import { rutasWebhooks } from './rutas/webhooks'
 import { rutasAdmin } from './rutas/admin'
 import { rutasDemoTelemet } from './rutas/demoTelemet'
+import { rutasCliente } from './rutas/cliente'
+import { rutasAdminComercial } from './rutas/adminComercial'
 import { manejadorErrores, noEncontrado } from './lib/errores'
 import { crearAlertaErrores } from './lib/alertaErrores'
 import { crearUsosIntegraciones } from './lib/integraciones'
@@ -36,6 +38,7 @@ export function crearApp(deps: Deps) {
     redes: deps.redes ?? crearRedesCentinela({
       url: deps.config.REDES_URL, db: deps.db, fetch: deps.fetch ?? fetch, avisar: motivo => deps.log.warn({ redes: deps.config.REDES_URL }, motivo),
     }),
+    sesionesClientes: new Map(),
     sesiones: crearSesiones(deps.db, { jwtSecret: deps.config.JWT_SECRET, produccion: deps.config.NODE_ENV === 'production' }),
   }
 
@@ -59,6 +62,9 @@ export function crearApp(deps: Deps) {
   api.use('/webhooks', rutasWebhooks(ctx))
   api.use('/auth', rutasAuth(ctx))
   api.use('/admin', rutasAdmin(ctx))
+  // Lo comercial (08/12/2026): el superadmin de clientes y la página /suscripcion del cliente.
+  api.use('/admin', rutasAdminComercial(ctx))
+  api.use('/cliente', rutasCliente(ctx))
   // API simulada de Telemet para la app de demostración (/demo): datos 100 % simulados, nunca la API real.
   api.use('/demo', rutasDemoTelemet(ctx))
   api.use(noEncontrado)

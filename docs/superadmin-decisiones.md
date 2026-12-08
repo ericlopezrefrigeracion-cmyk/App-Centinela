@@ -35,3 +35,54 @@ Decisiones del 04/12/2026, tomadas sobre la investigación de ese día. Antes de
 - **Ticketya:** cobro por cantidad (`lib/abono.ts`), Mercado Pago (`lib/mercadopago.ts`, webhook en `rutas/abono.ts`), facturación y bajas o arrepentimiento (`lib/arrepentimiento.ts`, `lib/bajaOrganizacion.ts`).
 - **Al toque:** aviso de aumentos con 30 días y métricas (`rutas/adminAnalisis.ts`).
 - **ClimaDesk:** plantillas de WhatsApp por Twilio, estados de entrega y el mail cuando Meta cambia una plantilla.
+
+## Decisiones del 08/12/2026: superadmin comercial sin esperar los endpoints
+
+Eric decidió arrancar el superadmin comercial ya, con lo que se puede hacer del lado propio. Lo que dependa de
+Telemet queda como estado del lado de Eric, con el punto de integración listo, sin llamadas inventadas.
+
+1. **Superadmin igual al de los otros proyectos.** Menú lateral (D11) con Clientes: lista y ficha con datos, equipos
+   pedidos, pagos, facturas, estado, actividad y métricas, como en Al toque y Ticketya.
+2. **Precio.** $21.000 por mes por equipo, **cobrado por año adelantado** ($252.000 por año por equipo). El precio y el
+   descuento por cantidad se editan en el superadmin; el descuento todavía no está definido: configurable y sin
+   descuento de entrada.
+3. **Cobro.** Suscripción automática de Mercado Pago (preapproval) que se cobra sola cada 12 meses. Ciclo de vida
+   completo según E10 (6): las pendientes se cancelan al borrar la cuenta, al reintentar y por barrido; suspender
+   pausa, reactivar reanuda, la baja cancela; siempre se avisa antes de cortar. Si no paga, se cortan avisos y acceso
+   (decisión del 04/12); hasta que existan los endpoints de Telemet, el corte queda registrado como estado del lado
+   de Eric.
+4. **Factura.** Sale sola con cada cobro, a nombre de Eric (su CUIT y su punto de venta), con el módulo de Ticketya.
+   Las credenciales de ARCA se cargan cifradas en Integraciones.
+5. **Botón "Agregar equipo"** en la app de clientes: lleva directo a pagar, como las cajas de Ticketya (cantidad,
+   total anual, pago). Después se piden los datos de envío: nombre o razón social, DNI o CUIT, teléfono, dirección,
+   localidad, provincia, código postal y aclaración u horario de entrega. En la app de la raíz (la toca Telemet) el
+   cambio es mínimo; la lógica va en `servidor/` y `sitio/`.
+6. **Envío.** Eric despacha y carga en el superadmin el número de seguimiento y la empresa. El cliente recibe un mail
+   por Resend con el seguimiento.
+7. **Emparejar el pago con el equipo.** Cada equipo pagado genera una licencia con un código de vinculación único y
+   no adivinable (nota del 04/12: un correlativo impreso deja que un extraño vincule un equipo ajeno). Al despachar,
+   Eric carga en la licencia el número de serie del equipo físico. Cuando existan los endpoints de Telemet (Carlos
+   resuelve la vinculación por QR), la licencia pasa a "activa" sola cuando ese equipo aparece en la cuenta del
+   cliente; mientras tanto, Eric la marca a mano en el superadmin.
+8. **Clientes que Telemet ya tiene: un año sin cobrar**, del 08/12/2026 al 08/12/2027. Las fechas son configurables,
+   no van escritas en el código.
+9. **Legales (D9).** Términos y privacidad de Centinela con el comodato del equipo, la suscripción anual, la
+   renovación automática, el aviso antes del corte, el arrepentimiento (Ley 24.240) y el envío. Versión nueva con
+   re-aceptación. Política de bajas D10.
+
+### Cómo quedó resuelto (08/12/2026)
+
+- **Mercado Pago anual:** la referencia vigente de `POST /preapproval` acepta `frequency_type` `days` o `months` y no
+  fija un máximo para `frequency`; no hay unidad "años". Se usa `frequency: 12, frequency_type: "months"`. El
+  prorrateo de Mercado Pago (`billing_day_proportional`) solo existe para suscripciones mensuales (`frequency: 1`), así
+  que **cada pedido es su propia suscripción anual** por la cantidad de equipos de ese pedido: sumar equipos a mitad de
+  año no cambia el monto de otra suscripción ni necesita prorrateo. La prueba real (primer cobro y
+  `next_payment_date` a 12 meses) la hace Eric con una tarjeta propia.
+- **Quién es "cliente que Telemet ya tiene":** al primer contacto con el servidor de Eric (abrir la app o la página
+  de compra) se le pregunta a Telemet, con el token del cliente, `GET /app/perfil` (la cuenta) y `GET /app/equipos`
+  (lo mismo que ya pide la app). Es "existente" si **no** tiene un registro de la landing o de `/registro` creado desde
+  el inicio del año sin cargo (todos los registros nuevos pasan por ahí desde el 04/12) **y** ya tiene al menos un
+  equipo vinculado en Telemet. Si el perfil trae una fecha de alta, manda la fecha. Eric lo puede corregir en la ficha
+  (con actividad). Cuando Carlos entregue `GET /integracion/clientes` con `creado_en`, se usa esa fecha.
+- **Corte:** queda como estado en la ficha ("acceso cortado, falta aplicarlo en Telemet") hasta tener
+  `PUT /integracion/clientes/{id}/estado`.

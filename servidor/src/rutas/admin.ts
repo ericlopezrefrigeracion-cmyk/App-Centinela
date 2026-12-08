@@ -20,6 +20,9 @@ import {
   CLAVES_SECRETOS, guardarParametro, guardarSecreto, leerParametro, remitenteDe, SECRETOS, type ClaveSecreto,
 } from '../lib/parametros'
 import { redDe, type FilaRegistro } from '../lib/registros'
+import { crearClienteMP } from '../comercial/mercadopago'
+import { explicarErrorMP } from '../comercial/erroresMP'
+import { esFechaValida } from '../lib/fecha'
 
 const ULTIMOS = 500
 const uuid = z.string().uuid('Id inválido')
@@ -34,10 +37,14 @@ export function rutasAdmin(ctx: Contexto): Router {
 
   // ─── Contadores del menú ─────────────────────────────────────────────────────────────────
   r.get('/resumen', async (_req, res) => {
-    const f = await una<{ registros: string; casilla: string }>(db, `SELECT
+    const f = await una<{ registros: string; casilla: string; clientes: string; bajas: string }>(db, `SELECT
       (SELECT count(*) FROM registros WHERE NOT prueba AND atendido_en IS NULL) AS registros,
-      (SELECT count(*) FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL) AS casilla`)
-    res.json({ registrosSinAtender: Number(f?.registros ?? 0), casillaSinLeer: Number(f?.casilla ?? 0) })
+      (SELECT count(*) FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL) AS casilla,
+      (SELECT count(DISTINCT p.cliente_id) FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE c.eliminado_en IS NULL AND NOT c.prueba
+         AND ((p.pagado_en IS NOT NULL AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) OR p.mp_pendiente IS NOT NULL OR p.estado = 'pago_rechazado')) AS clientes,
+      (SELECT count(*) FROM solicitudes_baja WHERE estado = 'error') AS bajas`)
+    // Clientes: los que necesitan algo de Eric (despachar, Mercado Pago pendiente, cobro rechazado). Bajas: con error.
+    res.json({ registrosSinAtender: Number(f?.registros ?? 0), casillaSinLeer: Number(f?.casilla ?? 0), clientesAtender: Number(f?.clientes ?? 0), bajasConError: Number(f?.bajas ?? 0) })
   })
 
   // ─── Registros ───────────────────────────────────────────────────────────────────────────
@@ -240,8 +247,17 @@ export function rutasAdmin(ctx: Contexto): Router {
       if (!correo.verificarClave) throw new AppError(503, 'No se puede verificar la API key en este momento')
       await correo.verificarClave(valor)
     }
+    // Mercado Pago: el access token se verifica antes de guardarlo (GET /users/me); el secreto del webhook no se puede
+    // verificar (lo prueba el primer aviso firmado que llega).
+    if (clave === SECRETOS.mercadoPagoToken) {
+      try {
+        await (ctx.mp ?? crearClienteMP(valor)).cuenta()
+      } catch (e) {
+        throw new AppError(400, `Mercado Pago no aceptó ese access token: ${explicarErrorMP(e)} No se guardó.`)
+      }
+    }
     await guardarSecreto(db, cifrador, clave, valor)
-    await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret })
+    await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret && clave !== SECRETOS.mercadoPagoWebhook })
     if (clave !== SECRETOS.resendApiKey) return void res.json({ ok: true })
     await cargarIntegraciones(ctx)
     ctx.integraciones.ok('resend')
@@ -267,7 +283,8 @@ export function rutasAdmin(ctx: Contexto): Router {
   r.get('/configuracion', async (_req, res) => {
     const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
     const [demo, marca, casos, mensaje] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca'), leerParametro(db, 'casos'), leerParametro(db, 'mensaje')])
-    res.json({ casilla, avisos, medicion, codigos, marca, casos, mensaje, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
+    const [comercial, legales] = await Promise.all([leerParametro(db, 'comercial'), leerParametro(db, 'legales')])
+    res.json({ casilla, avisos, medicion, codigos, marca, casos, mensaje, comercial, legales, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
   })
 
   const configSchema = z.object({
@@ -334,6 +351,24 @@ export function rutasAdmin(ctx: Contexto): Router {
         .refine(l => new Set(l.map(e => e.id)).size === l.length, 'Los códigos de los equipos no se pueden repetir'),
     }).optional(),
     medicion: z.object({ ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
+    // Pedido del 08/12/2026 (comercial/precio.ts): precio por equipo, descuento por cantidad, días y el año sin cargo.
+    // Un precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo.
+    comercial: z.object({
+      precioMensual: z.number().positive('El precio tiene que ser mayor que cero').max(10_000_000),
+      meses: z.number().int().min(1).max(12),
+      descuentos: z.array(z.object({ desde: z.number().int().min(2, 'El descuento arranca desde 2 equipos').max(1000), porcentaje: z.number().min(0).max(90) }))
+        .max(10).refine(l => new Set(l.map(d => d.desde)).size === l.length, 'Hay dos descuentos desde la misma cantidad'),
+      maxPorPedido: z.number().int().min(1).max(500),
+      diasGracia: z.number().int().min(1).max(60),
+      diasAvisoRenovacion: z.number().int().min(1).max(60),
+      diasCancelarPendienteMP: z.number().int().min(0).max(90),
+      diasArrepentimiento: z.number().int().min(10, 'La ley pide al menos 10 días').max(60),
+      horasEsperaDatosFactura: z.number().int().min(1).max(240),
+      gratisExistentes: z.object({ desde: z.string().refine(esFechaValida, 'Fecha AAAA-MM-DD'), hasta: z.string().refine(esFechaValida, 'Fecha AAAA-MM-DD') })
+        .refine(g => g.desde < g.hasta, 'El año sin cargo termina después de empezar'),
+    }).optional(),
+    // D9: subir la versión hace que todos vuelvan a aceptar (ventana en la app y en la página de la suscripción).
+    legales: z.object({ version: z.string().refine(esFechaValida, 'La versión es una fecha AAAA-MM-DD') }).optional(),
   })
 
   r.put('/configuracion', async (req, res) => {
@@ -346,6 +381,8 @@ export function rutasAdmin(ctx: Contexto): Router {
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
     if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
     if (d.demo) await guardarParametro(db, 'demo', d.demo)
+    if (d.comercial) await guardarParametro(db, 'comercial', d.comercial)
+    if (d.legales) await guardarParametro(db, 'legales', d.legales)
     await bitacora(req, 'configuracion_editada', 'parametros', null, { ...d })
     res.json({ ok: true })
   })
