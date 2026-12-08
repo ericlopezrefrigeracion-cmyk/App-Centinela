@@ -61,6 +61,11 @@ contra `servidor/`, `sitio/`, `deploy/` y la config del VPS (la app de la raíz 
 - **E7 (4)**: guardián de base en `servidor/test/guardian.test.ts`: zona UTC, ningún `timestamp`/`date`/`time` sin zona y
   ningún corte de fechas en SQL fuera de `fechaSql.ts`.
 - Tests: `servidor/test/monitor.test.ts`, `servidor/test/guardian.test.ts`, `sitio/test/servidor.test.tsx`.
+- **En producción** (deploy de `2752441` + `AvisoVersion`): `/api/admin/servidor` responde 401 sin sesión; la API lee la
+  foto del monitor (SSL 72 días, 1 actualización de seguridad pendiente, swap 199 MB, 5 copias de backup); las muestras
+  se guardan cada minuto (CPU ~12 %, memoria ~56 %) con lo de cada endpoint; ninguna tarea con error; la API usa 25 MiB
+  de 160. Se corrió una vez la prueba de restauración mensual (`backup.sh probar`, la del cron del 1.°) para que el
+  semáforo no quedara en ámbar hasta enero: OK, 11 tablas y 234 filas.
 
 ### Tabla de cumplimiento (superadmin y lo propio de Eric)
 
