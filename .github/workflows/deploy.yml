@@ -129,7 +129,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo:ro" --entrypoint node \
             ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:${{ github.sha }} \
-            /repo/scripts/verificar-imagen-lock.mjs /repo/servidor C:/Program Files/Git/app
+            /repo/scripts/verificar-imagen-lock.mjs /repo/servidor /app
 
   deploy:
     needs: [imagen]
