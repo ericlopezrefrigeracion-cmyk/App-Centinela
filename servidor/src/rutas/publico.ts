@@ -8,11 +8,13 @@ import rateLimit from 'express-rate-limit'
 import type { Contexto } from '../contexto'
 import { confirmarRegistro, guardarRegistro } from '../lib/registros'
 import { cookieAtribucionDeLlegada } from '../lib/llegadaAtribucion'
-import { aplicarLema, lemaLimpio } from '../lib/lema'
+import { aplicarLema, lemaLimpio, MARCA_INICIAL } from '../lib/lema'
 import { aplicarCasos } from '../lib/casos'
 import { aplicarMensaje } from '../lib/mensaje'
 import { leerParametro } from '../lib/parametros'
 import { aplicarRedes } from '../lib/redesLanding'
+import { llmsTxtSeguro, TIPO_LLMS_TXT } from '../lib/legibleIa'
+import { datosLlms, leerPublicado, minimoLlms } from '../lib/legibleCentinela'
 
 export function rutasPublicas(ctx: Contexto): Router {
   const r = Router()
@@ -34,6 +36,18 @@ export function rutasPublicas(ctx: Contexto): Router {
   r.get('/marca', async (_req, res) => {
     const m = await leerParametro(ctx.db, 'marca')
     res.set('Cache-Control', 'public, max-age=300').json({ nombre: m.nombre, lema: lemaLimpio(m.lema) || null })
+  })
+
+  // /llms.txt (ESTANDARES F18): Nginx lo pide acá. Con los mismos datos editables de la landing (Marca, Mensaje y
+  // preguntas, Casos de uso), las páginas publicadas y las redes; sin precio. Si la base no responde en 3 s, el mínimo
+  // (el nombre de entrada y lo publicado): siempre 200 con texto, nunca un 500 ni el HTML de la app.
+  r.get('/llms.txt', async (_req, res) => {
+    const publicado = await leerPublicado(ctx.config.SITIO_DIR, ctx.config.APP_URL)
+    const txt = await llmsTxtSeguro(async () => {
+      const [marca, mensaje, casos] = await Promise.all([leerParametro(ctx.db, 'marca'), leerParametro(ctx.db, 'mensaje'), leerParametro(ctx.db, 'casos')])
+      return datosLlms({ marca, mensaje, casos, redes: ctx.redes.actual(), publicado })
+    }, minimoLlms(MARCA_INICIAL.nombre, publicado), { alFallar: motivo => ctx.log.warn({ motivo: String(motivo) }, 'llms.txt: sale el mínimo') })
+    res.status(200).set('Cache-Control', 'public, max-age=300').type(TIPO_LLMS_TXT).send(txt)
   })
 
   r.post('/registro', limite, async (req, res) => {

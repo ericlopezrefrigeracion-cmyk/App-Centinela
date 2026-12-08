@@ -3,6 +3,35 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Landing legible por IA: /llms.txt, robots.txt con los rastreadores de IA y 404 de verdad (08/12/2026, ESTANDARES F18)
+
+Pedido de Eric: "sí a las mejoras en las landings para que sean legibles por IA, que sea un estándar". Módulo común
+`servidor/src/lib/legibleIa.ts` (copia tal cual de `Proyectos/plantillas/legible-ia`, con su test); lo propio de
+Centinela en `servidor/src/lib/legibleCentinela.ts`. Tests: `servidor/test/legibleIa.test.ts` y `legibleCentinela.test.ts`.
+
+- **`/llms.txt`** (`GET /api/llms.txt`, Nginx lo pide ahí): nombre y lema (Configuración → Marca), qué es (el `<title>`
+  de la landing publicada), mensaje central, pilares y preguntas (Mensaje y preguntas, con el mismo `mensajeEfectivo`
+  de la landing y su FAQPage), para quién (Casos de uso: nombre y riesgo), las páginas del `sitemap.xml` publicado con
+  su título, los legales publicados (`legales/*/index.html`, con su descripción) y las redes de Web-redes (las del
+  sameAs). **Sin precio** (no se lee `comercial`; el deploy lo verifica). `text/plain; charset=utf-8`,
+  `Cache-Control: public, max-age=300`. Si la base no responde en 3 s: el mínimo (nombre de entrada `MARCA_INICIAL` y lo
+  publicado); siempre 200. Si la API no responde, Nginx sirve `dist/llms.txt`, el mínimo que arma el build del sitio
+  (nunca contenido viejo).
+- **robots.txt**: ahora lo arma el build del sitio (`sitio/vite.config.ts`, plugin `legible-ia`) con lo publicado en
+  `dist/`; se borró `public/robots.txt` de la app (el deploy copia el del sitio encima; es uno solo). El grupo `*` no
+  cambia (solo `/api/`: host mixto, Google tiene que ver el noindex de lo privado). Grupo de IA (GPTBot, OAI-SearchBot,
+  ChatGPT-User, ClaudeBot, Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User, Google-Extended): `Allow`
+  `/llms.txt`, `/martin` y cada legal; `Disallow: /` (la app, `/admin`, `/suscripcion`, `/demo` y la API quedan afuera).
+  Una landing o un legal nuevo se suma solo (sitemap / carpeta `legales/`).
+- **Nginx**: un archivo inexistente con extensión de archivo (`.txt`, `.xml`, `.json`, `.html`, imágenes, `.php`…)
+  responde 404 en vez del `index.html` con 200; las rutas de la app (sin esas extensiones) siguen yendo a la app.
+  `location = /llms.txt` va a la API antes que esa regla, con el snippet de cabeceras de la landing (C2).
+- **JSON-LD** de /martin revisado en producción: Product (sin precio ni `offers`), Organization con el sameAs de las 4
+  redes y un FAQPage con las mismas 10 preguntas que se ven; nada que corregir.
+- **Deploy**: después del robots, `deploy/verificar-legible-ia.sh` (copia de la plantilla) con el lema leído de
+  `/api/marca` (sin lema, el nombre): `/llms.txt` 200 + text/plain + el lema, `.txt` y `.png` inexistentes 404 y el grupo
+  de IA en robots.txt; además, sin `$` + número en el `/llms.txt` y `Allow: /martin` en robots.
+
 ## Lo comercial: suscripción anual por equipo, proxy de Telemet, superadmin de clientes y legales (08/12/2026)
 
 Decisiones de Eric en `docs/superadmin-decisiones.md` (08/12, con dos aclaraciones del mismo día). Migraciones 009 y 010.

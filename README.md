@@ -22,7 +22,8 @@ Producción: https://clientes.telemet.com.ar
 - Íconos SVG de trazo en `src/componentes/iconos.tsx` (nada de emojis; lo vigila `src/lib/guardian.test.ts`).
 - Fechas, horas y números solo por `src/lib/formato.ts`: hora de Buenos Aires, 24 h, coma decimal y signo menos.
 - Reportes PDF siempre claros, en A4 (`src/lib/reportes.ts`).
-- App privada: `noindex` (meta, cabecera `X-Robots-Tag` y `robots.txt` con `Disallow: /`).
+- App privada: `noindex` (meta y cabecera `X-Robots-Tag`; host mixto: `robots.txt` no la bloquea en el grupo `*`, sí a
+  los rastreadores de IA, que solo leen /martin, los legales y `/llms.txt`).
 
 ## Estructura
 

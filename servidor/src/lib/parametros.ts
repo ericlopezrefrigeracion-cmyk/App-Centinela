@@ -3,7 +3,7 @@
 import type { Cifrador } from './cifrado'
 import type { ConfigCodigos } from './codigosVerificacion'
 import type { ConfigDemo } from './demo'
-import type { MarcaTextos } from './lema'
+import { MARCA_INICIAL, type MarcaTextos } from './lema'
 import { CASOS_INICIALES, type CasoUso } from './casos'
 import { MENSAJE_INICIAL, type MensajeLanding } from './mensaje'
 import { COMERCIAL_INICIAL, LEGALES_INICIAL, type ConfigComercial, type ConfigLegales } from '../comercial/precio'
@@ -46,7 +46,7 @@ export const PARAMETROS_INICIALES = {
   // La marca que se ve en los textos (pedido de Eric del 04/12/2026, Web-redes/docs/centinela-lema.md): el nombre y el
   // lema. Los usan la landing /martin, la firma de cada email y la app de clientes (GET /api/marca). Editable en
   // Configuración; lema vacío: no se muestra en ningún lado.
-  marca: { nombre: 'Centinela', lema: 'La tranquilidad de saber.' } as MarcaTextos,
+  marca: MARCA_INICIAL as MarcaTextos,
   // Casos de uso (pedido de Eric del 04/12/2026, lib/casos.ts): todo lo que depende de una temperatura, cada uno con su
   // riesgo y su aviso de ejemplo. Los muestra la landing /martin (casos y portada). Editable en Configuración.
   casos: CASOS_INICIALES as CasoUso[],

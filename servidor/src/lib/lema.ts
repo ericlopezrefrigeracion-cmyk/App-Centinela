@@ -7,6 +7,9 @@
 /** La marca que se ve en los textos: el nombre y el lema (vacío: sin lema). */
 export interface MarcaTextos { nombre: string; lema: string }
 
+/** La marca de entrada (el seed la carga una vez; después se edita en el superadmin). También es el nombre del /llms.txt mínimo. */
+export const MARCA_INICIAL: MarcaTextos = { nombre: 'Centinela', lema: 'La tranquilidad de saber.' }
+
 export const escaparHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 /** El lema limpio (espacios de más afuera); vacío si no hay. */

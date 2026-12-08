@@ -72,7 +72,9 @@ deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispat
   mismo toque, antes de cualquier `await` (Safari la bloquea si no).
 - **Campos de temperatura**: `inputMode="decimal"` + botón ±, coma a punto; nunca `type="number"`.
 - **Host mixto** (desde 04/12/2026): la app, `/admin` y `/api` llevan `noindex` en la cabecera (y la meta); `/martin`
-  se indexa; `robots.txt` solo bloquea `/api/` (si bloqueara lo privado, Google no vería el noindex). Cabeceras de
+  se indexa; `robots.txt` (lo arma el build del sitio) solo bloquea `/api/` en el grupo `*` (si bloqueara lo privado,
+  Google no vería el noindex) y los rastreadores de IA solo leen lo publicado y `/llms.txt` (ESTANDARES F18,
+  `servidor/src/lib/legibleCentinela.ts`). Cabeceras de
   seguridad (CSP incluida) por zona: `nginx/cabeceras.conf` (app), `-landing`, `-admin` (superadmin y API), con
   `cabeceras-base.conf` común; cada `location` incluye uno.
 - Comentarios de código y textos en castellano rioplatense.

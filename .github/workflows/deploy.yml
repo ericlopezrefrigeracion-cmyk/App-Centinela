@@ -243,6 +243,15 @@ jobs:
           curl -fsS -o /dev/null -D - "$B/martin?gclid=PRUEBA-deploy" | grep -qi '^set-cookie: ak_atrib=[^;]*; Max-Age=7776000; Path=/; SameSite=Lax; Secure' || { echo "✗ /martin no pone la cookie del primer contacto"; exit 1; }
           curl -fsS $B/sitemap.xml | grep -q "$B/martin" || { echo "✗ sitemap sin /martin"; exit 1; }
           curl -fsS $B/robots.txt | grep -q "Disallow: /api/" || { echo "✗ robots.txt"; exit 1; }
+          # Legible por IA (ESTANDARES F18): /llms.txt 200, text/plain y con el lema vigente (Configuración → Marca, leído
+          # de la API; sin lema, el nombre), un .txt y un .png inexistentes con 404 y el grupo de IA en robots.txt.
+          MARCA=$(curl -fsS $B/api/marca)
+          ESPERADO=$(echo "$MARCA" | sed -n 's/.*"lema":"\([^"]*\)".*/\1/p')
+          [ -n "$ESPERADO" ] || ESPERADO=$(echo "$MARCA" | sed -n 's/.*"nombre":"\([^"]*\)".*/\1/p')
+          bash deploy/verificar-legible-ia.sh "$B" "$ESPERADO"
+          # Sin precio en el /llms.txt (la landing no lo muestra) y los rastreadores de IA fuera de lo privado.
+          curl -fsS $B/llms.txt | grep -qE '\$ ?[0-9]' && { echo "✗ /llms.txt muestra un precio"; exit 1; }
+          curl -fsS $B/robots.txt | grep -q '^Allow: /martin$' || { echo "✗ robots.txt no deja leer /martin a la IA"; exit 1; }
           # Privados: noindex por cabecera (app, superadmin y API) y por meta (app y superadmin); cabeceras de seguridad
           for URL in $B/equipo/123 $B/admin/ $B/api/salud; do
             CAB=$(curl -sSI "$URL")

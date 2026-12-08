@@ -3,7 +3,8 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import medicion from './src/landing/medicion.json'
-import { aplicarLema } from '../servidor/src/lib/lema'
+import { aplicarLema, MARCA_INICIAL } from '../servidor/src/lib/lema'
+import { armarRobots, leerPublicado, llmsMinimoTxt } from '../servidor/src/lib/legibleCentinela'
 import { aplicarCasos, CASOS_INICIALES } from '../servidor/src/lib/casos'
 import { aplicarMensaje, MENSAJE_INICIAL } from '../servidor/src/lib/mensaje'
 
@@ -34,6 +35,19 @@ export default defineConfig({
     },
     writeBundle(opciones) {
       if (plantillaLanding && opciones.dir) writeFileSync(resolve(opciones.dir, 'martin', 'plantilla.html'), plantillaLanding)
+    },
+  }, {
+    // Landing legible por IA (ESTANDARES F18, servidor/src/lib/legibleCentinela.ts), con lo publicado en dist/ (el
+    // sitemap y los legales, lo mismo que lee la API): robots.txt con el grupo de los rastreadores de IA (el deploy lo
+    // copia sobre el de la app; es el único) y llms.txt mínimo, la copia que sirve Nginx solo si la API no responde (el
+    // completo lo arma la API con los datos de Configuración).
+    name: 'legible-ia',
+    async writeBundle(opciones) {
+      if (!opciones.dir) return
+      const publicado = await leerPublicado(opciones.dir)
+      if (!publicado.paginas.length) throw new Error('legible-ia: el sitemap.xml publicado no tiene páginas')
+      writeFileSync(resolve(opciones.dir, 'robots.txt'), armarRobots(publicado))
+      writeFileSync(resolve(opciones.dir, 'llms.txt'), llmsMinimoTxt(MARCA_INICIAL.nombre, publicado))
     },
   }],
   base: '/',
