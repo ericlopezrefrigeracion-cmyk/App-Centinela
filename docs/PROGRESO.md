@@ -52,6 +52,10 @@ restauración mensual (día 1, 05:00) es la del script común, igual que en los 
 servidor en un Postgres temporal; `restaurar <archivo>` baja de Spaces lo que no esté en el disco. La pestaña Servidor
 suma el semáforo "Copia en Spaces" (última subida, en rojo si el último backup no se subió), que lee el monitor del
 registro del backup (`spacesUltimo` en `servidor.json`).
+**Verificado en producción** (08/12, 17:31): backup corrido con el comando del script, subido a
+`ticketya-backups/centinela/centinela-20261208-173040.sql.gz.enc` (34 KB); bajado de nuevo de Spaces, mismo sha256 que la
+copia local; en el bucket quedan solo las carpetas `centinela/` y `ticketya/` (la de Ticketya no se tocó); el monitor ya
+ve `spacesUltimo`. Próxima prueba de restauración automática: 01/01/2027, 05:00 (la manual de hoy salió bien).
 **Ojo (consecuencia de reusar la clave, para que Eric decida)**: la clave es de Ticketya y alcanza todo su bucket, así que desde el servidor de
 Centinela se podrían leer o borrar los backups de Ticketya (y al revés). Lo prolijo (A4) es una clave propia limitada
 a `centinela/` o a un bucket propio: solo la puede crear Eric en DigitalOcean.
