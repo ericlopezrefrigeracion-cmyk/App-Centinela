@@ -123,6 +123,13 @@ jobs:
             ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:latest
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
+      # La imagen que va a bajar el VPS (la armada recién o la reetiquetada) tiene exactamente las versiones del lock y
+      # cumple los overrides de la raíz; si no, el deploy no corre (ESTANDARES.md B9, plantillas/imagen-con-lock).
+      - name: La imagen respeta el lockfile y los overrides
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" --entrypoint node \
+            ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:${{ github.sha }} \
+            /repo/scripts/verificar-imagen-lock.mjs /repo/servidor C:/Program Files/Git/app
 
   deploy:
     needs: [imagen]

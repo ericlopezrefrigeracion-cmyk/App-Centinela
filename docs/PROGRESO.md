@@ -3,6 +3,15 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Imagen con el lockfile, verificada en el CI (08/12/2026, ESTANDARES B9)
+
+ClimaDesk armaba su imagen sin el `package-lock.json` (con `npm install` y sin los overrides de la raíz). Revisado acá:
+este proyecto **no tenía el problema** (la imagen ya usaba `npm ci` con el lock de `servidor/`). Contra la imagen de producción
+(`plantillas/imagen-con-lock/verificar-imagen-lock.mjs` adentro del contenedor, con el lock del commit desplegado): todos
+los paquetes instalados con la versión del lock (sin overrides). Desde ahora el job de la imagen corre
+`scripts/verificar-imagen-lock.mjs` (copia de la plantilla) contra la imagen que va a bajar el VPS, armada o
+reetiquetada: si un paquete difiere del lock, falta en el lock o no cumple un override, el deploy no corre.
+
 ## Landing legible por IA: /llms.txt, robots.txt con los rastreadores de IA y 404 de verdad (08/12/2026, ESTANDARES F18)
 
 Pedido de Eric: "sí a las mejoras en las landings para que sean legibles por IA, que sea un estándar". Módulo común
