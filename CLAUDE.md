@@ -12,11 +12,18 @@ Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `
 - `/api`: API propia (`servidor/`, Express + Postgres, imagen en GHCR): registros de la landing con su atribución,
   medición (cada registro se le avisa a Web-redes con sus UTM, y GA4 por Measurement Protocol; cola del módulo
   cliente-altoqueads; desde el 05/12/2026 Centinela no habla con AltoqueAds: no tiene publicidad paga), superadmin con Google
-  Authenticator, casilla de correo (Resend) e integraciones cifradas. A Telemet solo le pregunta `GET /app/perfil`
-  con el token de quien acaba de confirmar (para contar el registro); nunca crea ni cambia nada allá.
-- `/admin`: superadmin (`sitio/`): Registros, Casilla, Integraciones, Configuración y Actividad.
+  Authenticator, casilla de correo (Resend) e integraciones cifradas. Por su cuenta, a Telemet solo le pregunta
+  `GET /app/perfil` y `GET /app/equipos` con el token del cliente (identificarlo); todo lo demás que le llega a Telemet
+  es lo que pide la app, por el proxy.
+- `/admin`: superadmin (`sitio/`): Clientes, Bajas, Registros, Casilla, Integraciones, Configuración y Actividad.
+- Desde el 08/12/2026, lo comercial (`servidor/src/comercial/`): suscripción anual por equipo con Mercado Pago, factura
+  de ARCA, licencias, bajas; `/suscripcion` y `/legales/*` (`sitio/`). Y el **proxy de Telemet** (`/api/telemet`,
+  `servidor/src/rutas/proxyTelemet.ts`): la app le habla a Telemet por ahí (`.env.production`) y ahí se aplica la
+  vigencia de cada equipo (`comercial/vigencia.ts`). El token del cliente se reenvía y nunca se guarda ni se loguea.
+  Decisiones en `docs/superadmin-decisiones.md`.
 La app de la raíz también recibe PRs del equipo de Telemet: lo propio de Eric va en `servidor/` y `sitio/`; en la app
-solo se agregó `src/lib/medicionRegistro.ts` y sus llamadas en Registro, VerificarEmail y main.
+solo se agregó `src/lib/medicionRegistro.ts` (llamadas en Registro, VerificarEmail y main), `.env.production` (URL
+del proxy), `src/componentes/AvisoSuscripcion.tsx` (montado en App) y el destino del botón Agregar de Equipos.
 
 ## Dónde vive
 

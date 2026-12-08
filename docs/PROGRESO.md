@@ -3,6 +3,65 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+## Lo comercial: suscripción anual por equipo, proxy de Telemet, superadmin de clientes y legales (08/12/2026)
+
+Decisiones de Eric en `docs/superadmin-decisiones.md` (08/12, con dos aclaraciones del mismo día). Migraciones 009 y 010.
+
+- **Precio y cobro** (`servidor/src/comercial/precio.ts`, Configuración → Precio y cobro): $21.000 por mes por equipo,
+  cobrado por año adelantado ($252.000); descuento por cantidad configurable, sin descuento de entrada. Un pedido = una
+  suscripción anual de Mercado Pago (`frequency: 12, frequency_type: months`; la referencia de `/preapproval` acepta
+  days/months sin tope y el prorrateo es solo mensual). Agregar equipos es un pedido nuevo; quitar uno de un pedido de
+  varios rige desde la renovación (monto nuevo con `PUT /preapproval`, botón "Quitar al renovar" en la ficha).
+- **Ciclo de vida E10** (`comercial/pendientesMP.ts`, `suspensionMP.ts`, `bajas.ts`): pendientes canceladas al
+  iniciar otro pedido, al eliminar el cliente y por barrido diario (consola: `node dist/cancelarPendientesMP.js`);
+  suspender pausa, reactivar reanuda, baja cancela; webhook `/api/webhooks/mercadopago` firmado e idempotente que
+  siempre vuelve a consultar el recurso.
+- **Factura** (`comercial/facturas.ts`, copia del módulo de Ticketya + `lib/comprobanteArca` de la plantilla): sale
+  sola con cada cobro, A/B (o C si el emisor es monotributista), concepto servicios con el período del año; espera
+  hasta 48 h el DNI o CUIT del cliente y si no, a consumidor final. Certificado (CSR generado en el servidor), punto de
+  venta y datos del emisor en Integraciones → Facturación de ARCA. La factura se imprime en A4 con QR desde la
+  página de la suscripción y la ficha.
+- **Recorrido del cliente**: "Agregar" en la app → `/suscripcion` (cantidad, total anual, términos, Mercado Pago) →
+  vuelta con el estado del pago → datos de envío y de factura → mail con el seguimiento cuando Eric despacha.
+  `/suscripcion/arrepentimiento`: botón de arrepentimiento público (confirma por email).
+- **Licencias** (`comercial/licencias.ts`): una por equipo pagado, código al azar de 132 bits. Eric carga la serie al
+  despachar; se activa a mano en la ficha; `equipoVinculado()` es el punto de entrada para el aviso
+  `equipo.vinculado` de Telemet (todavía no existe).
+- **Corte por equipo** (`comercial/vigencia.ts`): cada equipo con sus períodos pagos; vencido = sin datos ni avisos;
+  al volver a pagar, solo los períodos pagos (el período nuevo empieza el día del pago). Sin licencia: vigente durante
+  el año sin cargo de su cliente; compartido sin licencia: se ve. Aviso el día del rechazo y recordatorio
+  `diasRecordatorioCorte` días antes, nombrando los equipos (email; WhatsApp queda en la bitácora como no enviado
+  hasta tener Twilio). Punto único de avisos: `servidor/src/avisos/avisos.ts`.
+- **Proxy de Telemet** (`servidor/src/rutas/proxyTelemet.ts`): la app usa `/api/telemet` (`.env.production`,
+  `VITE_API_URL`); el token se reenvía y nunca se loguea; vigencia y filtro por fechas en lecturas, historial,
+  alertas y exportación; escrituras sobre un equipo solo si está vigente; lo desconocido, 404; error nuestro, 503
+  claro. CSP de la app sin `api.telemet.com.ar`. El deploy verifica que el JS use el proxy y que responda 401 sin
+  sesión. Medido el 08/12: API de 16 MiB a 46 MiB (con ARCA, SOAP y el proxy; límite del contenedor 160 MiB);
+  `/app/perfil` directo ~0,3 s y por el proxy ~0,95 s desde la PC de Eric (lo que suma es el salto al VPS; el
+  contenedor reenvía en ~0,4 s).
+- **Año sin cargo** de los clientes que Telemet ya tenía: del 08/12/2026 al 08/12/2027 (configurable). Se decide al
+  primer contacto: fecha de alta del perfil si viene; si no, sin registro nuevo desde el 08/12 y con equipos en
+  Telemet = existente. Se corrige en la ficha. Mail de aviso con las fechas.
+- **Superadmin**: Clientes (métricas arriba, lista con filtros, ficha con datos, pedidos, despacho, licencias, pagos,
+  facturas, bajas, acceso y actividad; suspender, reactivar, eliminar), Bajas (D10), Integraciones (Mercado Pago y
+  ARCA), Configuración (Precio y cobro, Términos). Toda mutación en la bitácora.
+- **Legales** (`sitio/legales/`): términos y privacidad versión 2026-12-08 (comodato, suscripción anual, renovación
+  automática, aviso antes del corte, arrepentimiento, envío). Ventana de aceptación en la app y en `/suscripcion`.
+- **App de la raíz** (la comparte Telemet): `.env.production` (URL del proxy), `componentes/AvisoSuscripcion.tsx`
+  (aviso de equipos vencidos y ventana de términos) montado en `App.tsx`, y el botón Agregar de `Equipos.tsx` lleva
+  a `/suscripcion` (en la demo sigue igual).
+
+**Pendientes de Eric**: access token de producción de Mercado Pago y clave secreta del webhook (Integraciones; en la
+aplicación de Mercado Pago, Webhooks → `https://clientes.telemet.com.ar/api/webhooks/mercadopago`, eventos de Planes
+y suscripciones); facturación de ARCA (generar el CSR, cargar el certificado, crear un punto de venta para Centinela
+y completar los datos del emisor); una compra real de punta a punta con su tarjeta (verificar el cobro anual y la
+fecha del próximo cobro a 12 meses) y su arrepentimiento; Twilio para WhatsApp (credenciales y plantillas UTILITY).
+**Pendientes de Carlos**: los endpoints de `docs/pedido-telemet.md` (lista de clientes con `creado_en`, estado de la
+cuenta, avisos firmados `equipo.vinculado` y `alerta`) y que la API acepte pedidos de la app solo desde el servidor
+de Eric (hoy quien use su token directo contra `api.telemet.com.ar` saltea el proxy).
+**Pendiente propio**: el fin del año sin cargo (08/12/2027) corta los equipos sin licencia de los clientes de antes:
+antes de esa fecha hace falta la forma de suscribir esos equipos (pedido sin envío) y los avisos previos.
+
 ## Demo: id estable de las alertas simuladas (05/12/2026)
 
 En la cuenta de demostración (`/demo`) el escenario se cuenta desde ahora, así que cada alerta se corre un minuto por
