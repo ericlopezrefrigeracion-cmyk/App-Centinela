@@ -25,7 +25,8 @@ import { crearLicencias, serieNormalizada } from './licencias'
 import { esCancelada } from './mercadopago'
 import { cancelarSuscripcionMP } from './pendientesMP'
 import { claveSuspension, sincronizarMP } from './suspensionMP'
-import { totalPedido } from './precio'
+import { descuentoPara, totalPedido } from './precio'
+import { enviarAviso } from '../avisos/avisos'
 
 export type EstadoPedido = 'pendiente_pago' | 'activa' | 'pago_rechazado' | 'cortada' | 'suspendida' | 'cancelada' | 'abandonado'
 
@@ -37,8 +38,26 @@ export interface FilaPedido {
   mp_pendiente: 'pausar' | 'reanudar' | null; mp_pendiente_clave: string | null; mp_pendiente_error: string | null; mp_pendiente_intentos: number
   mp_pendiente_desde: Date | null; mp_pausada_en: Date | null
   envio: DatosEnvio | null; envio_cargado_en: Date | null; empresa_envio: string | null; seguimiento: string | null
-  despachado_en: Date | null; aviso_despacho_en: Date | null; entregado_en: Date | null; creado_en: Date
+  despachado_en: Date | null; aviso_despacho_en: Date | null; entregado_en: Date | null; recordatorio_corte_en: Date | null; creado_en: Date
 }
+
+/**
+ * Los equipos de un pedido con su nombre en la app y su serie ("Cámara de carnes (CNT-001) y CNT-002"), para que los
+ * avisos del corte digan de qué equipo se trata (el corte es por equipo).
+ */
+export async function nombresDeEquipos(ctx: Contexto, p: Pick<FilaPedido, 'id' | 'cantidad'>, c: Pick<FilaCliente, 'equipos_telemet'>): Promise<string> {
+  const series = (await filas<{ serie: string | null }>(ctx.db, "SELECT serie FROM licencias WHERE pedido_id = $1 AND estado <> 'baja' ORDER BY creado_en", [p.id])).map(l => l.serie)
+  const conSerie = series.filter((x): x is string => !!x).map(serie => {
+    const nombre = c.equipos_telemet.find(e => serieNormalizada(e.id) === serie)?.nombre
+    return nombre ? `${nombre} (${serie})` : serie
+  })
+  const sinSerie = (series.length || p.cantidad) - conSerie.length
+  const partes = [...conSerie, ...(sinSerie > 0 ? [sinSerie === 1 ? '1 equipo todavía sin despachar' : `${sinSerie} equipos todavía sin despachar`] : [])]
+  return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`
+}
+
+/** El teléfono para WhatsApp: el de los datos de envío o el del perfil de Telemet. */
+const telefonoDe = (c: Pick<FilaCliente, 'telefono' | 'envio'>) => c.envio?.telefono ?? c.telefono
 
 /** Los estados en que el pedido puede estar cobrando (o cobrar) en Mercado Pago. */
 export const ESTADOS_COBRANDO: EstadoPedido[] = ['activa', 'pago_rechazado', 'cortada']
@@ -152,7 +171,6 @@ export async function aplicarEventoMP(ctx: Contexto, tipo: string, id: string): 
     } else if (esCancelada(s.status) && p.estado !== 'cancelada' && p.estado !== 'abandonado') {
       await ctx.db.query("UPDATE pedidos SET estado = 'cancelada', cancelado_en = COALESCE(cancelado_en, now()), cancelado_motivo = COALESCE(cancelado_motivo, 'mercadopago'), proximo_cobro = $2 WHERE id = $1", [p.id, proximo])
       await registrarBitacora(ctx.db, { accion: 'pedido_cancelado_mp', entidad: 'pedido', entidadId: p.id })
-      await recalcularAcceso(ctx, p.cliente_id, 'Se canceló la suscripción en Mercado Pago')
     } else if (s.status === 'paused' && p.estado !== 'suspendida' && ESTADOS_COBRANDO.includes(p.estado)) {
       await ctx.db.query("UPDATE pedidos SET estado = 'suspendida', estado_antes_suspension = estado, mp_pausada_en = COALESCE(mp_pausada_en, now()) WHERE id = $1", [p.id])
       await registrarBitacora(ctx.db, { accion: 'pedido_pausado_mp', entidad: 'pedido', entidadId: p.id })
@@ -180,8 +198,10 @@ export async function registrarCobro(ctx: Contexto, p: FilaPedido, pago: { pagoI
   const proximo = instanteDeMP(s?.proximoCobro ?? null, p.proximo_cobro)
   const cobro = await transaccion(ctx.db, async tx => {
     // El período sigue al anterior (un cobro reintentado después de un rechazo paga el mismo año); el primero, desde hoy.
+    // Si el pedido llegó a cortarse, el período nuevo empieza hoy: los días sin pago quedan ocultos (decisión del 04/12).
     const ultimo = await una<{ periodo_hasta: string }>(tx, 'SELECT periodo_hasta FROM cobros WHERE pedido_id = $1 ORDER BY periodo_hasta DESC LIMIT 1', [p.id])
-    const desde = ultimo ? sumarDiasFecha(ultimo.periodo_hasta, 1) : hoyBsAs()
+    const actual = await una<{ estado: EstadoPedido }>(tx, 'SELECT estado FROM pedidos WHERE id = $1', [p.id])
+    const desde = ultimo && actual?.estado !== 'cortada' ? sumarDiasFecha(ultimo.periodo_hasta, 1) : hoyBsAs()
     const hasta = sumarDiasFecha(sumarMesesFecha(desde, p.meses), -1)
     const c = await una<{ id: string }>(tx,
       `INSERT INTO cobros (pedido_id, cliente_id, mp_pago_id, monto, cantidad, periodo_desde, periodo_hasta)
@@ -195,13 +215,22 @@ export async function registrarCobro(ctx: Contexto, p: FilaPedido, pago: { pagoI
          gracia_hasta = NULL, aviso_corte_en = NULL, pagado_en = COALESCE(pagado_en, now()), proximo_cobro = COALESCE($2, proximo_cobro)
        WHERE id = $1`, [p.id, proximo])
     if (primero) await crearLicencias(tx, p)
+    else {
+      // Renovación: los equipos marcados para quitar dejan de estar (el monto ya había bajado en Mercado Pago).
+      const quitadas = await filas<{ id: string }>(tx, "UPDATE licencias SET estado = 'baja', baja_en = now() WHERE pedido_id = $1 AND quitar_al_renovar AND estado <> 'baja' RETURNING id", [p.id])
+      if (quitadas.length) {
+        const vivas = await una<{ n: number }>(tx, "SELECT count(*)::int AS n FROM licencias WHERE pedido_id = $1 AND estado <> 'baja'", [p.id])
+        await tx.query('UPDATE pedidos SET cantidad = $2 WHERE id = $1', [p.id, vivas?.n ?? p.cantidad])
+        await tx.query('UPDATE cobros SET cantidad = $2 WHERE id = $1', [c.id, vivas?.n ?? p.cantidad])
+      }
+    }
     return { id: c.id, desde, hasta }
   })
   if (!cobro) return
   const cliente = (await una<FilaCliente>(ctx.db, 'SELECT * FROM clientes WHERE id = $1', [p.cliente_id]))!
   await registrarBitacora(ctx.db, { accion: 'pago_aprobado', entidad: 'pedido', entidadId: p.id, detalle: { cobro: cobro.id, monto: pago.monto, cantidad: p.cantidad, primero, periodo: `${cobro.desde} a ${cobro.hasta}` } })
   await facturarCobro(ctx, cobro.id, { horasEspera: comercial.horasEsperaDatosFactura })
-  if (p.estado === 'pago_rechazado' || p.estado === 'cortada') await recalcularAcceso(ctx, p.cliente_id, 'Se regularizó el pago')
+  if (p.estado === 'cortada') await registrarBitacora(ctx.db, { accion: 'pedido_reactivado_por_pago', entidad: 'pedido', entidadId: p.id })
   if (cliente.prueba) return
   if (primero) {
     await enviarAlCliente(ctx, cliente.mail, {
@@ -227,11 +256,14 @@ async function registrarRechazo(ctx: Contexto, p: FilaPedido): Promise<void> {
   await registrarBitacora(ctx.db, { accion: 'pago_rechazado', entidad: 'pedido', entidadId: p.id, detalle: { graciaHasta: fechaBsAs(hasta) } })
   const c = await una<FilaCliente>(ctx.db, 'SELECT * FROM clientes WHERE id = $1', [p.cliente_id])
   if (!c || c.prueba) return
-  await enviarAlCliente(ctx, c.mail, {
+  // Siempre se avisa antes del corte, por email y WhatsApp, con la fecha y el nombre de cada equipo (08/12/2026).
+  const equipos = await nombresDeEquipos(ctx, p, c)
+  await enviarAviso(ctx, {
+    tipo: 'cuenta', mail: c.mail, telefono: telefonoDe(c), canales: ['email', 'whatsapp'], entidad: { tipo: 'pedido', id: p.id },
     asunto: 'Centinela: no pudimos cobrar tu suscripción', titulo: 'No pudimos cobrar tu suscripción',
-    texto: `Mercado Pago no pudo cobrar la suscripción de ${p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`} (${formatearPesos(Number(p.total))}). Revisá el medio de pago en Mercado Pago: lo vuelve a intentar solo.\n\nSi no se regulariza antes del ${formatearFecha(fechaBsAs(hasta))}, se cortan los avisos y el acceso a los datos de tus equipos hasta que se pague.`,
+    texto: `Mercado Pago no pudo cobrar la suscripción de ${equipos} (${formatearPesos(Number(p.total))}). Revisá el medio de pago en Mercado Pago: lo vuelve a intentar solo.\n\nSi no se regulariza antes del ${formatearFecha(fechaBsAs(hasta))}, se cortan los avisos y el acceso a los datos de esos equipos hasta que se pague (los demás siguen igual). Los datos de los días sin pago no se van a ver.`,
     boton: { texto: 'Ver mi suscripción', ruta: '/suscripcion' },
-  }).catch(err => ctx.log.warn({ err }, 'No se pudo avisar el rechazo al cliente'))
+  })
 }
 
 // ─── 3. Envío ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -311,18 +343,44 @@ export async function avisarDespacho(ctx: Contexto, pedidoId: string): Promise<v
   await registrarBitacora(ctx.db, { accion: 'despacho_avisado', entidad: 'pedido', entidadId: p.id, detalle: { seguimiento: p.seguimiento } })
 }
 
+// ─── Quitar un equipo de un pedido de varios ──────────────────────────────────────────────────────────────────
+
+/**
+ * Una suscripción cubre los equipos de su pedido. Quitar uno (decisión del 08/12/2026, documentada en
+ * docs/superadmin-decisiones.md) rige desde la renovación: el equipo sigue vigente hasta el fin del año pago, el monto
+ * de la suscripción baja desde el próximo cobro (Mercado Pago no prorratea ni devuelve la parte del año) y, al cobrarse
+ * la renovación, su licencia pasa a baja y el equipo se devuelve (comodato). Quitar todos es dar de baja el pedido.
+ * Agregar equipos es siempre un pedido nuevo, con su propia suscripción anual.
+ */
+export async function quitarAlRenovar(ctx: Contexto, licenciaId: string, quitar: boolean, quien: { usuarioId: string | null; ip: string | null }): Promise<{ montoNuevo: number }> {
+  const l = await una<{ id: string; pedido_id: string; estado: string; quitar_al_renovar: boolean }>(ctx.db, 'SELECT * FROM licencias WHERE id = $1', [licenciaId])
+  if (!l || l.estado === 'baja') throw new AppError(404, 'No existe esa licencia o ya está de baja.')
+  const p = (await una<FilaPedido>(ctx.db, 'SELECT * FROM pedidos WHERE id = $1', [l.pedido_id]))!
+  if (!['activa', 'pago_rechazado'].includes(p.estado) || !p.preapproval_id) throw new AppError(409, 'Solo se puede quitar un equipo de una suscripción activa.')
+  const vivas = await filas<{ id: string; quitar_al_renovar: boolean }>(ctx.db, "SELECT id, quitar_al_renovar FROM licencias WHERE pedido_id = $1 AND estado <> 'baja'", [p.id])
+  const quedan = vivas.filter(x => (x.id === l.id ? !quitar : !x.quitar_al_renovar)).length
+  if (quedan < 1) throw new AppError(409, 'Es el único equipo de esa suscripción: para dejarlo, dale de baja al pedido.')
+  const { descuentos } = await leerParametro(ctx.db, 'comercial')
+  const montoNuevo = totalPedido(quedan, { precioMensual: Number(p.precio_mensual), meses: p.meses, descuentos }).total
+  const mp = await exigirMP(ctx)
+  await mp.actualizarMonto(p.preapproval_id, montoNuevo, 'ARS', `monto-${p.preapproval_id}-${quedan}-${montoNuevo}`)
+  await ctx.db.query('UPDATE licencias SET quitar_al_renovar = $2 WHERE id = $1', [l.id, quitar])
+  await ctx.db.query('UPDATE pedidos SET total = $2, descuento_pct = $3 WHERE id = $1', [p.id, montoNuevo, descuentoPara(quedan, descuentos)])
+  await registrarBitacora(ctx.db, { usuarioId: quien.usuarioId, accion: quitar ? 'equipo_quitado_al_renovar' : 'equipo_quitar_deshecho', entidad: 'licencia', entidadId: l.id, ip: quien.ip, detalle: { pedido: p.id, quedan, montoNuevo } })
+  return { montoNuevo }
+}
+
 // ─── Acceso (corte por falta de pago o suspensión) ────────────────────────────────────────────────────────────
 
 /**
- * El acceso que corresponde: cortado si está suspendido por el superadmin o si algún pedido quedó cortado por falta de
- * pago; si no, activo. Si cambia, queda registrado y anotado en cambios_telemet para aplicarlo en Telemet cuando exista
- * PUT /integracion/clientes/{id}/estado (hoy no se llama a nada).
+ * El acceso de la cuenta: cortado solo si está suspendida por el superadmin (el corte por falta de pago es por equipo:
+ * comercial/vigencia.ts). Si cambia, queda registrado (los períodos de cuenta suspendida se ocultan) y anotado en
+ * cambios_telemet para aplicarlo también en Telemet cuando exista PUT /integracion/clientes/{id}/estado.
  */
 export async function recalcularAcceso(ctx: Contexto, clienteId: string, motivo: string, usuarioId: string | null = null): Promise<'activo' | 'cortado'> {
   const c = await una<FilaCliente>(ctx.db, 'SELECT * FROM clientes WHERE id = $1', [clienteId])
   if (!c) return 'activo'
-  const cortados = await una<{ n: string }>(ctx.db, "SELECT count(*) AS n FROM pedidos WHERE cliente_id = $1 AND estado = 'cortada'", [clienteId])
-  const debe: 'activo' | 'cortado' = c.suspendido_en || Number(cortados?.n ?? 0) > 0 ? 'cortado' : 'activo'
+  const debe: 'activo' | 'cortado' = c.suspendido_en ? 'cortado' : 'activo'
   if (debe === c.acceso) return debe
   await ctx.db.query('UPDATE clientes SET acceso = $2, acceso_motivo = $3, acceso_cambiado_en = now() WHERE id = $1', [clienteId, debe, motivo])
   await ctx.db.query('INSERT INTO cambios_telemet (cliente_id, estado, motivo) VALUES ($1, $2, $3)', [clienteId, debe === 'cortado' ? 'suspendido' : 'activo', motivo])
@@ -380,19 +438,41 @@ export async function reactivarCliente(ctx: Contexto, clienteId: string, d: { us
 
 // ─── 5. Tareas (cada 10 minutos, index.ts) ────────────────────────────────────────────────────────────────────
 
+/** Recordatorio unos días antes del corte (además del aviso del día del rechazo), una vez por rechazo. */
+export async function recordarCortes(ctx: Contexto): Promise<number> {
+  const { diasRecordatorioCorte } = await leerParametro(ctx.db, 'comercial')
+  const proximos = await filas<FilaPedido>(ctx.db,
+    `UPDATE pedidos SET recordatorio_corte_en = now() WHERE estado = 'pago_rechazado' AND gracia_hasta > now()
+       AND gracia_hasta < now() + make_interval(days => $1) AND (recordatorio_corte_en IS NULL OR recordatorio_corte_en < aviso_corte_en) RETURNING *`, [diasRecordatorioCorte])
+  for (const p of proximos) {
+    await registrarBitacora(ctx.db, { accion: 'corte_recordado', entidad: 'pedido', entidadId: p.id, detalle: { corte: fechaBsAs(p.gracia_hasta!) } })
+    const c = await una<FilaCliente>(ctx.db, 'SELECT * FROM clientes WHERE id = $1', [p.cliente_id])
+    if (!c || c.prueba) continue
+    const equipos = await nombresDeEquipos(ctx, p, c)
+    await enviarAviso(ctx, {
+      tipo: 'cuenta', mail: c.mail, telefono: telefonoDe(c), canales: ['email', 'whatsapp'], entidad: { tipo: 'pedido', id: p.id },
+      asunto: 'Centinela: tu suscripción sigue sin pagarse', titulo: 'Tu suscripción sigue sin pagarse',
+      texto: `Mercado Pago todavía no pudo cobrar la suscripción de ${equipos} (${formatearPesos(Number(p.total))}). El ${formatearFecha(fechaBsAs(p.gracia_hasta!))} se cortan los avisos y el acceso a los datos de esos equipos. Revisá el medio de pago en Mercado Pago.`,
+      boton: { texto: 'Ver mi suscripción', ruta: '/suscripcion' },
+    })
+  }
+  return proximos.length
+}
+
 /** Los cobros rechazados que pasaron los días de gracia: se cortan avisos y acceso (ya se avisó con la fecha). */
 export async function cortarVencidos(ctx: Contexto): Promise<number> {
   const vencidos = await filas<FilaPedido>(ctx.db, "UPDATE pedidos SET estado = 'cortada' WHERE estado = 'pago_rechazado' AND gracia_hasta < now() RETURNING *")
   for (const p of vencidos) {
     await registrarBitacora(ctx.db, { accion: 'pedido_cortado', entidad: 'pedido', entidadId: p.id, detalle: { motivo: 'falta_de_pago' } })
-    await recalcularAcceso(ctx, p.cliente_id, 'Falta de pago')
     const c = await una<FilaCliente>(ctx.db, 'SELECT * FROM clientes WHERE id = $1', [p.cliente_id])
     if (c && !c.prueba) {
-      await enviarAlCliente(ctx, c.mail, {
+      const equipos = await nombresDeEquipos(ctx, p, c)
+      await enviarAviso(ctx, {
+        tipo: 'cuenta', mail: c.mail, telefono: telefonoDe(c), canales: ['email', 'whatsapp'], entidad: { tipo: 'pedido', id: p.id },
         asunto: 'Centinela: cortamos los avisos por falta de pago', titulo: 'Cortamos los avisos y el acceso',
-        texto: `Como te avisamos, la suscripción de ${p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`} sigue sin pagarse: se cortaron los avisos y el acceso a los datos. Cuando Mercado Pago logre cobrarla, vuelven solos.`,
-        boton: { texto: 'Ver mi suscripción', ruta: '/suscripcion' },
-      }).catch(err => ctx.log.warn({ err }, 'No se pudo avisar el corte'))
+        texto: `Como te avisamos, la suscripción de ${equipos} sigue sin pagarse: se cortaron los avisos y el acceso a los datos de esos equipos (los demás siguen igual). Cuando Mercado Pago logre cobrarla, vuelven solos (los datos de los días sin pago no se van a ver).`,
+        boton: { texto: 'Pagar mi suscripción', ruta: '/suscripcion' },
+      })
     }
   }
   return vencidos.length

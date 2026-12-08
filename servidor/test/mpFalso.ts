@@ -28,6 +28,7 @@ export function crearMPFalso() {
         .map(s => ({ id: s.id, status: s.status, externalReference: s.externalReference, backUrl: s.backUrl, motivo: s.motivo, creada: s.creada, monto: s.monto }))
     },
     async obtenerPagoAutorizado(id) { const p = autorizados.get(id); if (!p) throw new ErrorMP('Mercado Pago 404', 404); return p },
+    async actualizarMonto(id, monto) { suscripciones.get(id)!.monto = monto },
     // La API real devuelve "cancelled" (GET de producción, 04/12/2026), aunque se le mande "canceled".
     async cancelar(id) { fallar('cancelar'); suscripciones.get(id)!.status = 'cancelled'; cambios.push({ id, status: 'cancelled', clave: `cancelar-${id}` }) },
     async pausar(id, clave) { fallar('pausar'); suscripciones.get(id)!.status = 'paused'; cambios.push({ id, status: 'paused', clave }) },

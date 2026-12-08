@@ -6,11 +6,12 @@ import type { Contexto } from '../contexto'
 import { reintentarSolicitudes } from './bajas'
 import { reintentarFacturas } from './facturas'
 import { barrerPendientesMP } from './pendientesMP'
-import { avisarRenovaciones, cerrarLicenciasVencidas, cortarVencidos } from './pedidos'
+import { avisarRenovaciones, cerrarLicenciasVencidas, cortarVencidos, recordarCortes } from './pedidos'
 import { reintentarSincronizacionesMP } from './suspensionMP'
 
 export async function tareasComerciales(ctx: Contexto): Promise<void> {
   const pasos: [string, () => Promise<unknown>][] = [
+    ['recordatorio del corte', () => recordarCortes(ctx)],
     ['corte por falta de pago', () => cortarVencidos(ctx)],
     ['aviso de renovación', () => avisarRenovaciones(ctx)],
     ['facturas', () => reintentarFacturas(ctx)],

@@ -86,3 +86,52 @@ Telemet queda como estado del lado de Eric, con el punto de integración listo, 
   (con actividad). Cuando Carlos entregue `GET /integracion/clientes` con `creado_en`, se usa esa fecha.
 - **Corte:** queda como estado en la ficha ("acceso cortado, falta aplicarlo en Telemet") hasta tener
   `PUT /integracion/clientes/{id}/estado`.
+
+## Aclaración de Eric del 08/12/2026: el corte por falta de pago lo hacemos nosotros
+
+No se espera a Telemet.
+
+1. **Notificaciones.** Los avisos por WhatsApp (Twilio) y por email los manda el servidor de Eric. Si una cuenta está
+   cortada por falta de pago (o suspendida), no sale ninguna alerta de sus equipos. Todo aviso pasa por un punto
+   único (`servidor/src/avisos/avisos.ts`, `enviarAviso`): las alertas de equipo se bloquean con la cuenta cortada;
+   los avisos de la cuenta (cobro rechazado, recordatorio, corte) salen siempre. El módulo de alertas todavía no
+   existe (depende del aviso `alerta` de Telemet): cuando se haga, manda todo por ahí.
+2. **Datos.** Si la cuenta está cortada, la app no muestra equipos, mediciones ni historial: muestra "Tu suscripción
+   está vencida" con el botón para pagar.
+   - Quién decide: el servidor (`GET /api/cliente/acceso`), no el navegador.
+   - Al volver a pagar, solo se ven los datos de cuando pagaba (decisión del 04/12): los períodos con el acceso
+     cortado quedan ocultos y la app filtra por fecha lecturas, historial y alertas.
+   - Límite (superado por la decisión siguiente, el proxy): ver abajo.
+3. **Siempre se avisa antes del corte**, por email y WhatsApp, con fechas: el día del rechazo y un recordatorio
+   `diasRecordatorioCorte` días antes (Configuración → Precio y cobro), y con bitácora en cada cambio de estado.
+   WhatsApp sale cuando esté la integración de Twilio en Centinela; mientras tanto queda en la bitácora que no salió.
+
+## Dos decisiones más de Eric del 08/12/2026: corte por equipo y proxy
+
+1. **El corte por falta de pago es por equipo, no por cuenta**, porque el pago es por equipo. Cada equipo tiene sus
+   períodos pagos, su vencimiento y su estado (`servidor/src/comercial/vigencia.ts`):
+   - un cliente con 3 equipos y 1 vencido sigue viendo los otros 2;
+   - del equipo vencido no ve datos y no le salen avisos;
+   - al volver a pagarlo, ve solo los datos de los períodos pagos (el período nuevo empieza el día del pago);
+   - los avisos previos al corte nombran el equipo (nombre en la app y serie).
+   - **Mercado Pago:** una suscripción por pedido, por la cantidad de equipos de ese pedido (la doc de preapproval no
+     prorratea las anuales y una suscripción por equipo multiplicaría checkouts y cobros). El estado y el corte se
+     manejan por equipo: todos los equipos de un pedido comparten su cobro, así que un rechazo afecta a esos equipos
+     y no a los de otros pedidos. **Agregar** equipos es siempre un pedido nuevo (su propia suscripción anual).
+     **Quitar** un equipo de un pedido de varios rige desde la renovación: sigue vigente hasta el fin del año pago, el
+     monto de la suscripción baja desde el próximo cobro (`PUT /preapproval/{id}` con el monto nuevo, con el descuento
+     que corresponda a la cantidad que queda), al cobrarse la renovación su licencia pasa a baja y el equipo se
+     devuelve (comodato). No se devuelve la parte del año. Quitar el único equipo es dar de baja el pedido.
+   - Equipos sin licencia (los que el cliente tenía antes): vigentes mientras dure su año sin cargo. Compartidos por
+     otra cuenta sin licencia: se ven (Telemet todavía no dice quién es el dueño).
+   - La cuenta solo se corta entera si Eric la suspende.
+2. **Proxy de Telemet, ya.** La app le habla a `/api/telemet` (solo cambió la URL base: `VITE_API_URL` en
+   `.env.production`) y el servidor reenvía a `api.telemet.com.ar` con el token del cliente, que nunca se guarda ni se
+   loguea (`servidor/src/rutas/proxyTelemet.ts`). Ahí se aplica la vigencia de cada equipo y el filtro por fechas
+   (lecturas, historial, alertas y exportación); las escrituras sobre un equipo (rangos, usuarios) pasan solo si
+   está vigente; lo de la cuenta (ingreso, registro, perfil, vincular) pasa sin control; lo que no está en la lista
+   no pasa. Si algo nuestro falla, error claro (503) y nunca datos sin filtrar. La CSP de la app ya no permite
+   conectarse a `api.telemet.com.ar`. La demo sigue con su API simulada (`/api/demo`).
+   - **Lo que no cierra:** el cliente sigue teniendo su token de Telemet; quien lo use contra `api.telemet.com.ar` a
+     mano puede saltear el proxy. Lo cierra Telemet (que acepte pedidos de la app solo desde el servidor de Eric, o
+     que suspenda cuentas por `PUT /integracion/clientes/{id}/estado`).

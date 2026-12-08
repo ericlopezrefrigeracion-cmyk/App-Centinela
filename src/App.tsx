@@ -8,6 +8,7 @@
 import { useRef, type ReactNode } from 'react';
 import { Navigate, matchPath, useLocation } from 'react-router';
 import { BarraPestanas, Encabezado, PESTANAS, type Pestana } from './componentes/navegacion';
+import { AvisoSuscripcion } from './componentes/AvisoSuscripcion';
 import { useAuth } from './contexto/AuthContext';
 import { C } from './lib/tema';
 import Alertas from './pantallas/Alertas';
@@ -72,6 +73,8 @@ function PantallasConSesion() {
 
   return (
     <div style={{ flex: 1, backgroundColor: C.background }}>
+      {/* Suscripción (servidor de Centinela, 08/12/2026): equipos vencidos y términos nuevos */}
+      <AvisoSuscripcion />
       <div style={{ flex: 1 }}>
         {PESTANAS.filter((p) => abiertas.current.has(p.clave)).map((p) => (
           <div key={p.clave} style={{ flex: 1, display: p.clave === ultima.current ? 'flex' : 'none' }}>

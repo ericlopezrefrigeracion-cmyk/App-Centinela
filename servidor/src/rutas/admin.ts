@@ -360,6 +360,7 @@ export function rutasAdmin(ctx: Contexto): Router {
         .max(10).refine(l => new Set(l.map(d => d.desde)).size === l.length, 'Hay dos descuentos desde la misma cantidad'),
       maxPorPedido: z.number().int().min(1).max(500),
       diasGracia: z.number().int().min(1).max(60),
+      diasRecordatorioCorte: z.number().int().min(1).max(30),
       diasAvisoRenovacion: z.number().int().min(1).max(60),
       diasCancelarPendienteMP: z.number().int().min(0).max(90),
       diasArrepentimiento: z.number().int().min(10, 'La ley pide al menos 10 días').max(60),

@@ -106,7 +106,10 @@ export type ClaveParametro = keyof Parametros
 
 export async function leerParametro<K extends ClaveParametro>(db: Consultor, clave: K): Promise<Parametros[K]> {
   const f = await una<{ valor: Parametros[K] }>(db, 'SELECT valor FROM parametros WHERE clave = $1', [clave])
-  return f?.valor ?? PARAMETROS_INICIALES[clave]
+  const inicial = PARAMETROS_INICIALES[clave]
+  // Un objeto guardado antes de que se sumara un campo nuevo recibe el valor de entrada de ese campo.
+  if (f?.valor && typeof f.valor === 'object' && !Array.isArray(f.valor) && typeof inicial === 'object' && !Array.isArray(inicial)) return { ...inicial, ...f.valor }
+  return f?.valor ?? inicial
 }
 
 export async function guardarParametro<K extends ClaveParametro>(db: Consultor, clave: K, valor: Parametros[K]): Promise<void> {

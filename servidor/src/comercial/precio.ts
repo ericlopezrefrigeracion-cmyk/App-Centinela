@@ -19,6 +19,8 @@ export interface ConfigComercial {
   maxPorPedido: number
   /** Días entre un cobro rechazado y el corte de avisos y acceso (se avisa el mismo día del rechazo). */
   diasGracia: number
+  /** Días antes del corte en que se manda el recordatorio (además del aviso del día del rechazo). */
+  diasRecordatorioCorte: number
   /** Días antes de la renovación anual en que se avisa por email. */
   diasAvisoRenovacion: number
   /** Días que se espera a que alguien termine el checkout antes de cancelar su suscripción pendiente (E10, 6). */
@@ -42,6 +44,7 @@ export const COMERCIAL_INICIAL: ConfigComercial = {
   descuentos: [],
   maxPorPedido: 20,
   diasGracia: 10,
+  diasRecordatorioCorte: 3,
   diasAvisoRenovacion: 15,
   diasCancelarPendienteMP: 7,
   diasArrepentimiento: 10,

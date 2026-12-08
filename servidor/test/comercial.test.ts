@@ -8,6 +8,8 @@ import { motivoParaCancelar, esDeLaApp } from '../src/comercial/pendientesMP'
 import { estadoCliente } from '../src/comercial/metricas'
 import { tipoFacturaPara, importesDe } from '../src/comercial/facturas'
 import { textoEmailBaja } from '../src/comercial/bajas'
+import { intervalosCortados } from '../src/comercial/acceso'
+import { fechaVisible, msDeFechaTelemet, rangoVisible, restar, vigenciaDeEquipo } from '../src/comercial/vigencia'
 import { formatearPesos, sumarMesesFecha, sumarDiasFecha } from '../src/lib/fecha'
 
 describe('precio de la suscripción anual', () => {
@@ -168,5 +170,71 @@ describe('email de la baja', () => {
     expect(t).toContain('09/12/2027')
     expect(t).toContain('comodato')
     expect(t).not.toContain('devolvimos')
+  })
+})
+
+describe('períodos ocultos (al volver a pagar solo se ve lo de cuando pagaba)', () => {
+  const t = (iso: string) => new Date(iso)
+  it('cada corte abre un período y cada devolución lo cierra; uno abierto queda sin fin', () => {
+    expect(intervalosCortados([
+      { estado: 'suspendido', en: t('2027-01-10T03:00:00Z') }, { estado: 'activo', en: t('2027-01-20T15:00:00Z') },
+      { estado: 'suspendido', en: t('2027-03-01T03:00:00Z') },
+    ])).toEqual([
+      { desde: '2027-01-10T03:00:00.000Z', hasta: '2027-01-20T15:00:00.000Z' },
+      { desde: '2027-03-01T03:00:00.000Z', hasta: null },
+    ])
+  })
+  it('sin cortes, nada oculto; una devolución sin corte previo no abre nada', () => {
+    expect(intervalosCortados([])).toEqual([])
+    expect(intervalosCortados([{ estado: 'activo', en: t('2027-01-10T03:00:00Z') }])).toEqual([])
+  })
+})
+
+describe('vigencia por equipo (el corte es por equipo)', () => {
+  const ahora = Date.parse('2027-03-15T12:00:00-03:00')
+  const base = { gratisHasta: null, rol: 'dueño', suspendida: false, ocultosCuenta: [], ahoraMs: ahora }
+  // Pagó del 10/12/2026 al 09/12/2027: se ve desde el 10/12/2026 a las 00:00 de Buenos Aires.
+  const pagado = { pedidoId: 'p', pedidoEstado: 'activa', cobros: [{ desde: '2026-12-10', hasta: '2027-12-09' }] }
+  it('pagado: vigente, se ve desde que empezó el período y sigue abierto hasta el próximo cobro', () => {
+    const v = vigenciaDeEquipo({ ...base, licencia: pagado })
+    expect(v).toMatchObject({ vigente: true, motivo: 'pagado' })
+    expect(v.periodos).toEqual([{ desde: Date.parse('2026-12-10T00:00:00-03:00'), hasta: Infinity }])
+    expect(fechaVisible('2026-12-09T23:59:00-03:00', v.periodos)).toBe(false)
+    expect(fechaVisible('2026-12-10 00:00:00', v.periodos)).toBe(true)
+  })
+  it('cortado por falta de pago: no vigente; al volver a pagar se ven solo los períodos pagos', () => {
+    const cortado = vigenciaDeEquipo({ ...base, licencia: { pedidoId: 'p', pedidoEstado: 'cortada', cobros: [{ desde: '2026-01-10', hasta: '2027-01-09' }] } })
+    expect(cortado).toMatchObject({ vigente: false, motivo: 'vencido' })
+    // Pagó otra vez el 01/03/2027: lo del 10/01 al 28/02 queda oculto.
+    const vuelta = vigenciaDeEquipo({ ...base, licencia: { pedidoId: 'p', pedidoEstado: 'activa', cobros: [{ desde: '2026-01-10', hasta: '2027-01-09' }, { desde: '2027-03-01', hasta: '2028-02-29' }] } })
+    expect(vuelta.vigente).toBe(true)
+    expect(fechaVisible('2027-01-08T10:00:00-03:00', vuelta.periodos)).toBe(true)
+    expect(fechaVisible('2027-02-15T10:00:00-03:00', vuelta.periodos)).toBe(false)
+    expect(fechaVisible('2027-03-01T10:00:00-03:00', vuelta.periodos)).toBe(true)
+  })
+  it('en gracia (cobro rechazado, todavía sin corte): sigue vigente', () => {
+    expect(vigenciaDeEquipo({ ...base, licencia: { ...pagado, pedidoEstado: 'pago_rechazado', cobros: [{ desde: '2026-03-01', hasta: '2027-02-28' }] } })).toMatchObject({ vigente: true, motivo: 'gracia' })
+  })
+  it('sin licencia: con el año sin cargo, todo lo de antes del fin; compartido por otro, se ve; si no, nada', () => {
+    const sinCargo = vigenciaDeEquipo({ ...base, licencia: null, gratisHasta: '2027-12-08' })
+    expect(sinCargo).toMatchObject({ vigente: true, motivo: 'sin_cargo' })
+    expect(fechaVisible('2020-01-01T00:00:00Z', sinCargo.periodos)).toBe(true)
+    expect(vigenciaDeEquipo({ ...base, licencia: null, gratisHasta: '2027-03-15' })).toMatchObject({ vigente: false, motivo: 'vencido' })
+    expect(vigenciaDeEquipo({ ...base, licencia: null, rol: 'compartido' })).toMatchObject({ vigente: true, motivo: 'compartido' })
+    expect(vigenciaDeEquipo({ ...base, licencia: null })).toMatchObject({ vigente: false, motivo: 'sin_suscripcion', periodos: [] })
+  })
+  it('cuenta suspendida: ningún equipo; lo de mientras estuvo suspendida queda oculto', () => {
+    expect(vigenciaDeEquipo({ ...base, licencia: pagado, suspendida: true }).vigente).toBe(false)
+    const oculto = { desde: Date.parse('2027-01-05T00:00:00-03:00'), hasta: Date.parse('2027-01-20T00:00:00-03:00') }
+    const v = vigenciaDeEquipo({ ...base, licencia: pagado, ocultosCuenta: [oculto] })
+    expect(v.periodos).toEqual([{ desde: Date.parse('2026-12-10T00:00:00-03:00'), hasta: oculto.desde }, { desde: oculto.hasta, hasta: Infinity }])
+  })
+  it('restar y las fechas de Telemet sin zona (hora de Buenos Aires)', () => {
+    expect(restar([{ desde: 0, hasta: 100 }], [{ desde: 20, hasta: 30 }, { desde: 90, hasta: 200 }])).toEqual([{ desde: 0, hasta: 20 }, { desde: 30, hasta: 90 }])
+    expect(msDeFechaTelemet('2026-03-30 14:00:00')).toBe(Date.parse('2026-03-30T17:00:00Z'))
+    expect(msDeFechaTelemet('2026-03-30')).toBe(Date.parse('2026-03-30T03:00:00Z'))
+    expect(msDeFechaTelemet('2026-03-30T14:00:00Z')).toBe(Date.parse('2026-03-30T14:00:00Z'))
+    expect(rangoVisible('2027-01-01', '2027-02-01', [{ desde: Date.parse('2026-12-10T03:00:00Z'), hasta: Infinity }])).toBe(true)
+    expect(rangoVisible('2026-12-01', '2027-02-01', [{ desde: Date.parse('2026-12-10T03:00:00Z'), hasta: Infinity }])).toBe(false)
   })
 })

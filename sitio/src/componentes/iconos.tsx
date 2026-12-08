@@ -21,6 +21,13 @@ const TRAZOS = {
   lapiz: <><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" /></>,
   mas: <path d="M12 5v14M5 12h14" />,
   volver: <path d="M15 18l-6-6 6-6" />,
+  grupo: <><circle cx="9" cy="8" r="4" /><path d="M1 21a8 8 0 0 1 16 0" /><path d="M17 4a4 4 0 0 1 0 8M23 21a8 8 0 0 0-5-7.4" /></>,
+  personaMenos: <><circle cx="9" cy="8" r="4" /><path d="M1 21a8 8 0 0 1 16 0" /><path d="M17 11h6" /></>,
+  camion: <><path d="M1 4h14v12H1z" /><path d="M15 9h4l4 4v3h-8" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /></>,
+  documento: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h8" /></>,
+  pausa: <><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></>,
+  play: <path d="M6 4l14 8-14 8z" />,
+  ok: <path d="M20 6L9 17l-5-5" />,
   adjunto: <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />,
 } satisfies Record<string, ReactNode>
 

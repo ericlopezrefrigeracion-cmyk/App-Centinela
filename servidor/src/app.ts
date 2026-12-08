@@ -13,6 +13,7 @@ import { rutasAdmin } from './rutas/admin'
 import { rutasDemoTelemet } from './rutas/demoTelemet'
 import { rutasCliente } from './rutas/cliente'
 import { rutasAdminComercial } from './rutas/adminComercial'
+import { rutasProxyTelemet } from './rutas/proxyTelemet'
 import { manejadorErrores, noEncontrado } from './lib/errores'
 import { crearAlertaErrores } from './lib/alertaErrores'
 import { crearUsosIntegraciones } from './lib/integraciones'
@@ -65,6 +66,8 @@ export function crearApp(deps: Deps) {
   // Lo comercial (08/12/2026): el superadmin de clientes y la página /suscripcion del cliente.
   api.use('/admin', rutasAdminComercial(ctx))
   api.use('/cliente', rutasCliente(ctx))
+  // La app de clientes le habla a Telemet por acá (proxy con la vigencia de cada equipo, 08/12/2026).
+  api.use('/telemet', rutasProxyTelemet(ctx))
   // API simulada de Telemet para la app de demostración (/demo): datos 100 % simulados, nunca la API real.
   api.use('/demo', rutasDemoTelemet(ctx))
   api.use(noEncontrado)

@@ -75,6 +75,8 @@ export interface ClienteMP {
    */
   buscarPendientes(): Promise<PendienteMP[]>
   obtenerPagoAutorizado(id: string): Promise<PagoAutorizadoMP>
+  /** Cambia el monto desde el próximo cobro (quitar un equipo de un pedido de varios); clave: la de idempotencia. */
+  actualizarMonto(id: string, monto: number, moneda: string, clave: string): Promise<void>
   cancelar(id: string): Promise<void>
   /** Pausa el cobro (suspensión del superadmin); clave: la X-Idempotency-Key (claveCambioEstadoMP). */
   pausar(id: string, clave: string): Promise<void>
@@ -185,6 +187,9 @@ export function crearClienteMP(accessToken: string, opciones: { esperasMs?: numb
         id: String(r.id), preapprovalId: r.preapproval_id, estadoPago: r.payment?.status ?? null, pagoId: r.payment?.id ? String(r.payment.id) : null,
         monto: typeof r.transaction_amount === 'number' ? r.transaction_amount : null,
       }
+    },
+    async actualizarMonto(id, monto, moneda, clave) {
+      await conReintentos(() => pedir('PUT', `/preapproval/${encodeURIComponent(id)}`, { auto_recurring: { transaction_amount: monto, currency_id: moneda } }, clave))
     },
     async cancelar(id) {
       // Se manda la grafía documentada ("canceled"). Si Mercado Pago la rechazara (400), va la que devuelve su API

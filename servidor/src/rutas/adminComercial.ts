@@ -16,7 +16,7 @@ import type { FilaCliente } from '../comercial/clientes'
 import { clienteArcaDe, configFacturacion, facturaParaMostrar, faltantesDelEmisor, numeroFactura, procesarFactura, type FilaFactura } from '../comercial/facturas'
 import { codigoParaMostrar, serieNormalizada, type FilaLicencia } from '../comercial/licencias'
 import {
-  avisarDespacho, despachar, despachoSchema, envioSchema, guardarEnvio, reactivarCliente, suspenderCliente, type FilaPedido,
+  avisarDespacho, despachar, despachoSchema, envioSchema, guardarEnvio, quitarAlRenovar, reactivarCliente, suspenderCliente, type FilaPedido,
 } from '../comercial/pedidos'
 import { pendienteParaPanel, sincronizarMP } from '../comercial/suspensionMP'
 import { eliminarCliente, procesarSolicitud, solicitudParaPanel, type FilaSolicitud } from '../comercial/bajas'
@@ -130,6 +130,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
         entregadoEn: iso(p.entregado_en),
         licencias: licencias.filter(l => l.pedido_id === p.id).map(l => ({
           id: l.id, codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado, activadaEn: iso(l.activada_en), activadaPor: l.activada_por,
+          quitarAlRenovar: (l as FilaLicencia & { quitar_al_renovar?: boolean }).quitar_al_renovar ?? false,
         })),
       })),
       cobros: cobros.map(x => ({ id: x.id, pedidoId: x.pedido_id, pagoId: x.mp_pago_id, monto: Number(x.monto), cantidad: x.cantidad, desde: x.periodo_desde, hasta: x.periodo_hasta, devuelto: iso(x.devuelto_en), fecha: iso(x.creado_en) })),
@@ -259,6 +260,12 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     await db.query("UPDATE licencias SET estado = 'despachada', activada_en = NULL, activada_por = NULL WHERE id = $1", [l.id])
     await bitacora(req, 'licencia_desactivada', 'licencia', l.id, { serie: l.serie })
     res.json({ ok: true })
+  })
+
+  // Quitar un equipo de un pedido de varios desde la renovación (o deshacerlo).
+  r.post('/licencias/:id/quitar', async (req, res) => {
+    const { quitar } = z.object({ quitar: z.boolean() }).parse(req.body)
+    res.json(await quitarAlRenovar(ctx, uuid.parse(req.params.id), quitar, { usuarioId: req.usuario!.id, ip: req.ip ?? null }))
   })
 
   r.post('/facturas/:id/reintentar', async (req, res) => {

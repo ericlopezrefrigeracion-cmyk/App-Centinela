@@ -14,7 +14,8 @@ import { aplicarMensaje, MENSAJE_INICIAL } from '../servidor/src/lib/mensaje'
 // entrada (servidor/src/lib/casos.ts), y el mensaje, los pilares y las preguntas de entrada (servidor/src/lib/mensaje.ts).
 let plantillaLanding: string | null = null
 
-// Dos páginas: el superadmin (/admin/, React) y la landing (/martin/, HTML estático con un JS chico). Los archivos van
+// Las páginas: el superadmin (/admin/, React), la landing (/martin/, HTML estático con un JS chico), la suscripción del
+// cliente (/suscripcion, React) y los legales (/legales/terminos y /legales/privacidad, HTML con su CSS). Los archivos van
 // a /recursos/ para no mezclarse con /assets/ de la app de clientes. El deploy copia dist/ dentro del dist/ de la app.
 export default defineConfig({
   plugins: [react(), {
@@ -39,7 +40,14 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsDir: 'recursos',
-    rollupOptions: { input: { admin: resolve(import.meta.dirname, 'admin/index.html'), martin: resolve(import.meta.dirname, 'martin/index.html') } },
+    rollupOptions: {
+      input: {
+        admin: resolve(import.meta.dirname, 'admin/index.html'), martin: resolve(import.meta.dirname, 'martin/index.html'),
+        // Lo comercial (08/12/2026): la página de la suscripción del cliente y los términos y la privacidad.
+        suscripcion: resolve(import.meta.dirname, 'suscripcion/index.html'),
+        terminos: resolve(import.meta.dirname, 'legales/terminos/index.html'), privacidad: resolve(import.meta.dirname, 'legales/privacidad/index.html'),
+      },
+    },
   },
   server: { proxy: { '/api': 'http://localhost:4100' } },
   test: {

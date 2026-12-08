@@ -9,11 +9,13 @@ import { textoFirma } from '../../../servidor/src/lib/lema'
 import type { CasoUso, TipoAviso } from '../../../servidor/src/lib/casos'
 import type { MensajeLanding, Pilar, Pregunta } from '../../../servidor/src/lib/mensaje'
 import type { Tema } from '../lib/tema'
+import type { ConfigComercial as ConfigComercialDatos, ConfigLegales } from '../../../servidor/src/comercial/precio'
+import { ConfigComercial } from './ConfigComercial'
 
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
 interface Marca { nombre: string; lema: string }
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+interface Config { comercial: ConfigComercialDatos; legales: ConfigLegales; casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
 type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
 interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
 interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
@@ -54,6 +56,7 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
         <h2>Tema</h2>
         <SelectorTema actual={tema} alCambiar={t => alCambiarTema(t)} />
       </section>
+      <ConfigComercial inicial={c.comercial} legales={c.legales} guardar={guardar} />
       <section className="tarjeta">
         <h2>Marca</h2>
         <p className="sub">El lema es el eje de toda la comunicación: va en la landing (título, descripción y portada), en la firma de cada email que sale y en el ingreso y el registro de la app. Vacío: no se muestra en ningún lado. La imagen para compartir de la landing lo tiene escrito: si cambia, hay que rehacerla (docs/PROGRESO.md).</p>

@@ -1,0 +1,54 @@
+// El resumen de la suscripción que muestra la app arriba de todo (decisiones de Eric del 08/12/2026). El corte es por
+// equipo (comercial/vigencia.ts) y lo aplica el proxy (rutas/proxyTelemet.ts): acá solo se arma el aviso para la
+// pantalla. Lo decide el servidor, nunca el navegador:
+//   - cuenta suspendida por el superadmin;
+//   - equipos vencidos (con el botón para pagar);
+//   - cobros rechazados todavía en gracia, con la fecha del corte y los equipos que se cortan.
+// Los períodos con la cuenta suspendida salen del registro de cambios de acceso (cambios_telemet).
+import type { Contexto } from '../contexto'
+import { filas } from '../lib/db'
+import { isoDeInstante } from '../lib/fecha'
+import type { FilaCliente } from './clientes'
+import { idEquipo, vigencias, type MotivoVigencia } from './vigencia'
+
+export interface Intervalo { desde: string; hasta: string | null }
+
+/** Los períodos con el acceso cortado, de un registro de cambios ordenado por fecha. Pura (se testea sola). */
+export function intervalosCortados(cambios: { estado: 'activo' | 'suspendido'; en: Date }[]): Intervalo[] {
+  const out: Intervalo[] = []
+  let abierto: Date | null = null
+  for (const c of [...cambios].sort((a, b) => a.en.getTime() - b.en.getTime())) {
+    if (c.estado === 'suspendido' && !abierto) abierto = c.en
+    else if (c.estado === 'activo' && abierto) { out.push({ desde: isoDeInstante(abierto), hasta: isoDeInstante(c.en) }); abierto = null }
+  }
+  if (abierto) out.push({ desde: isoDeInstante(abierto), hasta: null })
+  return out
+}
+
+export interface ResumenAcceso {
+  suspendida: boolean
+  /** Los equipos de la cuenta que no están vigentes (no se ven sus datos ni salen sus avisos). */
+  vencidos: { id: string; nombre: string | null; motivo: MotivoVigencia }[]
+  /** Cobros rechazados en gracia: la fecha del corte y los equipos que se cortarían. */
+  porCortar: { corteEl: string; equipos: string[] }[]
+}
+
+export async function resumenAcceso(ctx: Contexto, c: FilaCliente): Promise<ResumenAcceso> {
+  const [licencias, gracias] = await Promise.all([
+    filas<{ serie: string; pedido_id: string }>(ctx.db, "SELECT serie, pedido_id FROM licencias WHERE cliente_id = $1 AND estado <> 'baja' AND serie IS NOT NULL ORDER BY serie", [c.id]),
+    filas<{ id: string; gracia_hasta: Date }>(ctx.db, "SELECT id, gracia_hasta FROM pedidos WHERE cliente_id = $1 AND estado = 'pago_rechazado' AND gracia_hasta IS NOT NULL", [c.id]),
+  ])
+  // Los equipos que vio la última vez en Telemet, más los que compró y todavía no aparecen ahí.
+  const equipos = [...c.equipos_telemet.map(e => ({ id: e.id, nombre: e.nombre, rol: e.rol ?? null }))]
+  for (const l of licencias) if (!equipos.some(e => idEquipo(e.id) === idEquipo(l.serie))) equipos.push({ id: l.serie, nombre: null, rol: null })
+  const v = await vigencias(ctx, c, equipos.map(e => ({ id: e.id, rol: e.rol })))
+  const nombre = (serie: string) => equipos.find(e => idEquipo(e.id) === idEquipo(serie))?.nombre ?? serie
+  return {
+    suspendida: !!c.suspendido_en,
+    vencidos: equipos.flatMap(e => {
+      const vi = v.get(idEquipo(e.id))
+      return vi && !vi.vigente && vi.motivo !== 'suspendida' ? [{ id: e.id, nombre: e.nombre, motivo: vi.motivo }] : []
+    }),
+    porCortar: gracias.map(g => ({ corteEl: isoDeInstante(g.gracia_hasta), equipos: licencias.filter(l => l.pedido_id === g.id).map(l => nombre(l.serie)) })),
+  }
+}

@@ -2,15 +2,23 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { seccionDeRuta } from '../src/lib/navegacion'
+import { idDeRuta, seccionDeRuta } from '../src/lib/navegacion'
 import { resolverTema } from '../src/lib/tema'
 
 describe('navegación', () => {
-  it('cada ruta a su sección; lo desconocido, Registros', () => {
+  it('cada ruta a su sección; lo desconocido, Clientes (la primera del menú)', () => {
     expect(seccionDeRuta('/admin/casilla')).toBe('casilla')
-    expect(seccionDeRuta('/admin/')).toBe('registros')
-    expect(seccionDeRuta('/admin/cualquiera')).toBe('registros')
+    expect(seccionDeRuta('/admin/registros')).toBe('registros')
+    expect(seccionDeRuta('/admin/')).toBe('clientes')
+    expect(seccionDeRuta('/admin/cualquiera')).toBe('clientes')
     expect(seccionDeRuta('/admin/restablecer')).toBe('restablecer')
+  })
+  it('la ficha de un cliente: /admin/clientes/<id>', () => {
+    const id = '3f2b8a52-6c1e-4b8e-9d0a-1c2d3e4f5a6b'
+    expect(seccionDeRuta(`/admin/clientes/${id}`)).toBe('clientes')
+    expect(idDeRuta(`/admin/clientes/${id}`)).toBe(id)
+    expect(idDeRuta('/admin/clientes')).toBeNull()
+    expect(idDeRuta('/admin/clientes/<script>')).toBeNull()
   })
 })
 

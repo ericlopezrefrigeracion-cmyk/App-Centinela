@@ -1,14 +1,17 @@
 // Superadmin de Centinela (solo Eric): ingreso con Google Authenticator y, adentro, el menú lateral (ESTANDARES.md
-// D11) con Registros, Casilla, Integraciones, Configuración y Actividad.
+// D11) con Clientes (lo comercial, desde el 08/12/2026), Bajas, Registros, Casilla, Integraciones, Configuración y
+// Actividad.
 import { useCallback, useEffect, useState } from 'react'
 import { MenuLateral } from './componentes/MenuLateral'
 import { Icono, type NombreIcono } from './componentes/iconos'
 import { TirarParaActualizar } from './componentes/TirarParaActualizar'
 import { api, ErrorApi } from './lib/api'
-import { navegar, seccionDeRuta, useRuta, type Seccion } from './lib/navegacion'
+import { idDeRuta, navegar, seccionDeRuta, useRuta, type Seccion } from './lib/navegacion'
 import { aplicarTema, leerCopia, resolverTema } from './lib/tema'
 import { Ingresar, Restablecer } from './paginas/Ingresar'
 import { Registros } from './paginas/Registros'
+import { Clientes } from './paginas/Clientes'
+import { Bajas } from './paginas/Bajas'
 import { Casilla } from './paginas/Casilla'
 import { Integraciones } from './paginas/Integraciones'
 import { Configuracion } from './paginas/Configuracion'
@@ -17,6 +20,8 @@ import { Actividad } from './paginas/Actividad'
 export interface Usuario { id: string; nombre: string; email: string; tema: string }
 
 const MENU: { id: Seccion; texto: string; icono: NombreIcono }[] = [
+  { id: 'clientes', texto: 'Clientes', icono: 'grupo' },
+  { id: 'bajas', texto: 'Bajas', icono: 'personaMenos' },
   { id: 'registros', texto: 'Registros', icono: 'persona' },
   { id: 'casilla', texto: 'Casilla', icono: 'correo' },
   { id: 'integraciones', texto: 'Integraciones', icono: 'enchufe' },
@@ -27,7 +32,7 @@ const MENU: { id: Seccion; texto: string; icono: NombreIcono }[] = [
 export function App() {
   const ruta = useRuta()
   const [usuario, setUsuario] = useState<Usuario | null | undefined>(undefined)
-  const [contadores, setContadores] = useState({ registrosSinAtender: 0, casillaSinLeer: 0 })
+  const [contadores, setContadores] = useState({ registrosSinAtender: 0, casillaSinLeer: 0, clientesAtender: 0, bajasConError: 0 })
 
   const cargarUsuario = useCallback(async () => {
     try {
@@ -65,7 +70,7 @@ export function App() {
     setUsuario(null)
   }
 
-  const contador = (id: Seccion) => (id === 'registros' ? contadores.registrosSinAtender : id === 'casilla' ? contadores.casillaSinLeer : 0)
+  const contador = (id: Seccion) => ({ registros: contadores.registrosSinAtender, casilla: contadores.casillaSinLeer, clientes: contadores.clientesAtender, bajas: contadores.bajasConError } as Partial<Record<Seccion, number>>)[id] ?? 0
   const marca = <span className="marca-panel">Centinela <span className="sub chico">superadmin</span></span>
   return (
     <>
@@ -84,6 +89,8 @@ export function App() {
       )}
     >
       <main className="contenido">
+        {seccion === 'clientes' && <Clientes key={idDeRuta(ruta) ?? 'lista'} id={idDeRuta(ruta)} alCambiar={cargarContadores} />}
+        {seccion === 'bajas' && <Bajas alCambiar={cargarContadores} />}
         {seccion === 'registros' && <Registros alCambiar={cargarContadores} />}
         {seccion === 'casilla' && <Casilla alCambiar={cargarContadores} />}
         {seccion === 'integraciones' && <Integraciones />}

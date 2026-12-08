@@ -257,6 +257,12 @@ jobs:
           curl -fsS $B/demo/equipo/DEMO-01 | grep -q "$DJS" || { echo "✗ /demo no sirve la versión nueva"; exit 1; }
           curl -sSI $B/demo/ | grep -qi "x-robots-tag: noindex" || { echo "✗ /demo sin noindex"; exit 1; }
           grep -q 'api.telemet.com.ar' dist/demo/$DJS && { echo "✗ la app de demostración apunta a la API de Telemet"; exit 1; }
+          # La app de clientes le habla a Telemet solo por el proxy (/api/telemet, 08/12/2026), nunca directo.
+          AJS=$(grep -o 'assets/index-[^"]*.js' dist/index.html)
+          grep -q '/api/telemet' dist/$AJS || { echo "✗ la app no usa el proxy /api/telemet"; exit 1; }
+          grep -q 'https://api.telemet.com.ar' dist/$AJS && { echo "✗ la app todavía apunta directo a la API de Telemet"; exit 1; }
+          CODIGO=$(curl -s -o /dev/null -w '%{http_code}' $B/api/telemet/app/equipos)
+          [ "$CODIGO" = "401" ] || { echo "✗ el proxy de Telemet respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
           CODIGO=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"mail":"x@x.x","password":"no"}' $B/api/demo/auth/login)
           [ "$CODIGO" = "401" ] || { echo "✗ la API de demostración respondió $CODIGO al ingreso inválido"; exit 1; }
           echo "✓ Sitio, landing, superadmin y API responden OK con la versión nueva"

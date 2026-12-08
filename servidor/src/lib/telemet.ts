@@ -34,7 +34,7 @@ export interface PerfilTelemet {
   creadoEn: string | null
 }
 
-export interface EquipoTelemet { id: string; nombre: string | null }
+export interface EquipoTelemet { id: string; nombre: string | null; rol?: string | null }
 
 const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null)
 
@@ -70,6 +70,6 @@ export async function equiposDeSesionTelemet(f: typeof fetch, baseUrl: string, t
   return d.flatMap(x => {
     const e = (x && typeof x === 'object' && 'equipo' in x ? (x as { equipo: unknown }).equipo : x) as Record<string, unknown> | null
     const id = texto(e?.id)
-    return id ? [{ id, nombre: texto(e?.nombre) }] : []
+    return id ? [{ id, nombre: texto(e?.nombre), rol: texto((x as Record<string, unknown> | null)?.rol) }] : []
   }).slice(0, 200)
 }

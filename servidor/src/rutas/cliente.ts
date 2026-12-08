@@ -17,6 +17,7 @@ import { codigoParaMostrar, type FilaLicencia } from '../comercial/licencias'
 import { aplicarEventoMP, envioSchema, guardarEnvio, iniciarPedido, type FilaPedido } from '../comercial/pedidos'
 import { plazoArrepentimiento, confirmarSolicitud, registrarSolicitud } from '../comercial/bajas'
 import { totalPedido } from '../comercial/precio'
+import { resumenAcceso } from '../comercial/acceso'
 
 const iso = (d: Date | null) => (d ? isoDeInstante(d) : null)
 
@@ -51,6 +52,7 @@ export function rutasCliente(ctx: Contexto): Router {
         acceso: c.acceso, suspendido: !!c.suspendido_en, fiscal: c.fiscal, envio: c.envio,
       },
       terminos: { version: legales.version, pendiente: pendiente !== null },
+      acceso: await resumenAcceso(ctx, c),
       precio: {
         precioMensual: comercial.precioMensual, meses: comercial.meses, precioPeriodo: totalPedido(1, comercial).precioPeriodo,
         descuentos: comercial.descuentos, maxPorPedido: comercial.maxPorPedido, diasArrepentimiento: comercial.diasArrepentimiento,
@@ -71,7 +73,16 @@ export function rutasCliente(ctx: Contexto): Router {
     }
   }
 
-  // El estado de su suscripción. También es la "visita" de la app (identifica al cliente que Telemet ya tenía).
+  // Lo que consulta la app al abrir y cada pocos minutos (08/12/2026) para el aviso de arriba: cuenta suspendida,
+  // equipos vencidos y cobros por cortar, y si tiene que aceptar los términos nuevos. El corte en sí lo aplica el proxy
+  // (rutas/proxyTelemet.ts). También es la "visita" que identifica al cliente que Telemet ya tenía.
+  r.get('/acceso', async (req, res) => {
+    const c = await cliente(req)
+    const [resumen, pendiente] = await Promise.all([resumenAcceso(ctx, c), terminosPendientes(ctx, c)])
+    res.json({ ...resumen, terminos: pendiente })
+  })
+
+  // El estado de su suscripción (la página /suscripcion).
   r.get('/estado', async (req, res) => {
     res.json(await estado(await cliente(req)))
   })

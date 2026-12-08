@@ -1,0 +1,13 @@
+/* Términos y privacidad de Centinela: claros, legibles en el celular, claro y oscuro por variables (G1). Sin estilos
+   en línea (la CSP de las páginas públicas no los permite). */
+:root { color-scheme: light dark; --fondo: #f4f6f8; --texto: #101820; --texto-sub: #4d5a68; --borde: #dfe4ea; --enlace: #2f7a0a; }
+@media (prefers-color-scheme: dark) { :root { --fondo: #0f1012; --texto: #f2f3f5; --texto-sub: #a9afb6; --borde: #2a2d33; --enlace: #7ed321; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.15rem; margin: 28px 0 8px; }
+p, li { overflow-wrap: anywhere; }
+a { color: var(--enlace); }
+.sub { color: var(--texto-sub); }
+nav { border-top: 1px solid var(--borde); margin-top: 32px; padding-top: 16px; }

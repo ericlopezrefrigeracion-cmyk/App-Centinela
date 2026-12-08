@@ -13,6 +13,8 @@ import {
 import { e, type Estilo } from '../lib/estilo';
 import { formatHora24, formatNumero, formatTemp, haceCuanto } from '../lib/formato';
 import { equipoService } from '../lib/servicios';
+import { ES_DEMO } from '../lib/modo';
+import { URL_SUSCRIPCION } from '../componentes/AvisoSuscripcion';
 import { C, FontSizes, FontWeights, Radius, Spacing } from '../lib/tema';
 
 /** Cada cuánto se actualiza la lista sola mientras la pestaña está visible. */
@@ -212,7 +214,7 @@ export default function Equipos() {
         )}
       </Desplazable>
 
-      <Tocable estilo={s.fab} onPress={() => navigate('/equipo/agregar')} opacidadActiva={0.85} etiqueta="Agregar equipo">
+      <Tocable estilo={s.fab} onPress={() => (ES_DEMO ? navigate('/equipo/agregar') : window.location.assign(URL_SUSCRIPCION))} opacidadActiva={0.85} etiqueta="Agregar equipo">
         <Icono nombre="mas" tamano={20} grosor={2.5} />
         <span style={e(s.fabText)}>Agregar</span>
       </Tocable>

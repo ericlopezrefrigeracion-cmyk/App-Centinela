@@ -7,7 +7,8 @@ import request from 'supertest'
 import { Secret, TOTP } from 'otpauth'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { guardarParametro, guardarSecreto, leerParametro, SECRETOS, SECRETOS_ARCA } from '../src/lib/parametros'
-import { cortarVencidos } from '../src/comercial/pedidos'
+import { cortarVencidos, recordarCortes } from '../src/comercial/pedidos'
+import { enviarAviso } from '../src/avisos/avisos'
 import { equipoVinculado } from '../src/comercial/licencias'
 import { COMERCIAL_INICIAL } from '../src/comercial/precio'
 import { crearArnes, EMAIL_ADMIN, type Arnes } from './arnes'
@@ -183,7 +184,7 @@ describe('pedir equipos, pagar y recibirlos', () => {
 
   it('emparejamiento: el equipo vinculado a la cuenta del cliente activa su licencia; en la cuenta de otro, no', async () => {
     expect(await equipoVinculado(a.ctx, { serie: 'CNT-001', mail: 'otro@prueba.com', telemetUsuarioId: null, telemetEquipoId: 'x' })).toBe('otro_cliente')
-    expect(await equipoVinculado(a.ctx, { serie: 'cnt 001', mail: 'nuevo@prueba.com', telemetUsuarioId: null, telemetEquipoId: 'T-9' })).toBe('activada')
+    expect(await equipoVinculado(a.ctx, { serie: ' cnt-001 ', mail: 'nuevo@prueba.com', telemetUsuarioId: null, telemetEquipoId: 'T-9' })).toBe('activada')
     expect(await equipoVinculado(a.ctx, { serie: 'CNT-001', mail: 'nuevo@prueba.com', telemetUsuarioId: null, telemetEquipoId: 'T-9' })).toBe('ya_activa')
     expect(await equipoVinculado(a.ctx, { serie: 'NO-EXISTE', mail: 'nuevo@prueba.com', telemetUsuarioId: null, telemetEquipoId: null })).toBe('sin_licencia')
     // A mano (hasta tener los endpoints de Telemet): Eric activa la otra.
@@ -192,24 +193,43 @@ describe('pedir equipos, pagar y recibirlos', () => {
     expect((await a.db.query("SELECT estado, activada_por FROM licencias WHERE serie = 'CNT-002'")).rows[0]).toEqual({ estado: 'activa', activada_por: 'manual' })
   })
 
-  it('cobro rechazado: aviso con la fecha del corte; vencida la gracia, se cortan avisos y acceso (pendiente en Telemet)', async () => {
+  it('cobro rechazado: aviso con la fecha y los equipos; vencida la gracia, se cortan esos equipos (no la cuenta)', async () => {
     const aviso = mp.cobro(preapprovalId, 'rejected')
     await webhook('subscription_authorized_payment', aviso).expect(200)
     expect((await a.db.query('SELECT estado FROM pedidos WHERE id = $1', [pedidoId])).rows[0].estado).toBe('pago_rechazado')
     const mail = a.correo.enviados.find(m => m.para === 'nuevo@prueba.com' && /no pudimos cobrar/i.test(m.asunto))!
     expect(mail.texto).toMatch(/se cortan los avisos y el acceso/)
+    // El aviso nombra los equipos (el corte es por equipo).
+    expect(mail.texto).toContain('CNT-001')
+    expect(mail.texto).toContain('CNT-002')
+    // Unos días antes del corte, el recordatorio (una sola vez), y queda en la bitácora que WhatsApp todavía no salió.
+    await a.db.query("UPDATE pedidos SET gracia_hasta = now() + interval '2 days' WHERE id = $1", [pedidoId])
+    expect(await recordarCortes(a.ctx)).toBe(1)
+    expect(await recordarCortes(a.ctx)).toBe(0)
+    expect(a.correo.enviados.some(m => m.para === 'nuevo@prueba.com' && /sigue sin pagarse/.test(m.asunto))).toBe(true)
+    expect((await a.db.query("SELECT count(*)::int AS n FROM bitacora WHERE accion = 'whatsapp_no_enviado' AND entidad_id = $1", [pedidoId])).rows[0].n).toBeGreaterThanOrEqual(2)
+    const antes = (await comoCliente('token-nuevo-123456').get('/acceso').expect(200)).body
+    expect(antes.vencidos).toEqual([])
+    expect(antes.porCortar[0].equipos).toEqual(['CNT-001', 'CNT-002'])
     await a.db.query("UPDATE pedidos SET gracia_hasta = now() - interval '1 minute' WHERE id = $1", [pedidoId])
     expect(await cortarVencidos(a.ctx)).toBe(1)
+    // La cuenta no se corta: se cortan los equipos de ese pedido.
     const c = (await a.db.query("SELECT id, acceso FROM clientes WHERE mail = 'nuevo@prueba.com'")).rows[0]
-    expect(c.acceso).toBe('cortado')
-    expect((await a.db.query('SELECT estado, aplicado_en FROM cambios_telemet WHERE cliente_id = $1', [c.id])).rows).toEqual([{ estado: 'suspendido', aplicado_en: null }])
-    // Cuando Mercado Pago logra cobrar, vuelve solo.
+    expect(c.acceso).toBe('activo')
+    const corte = (await comoCliente('token-nuevo-123456').get('/acceso').expect(200)).body
+    expect(corte.vencidos.map((v: { id: string; motivo: string }) => [v.id, v.motivo])).toEqual([['CNT-001', 'vencido'], ['CNT-002', 'vencido']])
+    // De un equipo vencido no sale ninguna alerta, por ningún canal; los avisos de la cuenta sí.
+    const alerta = await enviarAviso(a.ctx, { tipo: 'alerta_equipo', equipoId: 'CNT-001', mail: 'nuevo@prueba.com', telefono: '1155556666', canales: ['email', 'whatsapp'], asunto: 'Alerta', titulo: 'Alerta', texto: 'x', boton: { texto: 'Ver', ruta: '/' } })
+    expect(alerta).toEqual({ email: 'bloqueado', whatsapp: 'bloqueado' })
+    expect(a.correo.enviados.some(m => m.asunto === 'Alerta')).toBe(false)
+    // Cuando Mercado Pago logra cobrar, vuelve solo; el período nuevo empieza ese día (los días sin pago quedan afuera).
     await webhook('subscription_authorized_payment', mp.cobro(preapprovalId, 'approved')).expect(200)
-    expect((await a.db.query('SELECT acceso FROM clientes WHERE id = $1', [c.id])).rows[0].acceso).toBe('activo')
-    // El segundo cobro paga el año siguiente al primero.
-    const periodos = (await a.db.query('SELECT periodo_desde, periodo_hasta FROM cobros WHERE pedido_id = $1 ORDER BY periodo_desde', [pedidoId])).rows
+    expect((await comoCliente('token-nuevo-123456').get('/acceso').expect(200)).body.vencidos).toEqual([])
+    expect(await enviarAviso(a.ctx, { tipo: 'alerta_equipo', equipoId: 'CNT-001', mail: 'nuevo@prueba.com', canales: ['email'], asunto: 'Alerta 2', titulo: 'Alerta', texto: 'x', boton: { texto: 'Ver', ruta: '/' } })).toMatchObject({ email: 'enviado' })
+    const periodos = (await a.db.query('SELECT periodo_desde FROM cobros WHERE pedido_id = $1 ORDER BY creado_en', [pedidoId])).rows
     expect(periodos).toHaveLength(2)
-    expect(periodos[1].periodo_desde > periodos[0].periodo_hasta).toBe(true)
+    expect(periodos[1].periodo_desde).toBe(periodos[0].periodo_desde)
+    expect((await a.db.query("SELECT count(*)::int AS n FROM bitacora WHERE accion IN ('pedido_cortado', 'pedido_reactivado_por_pago') AND entidad_id = $1", [pedidoId])).rows[0].n).toBe(2)
   })
 
   it('suspender pausa en Mercado Pago y reactivar reanuda, con la misma clave en cada reintento', async () => {

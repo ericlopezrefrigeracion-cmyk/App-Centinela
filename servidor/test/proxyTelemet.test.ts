@@ -1,0 +1,134 @@
+// El proxy hacia Telemet (08/12/2026): el corte es por equipo y los datos se filtran por fecha a los períodos pagos.
+// Un cliente con tres equipos: A-1 pago (se ve, solo desde que lo pagó), B-2 vencido (sin datos, sin escrituras) y
+// C-3 compartido por otro sin licencia (se ve). El token del cliente pasa a Telemet y nunca queda en los logs. Si falla
+// algo nuestro, nunca salen datos sin filtrar.
+import { Writable } from 'node:stream'
+import pino from 'pino'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { crearArnes, type Arnes } from './arnes'
+
+const TOKEN = 'token-del-cliente-NO-DEBE-QUEDAR-EN-LOGS-123'
+const DIA = 24 * 3600_000
+const hace = (ms: number) => new Date(Date.now() - ms).toISOString()
+const fecha = (msDesdeHoy: number) => new Date(Date.now() + msDesdeHoy).toISOString().slice(0, 10)
+
+const llamadas: { url: string; metodo: string; auth: string | null; cuerpo: string | null }[] = []
+const telemet = (async (url: string | URL | Request, init?: RequestInit) => {
+  const u = new URL(String(url))
+  const auth = new Headers(init?.headers).get('authorization')
+  llamadas.push({ url: u.pathname + u.search, metodo: init?.method ?? 'GET', auth, cuerpo: typeof init?.body === 'string' ? init.body : null })
+  if (auth !== `Bearer ${TOKEN}`) return new Response('{"detail":"Token inválido"}', { status: 401 })
+  const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } })
+  const p = u.pathname
+  if (p === '/app/perfil') return json({ mail: 'pro@prueba.com', nombre: 'Pro' })
+  if (p === '/app/equipos') {
+    return json([
+      { equipo: { id: 'A-1', nombre: 'Cámara' }, rol: 'dueño', ultimo_dato: { temp: 3, fecha: hace(60_000) } },
+      { equipo: { id: 'B-2', nombre: 'Freezer' }, rol: 'dueño', ultimo_dato: { temp: -18, fecha: hace(60_000) } },
+      { equipo: { id: 'C-3', nombre: 'Heladera del vecino' }, rol: 'compartido', ultimo_dato: { temp: 5, fecha: hace(60_000) } },
+    ])
+  }
+  const m = /^\/app\/datos\/([^/]+)\/(recientes|historico|exportar)$/.exec(p)
+  if (m?.[2] === 'recientes') return json([{ id: 1, equipo_id: m[1], temp: 4, fecha: hace(40 * DIA) }, { id: 2, equipo_id: m[1], temp: 5, fecha: hace(3600_000) }])
+  if (m?.[2] === 'historico') return json({ agrupados: [{ periodo: hace(40 * DIA), temp_promedio: 4, cantidad: 60 }, { periodo: hace(2 * DIA), temp_promedio: 5, cantidad: 60 }], total_registros: 120 })
+  if (m?.[2] === 'exportar') return new Response('fecha,temperatura\n', { status: 200, headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="a.csv"' } })
+  if (p === '/app/alertas') {
+    return json({ items: [
+      { id: 1, equipo_id: 'A-1', fecha: hace(DIA), tipo: 'temperatura' }, { id: 2, equipo_id: 'A-1', fecha: hace(40 * DIA), tipo: 'temperatura' },
+      { id: 3, equipo_id: 'B-2', fecha: hace(DIA), tipo: 'temperatura' }, { id: 4, equipo_id: 'C-3', fecha: hace(DIA), tipo: 'temperatura' },
+    ], total: 4, offset: 0, limit: 20 })
+  }
+  if (p === '/auth/login') return json({ token: { access_token: 'x', refresh_token: 'y' } })
+  return json({ ok: true })
+}) as typeof fetch
+
+let a: Arnes
+let logs = ''
+const app = () => a.app
+const como = (metodo: 'get' | 'patch' | 'post', ruta: string) => request(app())[metodo](`/api/telemet${ruta}`).set('Authorization', `Bearer ${TOKEN}`)
+
+beforeAll(async () => {
+  // NODE_ENV development: el log de cada pedido (pino-http) está prendido, como en producción.
+  const destino = new Writable({ write(trozo, _c, listo) { logs += String(trozo); listo() } })
+  a = await crearArnes({ fetch: telemet, env: { NODE_ENV: 'development' }, deps: { log: pino({ level: 'debug' }, destino) } })
+  const c = (await a.db.query("INSERT INTO clientes (mail, origen, origen_motivo) VALUES ('pro@prueba.com', 'nuevo', 'prueba') RETURNING id")).rows[0].id
+  // A-1: pagado desde hace 30 días (lo de antes no se ve). B-2: su año terminó hace 36 días y se cortó por falta de pago.
+  for (const [serie, estado, desde, hasta] of [['A-1', 'activa', fecha(-30 * DIA), fecha(330 * DIA)], ['B-2', 'cortada', fecha(-400 * DIA), fecha(-36 * DIA)]] as const) {
+    const p = (await a.db.query('INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, total, estado, pagado_en) VALUES ($1, 1, 21000, 12, 252000, $2, now()) RETURNING id', [c, estado])).rows[0].id
+    await a.db.query('INSERT INTO cobros (pedido_id, cliente_id, mp_pago_id, monto, cantidad, periodo_desde, periodo_hasta) VALUES ($1, $2, $3, 252000, 1, $4, $5)', [p, c, `pago-${serie}`, desde, hasta])
+    await a.db.query("INSERT INTO licencias (pedido_id, cliente_id, codigo, serie, estado) VALUES ($1, $2, $3, $4, 'activa')", [p, c, `COD${serie}`, serie])
+  }
+})
+afterAll(async () => { await a.cerrar() })
+
+describe('proxy de Telemet: corte por equipo y filtro por fechas', () => {
+  it('la lista: el vencido sin su último dato y con su estado; los otros, igual', async () => {
+    const r = await como('get', '/app/equipos').expect(200)
+    const por = Object.fromEntries(r.body.map((x: { equipo: { id: string }; ultimo_dato: unknown; suscripcion: { vigente: boolean; motivo: string } }) => [x.equipo.id, x]))
+    expect(por['A-1'].ultimo_dato).not.toBeNull()
+    expect(por['A-1'].suscripcion).toEqual({ vigente: true, motivo: 'pagado' })
+    expect(por['B-2'].ultimo_dato).toBeNull()
+    expect(por['B-2'].suscripcion).toEqual({ vigente: false, motivo: 'vencido' })
+    expect(por['C-3'].suscripcion).toEqual({ vigente: true, motivo: 'compartido' })
+  })
+
+  it('del equipo pago solo se ve lo de sus períodos pagos (lecturas e historial)', async () => {
+    const rec = await como('get', '/app/datos/A-1/recientes').expect(200)
+    expect(rec.body.map((x: { id: number }) => x.id)).toEqual([2])
+    const his = await como('get', '/app/datos/A-1/historico?desde=2026-01-01T00:00:00Z&hasta=2027-01-01T00:00:00Z').expect(200)
+    expect(his.body.agrupados).toHaveLength(1)
+    expect(his.body.total_registros).toBe(60)
+    // La consulta llegó a Telemet tal cual, con el token del cliente.
+    expect(llamadas.some(l => l.url.startsWith('/app/datos/A-1/historico?desde=') && l.auth === `Bearer ${TOKEN}`)).toBe(true)
+  })
+
+  it('del vencido: sin datos ni escrituras (403 con el motivo que la app muestra) y sin pedirle nada a Telemet', async () => {
+    const antes = llamadas.length
+    const r = await como('get', '/app/datos/B-2/recientes').expect(403)
+    expect(r.body.detail).toMatch(/vencida/)
+    await como('patch', '/app/equipos/B-2/parametros').send({ minima: 1 }).expect(403)
+    expect(llamadas.slice(antes).some(l => l.url.includes('B-2'))).toBe(false)
+  })
+
+  it('la escritura sobre un equipo vigente pasa con su cuerpo', async () => {
+    await como('patch', '/app/equipos/A-1/parametros').send({ minima: 1, maxima: 5 }).expect(200)
+    expect(llamadas.at(-1)).toMatchObject({ url: '/app/equipos/A-1/parametros', metodo: 'PATCH', cuerpo: '{"minima":1,"maxima":5}' })
+  })
+
+  it('alertas: solo de equipos vigentes y de sus períodos pagos', async () => {
+    const r = await como('get', '/app/alertas').expect(200)
+    expect(r.body.items.map((x: { id: number }) => x.id)).toEqual([1, 4])
+    expect(r.body.total).toBe(2)
+  })
+
+  it('exportar: solo un rango que entra entero en lo pago', async () => {
+    await como('get', `/app/datos/A-1/exportar?desde=${hace(40 * DIA)}&hasta=${hace(DIA)}`).expect(403)
+    const r = await como('get', `/app/datos/A-1/exportar?desde=${hace(10 * DIA)}&hasta=${hace(DIA)}`).expect(200)
+    expect(r.headers['content-disposition']).toContain('a.csv')
+  })
+
+  it('lo de la cuenta pasa sin control; lo que no está en la lista no pasa', async () => {
+    await request(app()).post('/api/telemet/auth/login').send({ mail: 'pro@prueba.com', password: 'clave-secreta-de-prueba' }).expect(200)
+    await como('get', '/app/cualquier-cosa-nueva').expect(404)
+    // Sin token: lo mismo que respondería Telemet (401), y la app renueva la sesión.
+    await request(app()).get('/api/telemet/app/equipos').expect(401)
+  })
+
+  it('si falla algo nuestro, nunca salen datos sin filtrar: error claro', async () => {
+    await a.db.query('ALTER TABLE cobros RENAME TO cobros_fuera')
+    try {
+      const r = await como('get', '/app/datos/A-1/recientes').expect(503)
+      expect(r.body).toEqual({ detail: expect.stringMatching(/No pudimos comprobar/) })
+    } finally {
+      await a.db.query('ALTER TABLE cobros_fuera RENAME TO cobros')
+    }
+  })
+
+  it('el token del cliente y la contraseña nunca quedan en los logs', async () => {
+    expect(logs.length).toBeGreaterThan(0)
+    expect(logs).toContain('/api/telemet/app/equipos')
+    expect(logs).not.toContain(TOKEN)
+    expect(logs).not.toContain('clave-secreta-de-prueba')
+  })
+})
