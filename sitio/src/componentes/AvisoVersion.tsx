@@ -8,7 +8,9 @@ const CADA_MS = 5 * 60 * 1000
 
 /** El archivo principal de una página del sitio que nombra un index.html ("/recursos/admin-abc123.js"). */
 export function archivoPrincipal(html: string, entrada: string): string | null {
-  return new RegExp(`/recursos/${entrada}-[\w-]+\.js`).exec(html)?.[0] ?? null
+  // Los archivos de entrada se llaman /recursos/<entrada>-<hash>.js (el hash puede tener guiones).
+  for (const m of html.matchAll(/\/recursos\/([a-z]+)-[\w-]+\.js/g)) if (m[1] === entrada) return m[0]
+  return null
 }
 
 /** `pagina`: dónde está publicado su index.html ("/admin/"); `entrada`: el nombre de su archivo ("admin"). */
