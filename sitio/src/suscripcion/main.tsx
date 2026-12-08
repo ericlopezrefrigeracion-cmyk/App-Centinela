@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import '../estilos.css'
 import { Suscripcion } from './Suscripcion'
 import { Arrepentimiento } from './Arrepentimiento'
+import { AvisoVersion } from '../componentes/AvisoVersion'
 
 const publico = window.location.pathname.startsWith('/suscripcion/arrepentimiento')
-createRoot(document.getElementById('raiz')!).render(<StrictMode>{publico ? <Arrepentimiento /> : <Suscripcion />}</StrictMode>)
+createRoot(document.getElementById('raiz')!).render(<StrictMode>{publico ? <Arrepentimiento /> : <Suscripcion />}<AvisoVersion pagina="/suscripcion" entrada="suscripcion" nombre="esta página" /></StrictMode>)

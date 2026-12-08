@@ -62,6 +62,8 @@ export const PARAMETROS_INICIALES = {
   legales: LEGALES_INICIAL as ConfigLegales,
   // A quién se avisa cada registro confirmado (y los errores 500).
   avisos: { para: 'ericlopezrefrigeracion@gmail.com' },
+  // Cuánto se guarda la bitácora (ESTANDARES D2): 2 años por defecto, entre 365 y 3.650 días (el piso lo pone la base).
+  bitacora: { retencionDias: 730 },
   // Medición: el ID de Analytics (público; el secreto va en SECRETOS). El aviso a Web-redes va en el .env.
   medicion: { ga4MeasurementId: '' },
   // Códigos de verificación de las redes (lib/codigosVerificacion.ts): de qué remitentes se buscan, cuántas horas

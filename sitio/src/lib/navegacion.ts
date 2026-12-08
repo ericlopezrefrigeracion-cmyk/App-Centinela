@@ -1,7 +1,7 @@
 // Navegación del panel sin librería: /admin/<sección>. El historial del navegador funciona (atrás y adelante).
 import { useEffect, useState } from 'react'
 
-export const SECCIONES = ['clientes', 'bajas', 'registros', 'casilla', 'integraciones', 'configuracion', 'actividad'] as const
+export const SECCIONES = ['clientes', 'bajas', 'registros', 'casilla', 'integraciones', 'configuracion', 'actividad', 'servidor'] as const
 export type Seccion = (typeof SECCIONES)[number]
 
 /** El id que sigue a la sección (/admin/clientes/<id> → <id>), o null. */

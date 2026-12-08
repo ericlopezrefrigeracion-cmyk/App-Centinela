@@ -15,7 +15,10 @@ Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `
   Authenticator, casilla de correo (Resend) e integraciones cifradas. Por su cuenta, a Telemet solo le pregunta
   `GET /app/perfil` y `GET /app/equipos` con el token del cliente (identificarlo); todo lo demás que le llega a Telemet
   es lo que pide la app, por el proxy.
-- `/admin`: superadmin (`sitio/`): Clientes, Bajas, Registros, Casilla, Integraciones, Configuración y Actividad.
+- `/admin`: superadmin (`sitio/`): Clientes, Bajas, Registros, Casilla, Integraciones, Configuración, Actividad y Servidor
+  (D3: muestras por minuto en la base, 180 días; lo del host lo deja `deploy/monitor.sh` en
+  `/var/lib/centinela-monitor/servidor.json`, montado solo lectura). Toda pantalla lleva su `GuiaAyuda` (D8, lo vigila
+  `sitio/test/servidor.test.tsx`) y el aviso de versión nueva va abajo (D7, `AvisoVersion`).
 - Desde el 08/12/2026, lo comercial (`servidor/src/comercial/`): suscripción anual por equipo con Mercado Pago, factura
   de ARCA, licencias, bajas; `/suscripcion` y `/legales/*` (`sitio/`). Y el **proxy de Telemet** (`/api/telemet`,
   `servidor/src/rutas/proxyTelemet.ts`): la app le habla a Telemet por ahí (`.env.production`) y ahí se aplica la

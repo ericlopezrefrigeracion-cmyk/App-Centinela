@@ -32,6 +32,65 @@ Centinela en `servidor/src/lib/legibleCentinela.ts`. Tests: `servidor/test/legib
   `/api/marca` (sin lema, el nombre): `/llms.txt` 200 + text/plain + el lema, `.txt` y `.png` inexistentes 404 y el grupo
   de IA en robots.txt; además, sin `$` + número en el `/llms.txt` y `Allow: /martin` en robots.
 
+## Superadmin contra ESTANDARES.md: Servidor (D3), versión nueva (D7), ayuda en cada pantalla (D8) y tabla de cumplimiento (08/12/2026)
+
+Pedido de Eric: ¿el superadmin de Centinela sigue los estándares? Faltaban D3, D7 y D8; se revisó todo ESTANDARES.md
+contra `servidor/`, `sitio/`, `deploy/` y la config del VPS (la app de la raíz es de Telemet: no se tocó).
+
+- **D3, pestaña Servidor** (`/admin/servidor`, calcada de Ticketya): semáforo de base, API, memoria y swap, CPU, disco,
+  backup diario, prueba de restauración, certificado, actualizaciones, monitor del host, colas y tareas; API encendida,
+  tamaño de la base y latencia; colas (medición a Web-redes y GA4, facturas a ARCA, bajas) y la tabla de tareas con su
+  última vuelta bien y su último error (`ctx.tareas`, todas las de `index.ts` pasan por ahí); gráficos de 1 h a 6 meses y
+  los 5 endpoints más lentos. **Muestras**: una por minuto en `muestras_servidor` (migración 012, 180 días) y lo de cada
+  endpoint en `muestras_rutas` (7 días). Para que no pesen en un VPS de 512 MB: columnas `real`, valores con un decimal y
+  un solo índice (~25 MB a 180 días; el backup comprimido suma unos pocos MB). Los cortes por día y hora pasan por el
+  helper nuevo `servidor/src/lib/fechaSql.ts` (E7). **Host**: `deploy/monitor.sh` (cada 5 min) ya dejaba
+  `/var/lib/centinela-monitor/servidor.json`; ahora suma la swap total y los backups (último, copias, MB, última prueba de
+  restauración y si salió bien, del registro del backup). La API lo lee montado solo lectura (`docker-compose.yml`;
+  `desplegar.sh` crea la carpeta antes de levantar la API). Gráficos en SVG propio (`GraficoLineas.tsx`, sin librería),
+  colores por variables (`--serie-1..3`). El deploy verifica que `/api/admin/servidor` responda 401 sin sesión.
+- **D7**: `sitio/src/componentes/AvisoVersion.tsx`, el mismo criterio que la app (cada 5 min y al volver a la pestaña
+  compara el archivo principal publicado): en `/admin` y en `/suscripcion`, abajo, con "Actualizar".
+- **D8**: `sitio/src/componentes/GuiaAyuda.tsx` (recuadro cerrado con el ícono "i": qué se hace en la pantalla y qué hace
+  cada botón) en Clientes (lista y ficha), Bajas, Registros, Casilla, Integraciones (y Facturación de ARCA),
+  Configuración (y Precio y cobro, Términos), Actividad y Servidor. Va cerrada, así que no hace falta "ocultar las
+  ayudas" guardado en la cuenta. Un test falla si una pantalla de `sitio/src/paginas/` no la tiene (salvo el ingreso).
+- **D2, retención configurable**: Configuración → Actividad (730 días por defecto, entre 365 y 3.650). El piso de 365 lo
+  pone la base (migración 013, `bitacora_retencion_dias()` en el trigger): bajar la retención nunca borra el rastro reciente.
+- **E1**: timeout por pedido de 2 minutos y 20 s para las cabeceras (`index.ts`).
+- **E7 (4)**: guardián de base en `servidor/test/guardian.test.ts`: zona UTC, ningún `timestamp`/`date`/`time` sin zona y
+  ningún corte de fechas en SQL fuera de `fechaSql.ts`.
+- Tests: `servidor/test/monitor.test.ts`, `servidor/test/guardian.test.ts`, `sitio/test/servidor.test.tsx`.
+
+### Tabla de cumplimiento (superadmin y lo propio de Eric)
+
+| # | Estado | Cómo / por qué |
+|---|---|---|
+| A1–A3, A5–A9 | Cumple | `deploy/servidor.sh` en cada deploy (ufw, fail2ban, SSH, swap 2 GB, journal, Docker, unattended-upgrades, hora BsAs); Postgres en UTC. |
+| A4 | Cumple | Clave de deploy y de acceso propias (20/11). |
+| A10 | Cumple (procedimiento) | Se aplica al reemplazar el VPS; el deploy rehace todo y `backup.sh restaurar` vuelve la base. |
+| A11 | Cumple | Todo en su VPS; DNS directo (Cloudflare "DNS only"). |
+| A12 | Cumple | `deploy/actualizacion-mensual.sh`, 1.er lunes 02:00. |
+| B1, B3, B4, B5 | Cumple | Imagen en GHCR; tests con Postgres real y migraciones; fila de deploys; migrar antes de reemplazar, seed idempotente. |
+| B2 | Parcial | Los tres jobs (app, servidor, sitio) corren en paralelo, pero sin filtro por cambios: la imagen se etiqueta con el sha del commit y el deploy la pide; saltear el job dejaría al deploy sin imagen. Pendiente: re-etiquetar la anterior cuando `servidor/` no cambia. |
+| B6 | Parcial | `nginx -t` con vuelta atrás, sí. La web se sube con scp sobre `dist/` (no con cambio de enlace): nginx monta `dist/` como carpeta y cambiarla por un enlace pide montar la carpeta de arriba. Pendiente, de bajo riesgo: mientras dura la copia (segundos), un index.html nuevo podría pedir un archivo con hash que todavía no llegó. |
+| B7, B8 | Cumple | Verificación en el dominio (ahora también `/api/admin/servidor`); Dependabot, `npm audit`, Node 26 LTS. |
+| C1–C8 | Cumple | SSL por webroot con dry-run semanal y aviso a 20 días; cabeceras por zona; adjuntos y facturas solo con sesión; webhooks que fallan cerrados; sesiones con refresh rotativo y límite por IP y cuenta; secretos cifrados; `redact`; registro público sin pisar datos. |
+| D1, D2 | Cumple | Google Authenticator y `restablecerAutenticador`; bitácora inmutable, ahora con retención configurable. |
+| D3 | Cumple (nuevo) | Pestaña Servidor. |
+| D4, D5, D6 | Cumple | Integraciones con semáforo y sin Probar/Conectar; casilla idempotente y sincronizada; "Act. HH:MM", Actualizar solo en la computadora, tirar para actualizar. |
+| D7, D8 | Cumple (nuevo) | Aviso de versión nueva; GuiaAyuda en cada pantalla. |
+| D9, D10, D11 | Cumple | Versión de términos con re-aceptación; bajas automáticas con lista y Reintentar; menú lateral común. |
+| E1–E6, E8–E10 | Cumple | AppError/Zod/404/cierre ordenado y ahora timeout; salud con la base y HEALTHCHECK; monitor + vigilancia del Mayorista; alerta de 500; un envío de email con `{error}` y reintentos; `backup.sh` común (solo local: Spaces espera credenciales de Eric); pino con redact; comandos de consola; Mercado Pago con idempotencia y ciclo de vida. |
+| E7 | Cumple | Utilidad de fecha con guardián; `timestamptz` en todo; helper SQL y guardián de base nuevos. |
+| F1–F3, F13, F15–F18 | Cumple | Primer contacto por cookie del servidor, atribución en el alta, GA4 sin aviso de cookies y por Measurement Protocol, redes de Web-redes, registros a Web-redes, legible por IA. |
+| F4–F12, F14 | No aplica | Centinela no tiene publicidad paga (F17): ni AltoqueAds ni Google Ads. |
+| G1–G3, G5 | Cumple | Temas por variables con selector guardado por usuario; íconos SVG con guardián; factura A4 escapada; comprobante de ARCA con el módulo común. |
+| G4 | No aplica en el panel | No hay campos de temperatura en el superadmin (sí en la app, que cumple). |
+| G6 | No aplica | No imprime en térmicas. |
+| H1, H2 | Cumple | Solo web; CLAUDE.md y PROGRESO al día. |
+| H3 | No aplica | Nada que retirar (queda de Eric borrar el proyecto EAS huérfano). |
+
 ## Lo comercial: suscripción anual por equipo, proxy de Telemet, superadmin de clientes y legales (08/12/2026)
 
 Decisiones de Eric en `docs/superadmin-decisiones.md` (08/12, con dos aclaraciones del mismo día). Migraciones 009 y 010.
@@ -491,7 +550,7 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   (dominio de Eric ya verificado en Resend). Recomendado: seguir así hasta que Centinela tenga marca propia.
 - La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
   se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
-- Servidor (D3, pestaña con CPU/memoria/backups) no está en el superadmin: lo cubre el monitor por email.
+- B2 (tests solo de lo que cambió) y B6 (web con cambio de enlace): ver la tabla del 08/12/2026.
 - Backups solo en el servidor (DESTINO=local); para subirlos a Spaces hacen falta credenciales.
 
 

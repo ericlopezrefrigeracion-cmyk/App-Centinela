@@ -1,6 +1,7 @@
 // Registros: quienes se registraron desde la landing (/martin) o desde /registro de la app. La cuenta ya la creó la API
 // de Telemet; acá se ve por qué red llegaron, si confirmaron el email, y se siguen (atendido y notas). Las pruebas se
 // marcan "de prueba" (no cuentan en ningún lado) y se pueden borrar.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
 import { Icono } from '../componentes/iconos'
@@ -39,6 +40,13 @@ export function Registros({ alCambiar }: { alCambiar: () => void }) {
         <div><h1>Registros</h1><p className="sub">Los que crearon su cuenta desde la landing o la app. Seguilos para que tengan su equipo.</p></div>
         <IndicadorActualizacion {...act} />
       </div>
+      <GuiaAyuda titulo="Qué se hace en Registros" acciones={[
+        { boton: 'Filtros', hace: 'Sin atender, confirmados (verificaron el email), sin confirmar, todos o los de prueba.' },
+        { boton: 'Editar', hace: 'Anotás notas del seguimiento y lo marcás atendido o de prueba (los de prueba no cuentan en ningún lado).' },
+        { boton: 'Borrar (tacho)', hace: 'Borra el registro de acá; la cuenta en la app de clientes no se borra.' },
+      ]}>
+        <p>Cada persona que creó su cuenta desde la landing o la app, con la red por la que llegó y si confirmó el email. Sirve para seguirlos hasta que tengan su equipo. El contador del menú muestra los sin atender.</p>
+      </GuiaAyuda>
       {error && <p className="aviso aviso-error" role="alert">{error}</p>}
       <div className="filtros" role="group" aria-label="Filtro">
         {FILTROS.map(([id, texto]) => <button key={id} type="button" className="filtro" aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{texto}</button>)}

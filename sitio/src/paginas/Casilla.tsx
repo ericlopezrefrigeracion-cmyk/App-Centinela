@@ -1,6 +1,7 @@
 // Casilla (ESTANDARES.md D5, igual a la de Al toque): lo que llega a las direcciones del personaje (los códigos de
 // Instagram, TikTok, YouTube, Facebook y Upload-Post) y lo que se responde. Selector de dirección con sin leer;
 // se responde desde la dirección a la que llegó. El texto se muestra con React (nunca HTML del email), con enlaces.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
 import { TextoConEnlaces } from '../componentes/TextoConEnlaces'
@@ -49,6 +50,15 @@ export function Casilla({ alCambiar }: { alCambiar: () => void }) {
         <div><h1>Casilla</h1><p className="sub">Los emails de {actual || 'la casilla'}: acá llegan los códigos de las redes.</p></div>
         <IndicadorActualizacion {...act} />
       </div>
+      <GuiaAyuda titulo="Qué se hace en la Casilla" acciones={[
+        { boton: 'Direcciones y Archivados', hace: 'Cambian la bandeja: cada dirección de la casilla con sus sin leer, o lo archivado.' },
+        { boton: 'Escribir', hace: 'Manda un email nuevo desde la dirección elegida.' },
+        { boton: 'Responder', hace: 'Dentro de un email: contesta desde la dirección a la que llegó y queda en el mismo hilo.' },
+        { boton: 'Marcar no leído / Archivar / Borrar', hace: 'Ordenan la bandeja; borrar no lo vuelve a traer la sincronización.' },
+        { boton: 'Copiar / Ver email', hace: 'En los códigos de verificación de arriba: copia el código o abre el email de donde salió.' },
+      ]}>
+        <p>Los emails que llegan a las direcciones de la casilla (Configuración) y los que se mandan desde acá. Los códigos de verificación de las redes quedan arriba de todo por unas horas y además te llegan por email. La casilla se conecta y se sincroniza sola con Resend.</p>
+      </GuiaAyuda>
       {error && <p className="aviso aviso-error" role="alert">{error}</p>}
       {bandeja && !bandeja.conectada && <p className="aviso aviso-info">La casilla todavía no está conectada: se conecta sola cuando se guarda la API key de Resend en Integraciones (y se reintenta cada hora).</p>}
       {bandeja && bandeja.codigos.length > 0 && <Codigos codigos={bandeja.codigos} alAbrir={id => void abrir(id)} />}

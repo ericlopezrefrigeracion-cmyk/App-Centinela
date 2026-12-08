@@ -1,6 +1,7 @@
 // Configuración: direcciones de la casilla (agregar, editar y quitar), a quién avisar, medición (el ID de
 // Analytics; el aviso de registros a Web-redes va en el .env del servidor), los casos de uso de la landing (agregar, editar, ordenar y quitar), el mensaje central con sus pilares y
 // preguntas (ídem) y el tema del panel. Nada fijo en el código; cada cambio queda en la actividad.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useEffect, useState } from 'react'
 import { SelectorTema } from '../componentes/SelectorTema'
 import { Icono } from '../componentes/iconos'
@@ -15,7 +16,7 @@ import { ConfigComercial } from './ConfigComercial'
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
 interface Marca { nombre: string; lema: string }
-interface Config { comercial: ConfigComercialDatos; legales: ConfigLegales; casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+interface Config { comercial: ConfigComercialDatos; legales: ConfigLegales; casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; bitacora: { retencionDias: number }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
 type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
 interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
 interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
@@ -51,6 +52,14 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
   return (
     <>
       <div className="encabezado"><div><h1>Configuración</h1></div></div>
+      <GuiaAyuda titulo="Qué se hace en Configuración" acciones={[
+        { boton: 'Tema', hace: 'Claro, Auto (el del dispositivo) u Oscuro; queda guardado en tu usuario.' },
+        { boton: 'Guardar (de cada tarjeta)', hace: 'Guarda solo esa tarjeta y queda en Actividad. La landing toma los cambios de Marca, Casos de uso y Mensaje enseguida.' },
+        { boton: 'Actividad', hace: 'Cuántos días se guarda la actividad (mínimo 365, los pone la base).' },
+        { boton: 'Agregar … / quitar', hace: 'Suman o sacan direcciones de la casilla, servicios de códigos, casos de uso, pilares y preguntas, descuentos por cantidad.' },
+      ]}>
+        <p>Los datos que cambian sin programar: precio y cobro, términos, marca y lema, direcciones de la casilla, a quién avisar, medición, códigos de verificación, la cuenta de demostración, los casos de uso y el mensaje de la landing.</p>
+      </GuiaAyuda>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
       <section className="tarjeta">
         <h2>Tema</h2>
@@ -91,6 +100,13 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
         <label htmlFor="avisos">Email que recibe cada registro nuevo y los errores</label>
         <input id="avisos" type="email" value={c.avisos.para} onChange={e => setC({ ...c, avisos: { para: e.target.value } })} />
         <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ avisos: c.avisos })}>Guardar</button></div>
+      </section>
+      <section className="tarjeta">
+        <h2>Actividad</h2>
+        <p className="sub">Cuántos días se guarda la actividad del superadmin (D2). Por defecto 730 (2 años); entre 365 y 3.650. Lo más viejo se borra solo una vez por día.</p>
+        <label htmlFor="retencion">Días que se guarda</label>
+        <input id="retencion" inputMode="numeric" value={String(c.bitacora.retencionDias)} onChange={e => setC({ ...c, bitacora: { retencionDias: numeroDeTexto(e.target.value) } })} />
+        <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ bitacora: c.bitacora })}>Guardar</button></div>
       </section>
       <section className="tarjeta">
         <h2>Medición</h2>

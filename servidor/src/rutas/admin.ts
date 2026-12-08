@@ -283,13 +283,15 @@ export function rutasAdmin(ctx: Contexto): Router {
   r.get('/configuracion', async (_req, res) => {
     const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
     const [demo, marca, casos, mensaje] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca'), leerParametro(db, 'casos'), leerParametro(db, 'mensaje')])
-    const [comercial, legales] = await Promise.all([leerParametro(db, 'comercial'), leerParametro(db, 'legales')])
-    res.json({ casilla, avisos, medicion, codigos, marca, casos, mensaje, comercial, legales, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
+    const [comercial, legales, bitacoraConf] = await Promise.all([leerParametro(db, 'comercial'), leerParametro(db, 'legales'), leerParametro(db, 'bitacora')])
+    res.json({ casilla, avisos, medicion, codigos, marca, casos, mensaje, comercial, legales, bitacora: bitacoraConf, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
   })
 
   const configSchema = z.object({
     casilla: z.array(z.object({ direccion: z.string().trim().toLowerCase().email(), nombre: z.string().trim().min(1).max(80) })).min(1, 'La casilla necesita al menos una dirección').max(10).optional(),
     avisos: z.object({ para: z.string().trim().toLowerCase().email() }).optional(),
+    // Retención de la bitácora (D2): entre 1 y 10 años; el piso de 365 días también lo pone la base.
+    bitacora: z.object({ retencionDias: z.coerce.number().int().min(365, 'La actividad se guarda al menos 365 días').max(3650, 'Como máximo 3.650 días (10 años)') }).optional(),
     // Pedido del 04/12/2026: el nombre y el lema (landing, firma de los emails y app). Lema vacío: no se muestra.
     marca: z.object({
       nombre: z.string().trim().min(1, 'Escribí el nombre').max(60),
@@ -378,6 +380,7 @@ export function rutasAdmin(ctx: Contexto): Router {
     const d = configSchema.parse(req.body)
     if (d.casilla) await guardarParametro(db, 'casilla', d.casilla)
     if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
+    if (d.bitacora) await guardarParametro(db, 'bitacora', d.bitacora)
     if (d.marca) await guardarParametro(db, 'marca', d.marca)
     if (d.casos) await guardarParametro(db, 'casos', d.casos)
     if (d.mensaje) await guardarParametro(db, 'mensaje', d.mensaje)

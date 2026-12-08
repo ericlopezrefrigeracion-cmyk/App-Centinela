@@ -215,6 +215,9 @@ jobs:
           curl -fsS -o /dev/null $B/manifest.json
           # API propia con la base (ESTANDARES E2, B7)
           curl -fsS $B/api/salud | grep -q '"db":true' || { echo "✗ la API no responde con la base"; exit 1; }
+          # Pestaña Servidor del superadmin (D3): existe y sin sesión no se ve.
+          CODIGO=$(curl -s -o /dev/null -w '%{http_code}' $B/api/admin/servidor)
+          [ "$CODIGO" = "401" ] || { echo "✗ /api/admin/servidor respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
           # Landing pública: indexable, con su versión nueva y sin noindex
           LJS=$(grep -o 'recursos/martin-[^"]*\.js' dist/martin/index.html)
           curl -fsS $B/martin | grep -q "$LJS" || { echo "✗ /martin no sirve la versión nueva"; exit 1; }

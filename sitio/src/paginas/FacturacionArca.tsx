@@ -2,6 +2,7 @@
 // (la clave privada se genera en el servidor y nunca sale), 2) el certificado que entrega ARCA, 3) el punto de venta
 // de Centinela y los datos del emisor. El punto de venta se verifica contra ARCA al guardarlo (sin botón Probar, D4).
 // Abajo, las facturas que quedaron pendientes o rechazadas, con Reintentar.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { fechaCalendario, pesos } from '../lib/fecha'
@@ -45,6 +46,12 @@ export function FacturacionArca({ alCambiar }: { alCambiar: () => void }) {
   return (
     <section className="tarjeta" aria-labelledby="t-arca">
       <h2 id="t-arca">Facturación de ARCA (a nombre de Eric)</h2>
+      <GuiaAyuda titulo="Cómo se configura la facturación" acciones={[
+        { boton: 'Generar el pedido / Descargar el pedido', hace: 'Crea la clave privada en el servidor (nunca sale de ahí) y el CSR para cargar en ARCA. Generar otro reemplaza la clave.' },
+        { boton: 'Guardar el certificado', hace: 'Guarda cifrado el .crt que te devuelve ARCA.' },
+        { boton: 'Guardar (datos del emisor)', hace: 'Verifica el punto de venta contra ARCA y guarda los datos que salen en cada factura.' },
+        { boton: 'Reintentar / Ver la ficha', hace: 'En las facturas con problema: vuelve a pedirla a ARCA o abre la ficha del cliente.' },
+      ]}><p>Tres pasos, en orden. Con los tres hechos, cada cobro sale facturado solo.</p></GuiaAyuda>
       <p className="sub">Cada cobro de la suscripción sale facturado solo, con tu CUIT y un punto de venta propio de Centinela (para no mezclar la numeración con Ticketya o Al toque). {e.lista ? <span className="etiqueta e-ok">Lista</span> : <span className="etiqueta e-falta">Falta configurar</span>}</p>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
 

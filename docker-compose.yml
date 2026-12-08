@@ -75,6 +75,9 @@ services:
       SITIO_DIR: /var/www/sitio
     volumes:
       - ./dist:/var/www/sitio:ro
+      # La foto del host que deja deploy/monitor.sh cada 5 minutos (certificado, actualizaciones, swap y backups), solo
+      # lectura: la pestaña Servidor del superadmin (ESTANDARES D3) la lee de ahí (ESTADO_HOST).
+      - /var/lib/centinela-monitor:/var/lib/centinela-monitor:ro
     logging: *logs
     depends_on:
       postgres:

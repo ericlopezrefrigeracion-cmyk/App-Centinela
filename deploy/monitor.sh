@@ -90,12 +90,15 @@ dias_ssl() {
   [ -n "$vence" ] && echo $(( ($(date -d "$vence" +%s) - $(date +%s)) / 86400 ))
 }
 
-# Lo del host que la API no puede ver desde su contenedor: certificado, actualizaciones pendientes (las de
-# seguridad aparte), si pide reiniciar, IPs bloqueadas por fail2ban y la swap. Las actualizaciones se cuentan
-# una vez por hora (apt es pesado para un servidor de 512 MB); el resto, cada 5 minutos.
+# Lo del host que la API no puede ver desde su contenedor (pestaña Servidor del superadmin, ESTANDARES D3): certificado,
+# actualizaciones pendientes (las de seguridad aparte), si pide reiniciar, IPs bloqueadas por fail2ban, la swap y los
+# backups (último, cuántas copias y cuánto ocupan, última prueba de restauración y si salió bien, del registro del
+# backup). La API lo lee montado solo lectura (docker-compose.yml). Las actualizaciones se cuentan una vez por hora (apt
+# es pesado para un servidor de 512 MB); el resto, cada 5 minutos. Solo números, fechas ISO y true/false: nada que escapar.
 foto_servidor() {
   mkdir -p "$DIR_ESTADO"
-  local archivo="$DIR_ESTADO/servidor.json" pend="$DIR_ESTADO/actualizaciones" ssl reinicio baneadas swap total seguridad
+  local archivo="$DIR_ESTADO/servidor.json" pend="$DIR_ESTADO/actualizaciones" ssl reinicio baneadas swap swap_total total seguridad
+  local log_backup=/var/log/centinela-backup.log backup_ultimo prueba_linea prueba_ultima prueba_ok copias backup_mb
   if [ ! -f "$pend" ] || [ -n "$(find "$pend" -mmin +60)" ]; then
     local lista
     lista=$(apt list --upgradable 2>/dev/null | tail -n +2)
@@ -106,9 +109,18 @@ foto_servidor() {
   read -r total seguridad < "$pend"
   ssl=$(dias_ssl); reinicio=false; [ -f /var/run/reboot-required ] && reinicio=true
   baneadas=$(fail2ban-client status sshd 2>/dev/null | awk -F: '/Currently banned/ {gsub(/[ 	]/,"",$2); print $2}')
-  swap=$(free -m | awk '/Swap/ {print $3}')
-  printf '{"instante":"%s","sslDias":%s,"actualizaciones":%s,"actualizacionesSeguridad":%s,"reinicioPendiente":%s,"ipsBloqueadas":%s,"swapUsadaMb":%s}\n' \
-    "$(date -Is)" "${ssl:-null}" "${total:-null}" "${seguridad:-null}" "$reinicio" "${baneadas:-null}" "${swap:-null}" > "$archivo.nuevo"
+  swap=$(free -m | awk '/Swap/ {print $3}'); swap_total=$(free -m | awk '/Swap/ {print $2}')
+  # "<fecha ISO> backup: <archivo> (<tamaño>)" y "<fecha ISO> prueba de restauración OK (…)" / "ERROR: La prueba de restauración falló".
+  backup_ultimo=$(grep -E '^[0-9T:+-]+ backup: ' "$log_backup" 2>/dev/null | tail -1 | cut -d' ' -f1)
+  prueba_linea=$(grep -E '^[0-9T:+-]+ (prueba de restauración OK|ERROR: La prueba de restauración)' "$log_backup" 2>/dev/null | tail -1)
+  prueba_ultima=$(cut -d' ' -f1 <<< "$prueba_linea"); prueba_ok=null
+  if [ -n "$prueba_linea" ]; then if grep -q 'OK' <<< "$prueba_linea"; then prueba_ok=true; else prueba_ok=false; fi; fi
+  copias=$(ls /var/backups/centinela/centinela-[0-9]*.sql.gz.enc 2>/dev/null | wc -l)
+  backup_mb=$(du -sm /var/backups/centinela 2>/dev/null | cut -f1)
+  q() { [ -n "$1" ] && printf '"%s"' "$1" || printf null; }
+  printf '{"instante":"%s","sslDias":%s,"actualizaciones":%s,"actualizacionesSeguridad":%s,"reinicioPendiente":%s,"ipsBloqueadas":%s,"swapUsadaMb":%s,"swapTotalMb":%s,"backupUltimo":%s,"backupCopias":%s,"backupMb":%s,"pruebaUltima":%s,"pruebaOk":%s}\n' \
+    "$(date -Is)" "${ssl:-null}" "${total:-null}" "${seguridad:-null}" "$reinicio" "${baneadas:-null}" "${swap:-null}" "${swap_total:-null}" \
+    "$(q "$backup_ultimo")" "${copias:-0}" "${backup_mb:-null}" "$(q "$prueba_ultima")" "$prueba_ok" > "$archivo.nuevo"
   chmod 644 "$archivo.nuevo" && mv "$archivo.nuevo" "$archivo"
 }
 

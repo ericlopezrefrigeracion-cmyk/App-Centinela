@@ -53,6 +53,8 @@ docker compose run --rm --no-deps -T api node dist/seed.js
 
 echo "== API"
 mkdir -p /var/log/centinela/nginx
+# La carpeta del monitor (la API la monta solo lectura para la pestaña Servidor): tiene que existir antes de levantarla.
+mkdir -p /var/lib/centinela-monitor
 docker compose up -d api
 for i in $(seq 1 40); do
   if curl -fsS http://127.0.0.1:4100/api/salud 2>/dev/null | grep -q '"db":true'; then echo "API sana"; break; fi

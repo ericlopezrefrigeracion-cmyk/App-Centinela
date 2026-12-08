@@ -1,6 +1,7 @@
 // Bajas (ESTANDARES D10): los pedidos de baja y de arrepentimiento, que se procesan solos. Fecha, quién, qué pasó, el
 // reintegro y si salió el email; los que quedaron con error, con el motivo en palabras y Reintentar. Sin cuentas de
 // prueba.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
 import { api } from '../lib/api'
@@ -40,6 +41,12 @@ export function Bajas({ alCambiar }: { alCambiar: () => void }) {
         <div><h1>Bajas</h1><p className="sub">Bajas y arrepentimientos: se hacen solos (cancelar la suscripción, devolver si corresponde y avisar por email).</p></div>
         <IndicadorActualizacion {...act} />
       </div>
+      <GuiaAyuda titulo="Qué se hace en Bajas" acciones={[
+        { boton: 'El mail del cliente', hace: 'Abre su ficha.' },
+        { boton: 'Reintentar', hace: 'Aparece solo si algo falló (por ejemplo, el reintegro en Mercado Pago): vuelve a intentar con el motivo a la vista. La suscripción igual ya quedó cancelada.' },
+      ]}>
+        <p>Las bajas y arrepentimientos se hacen solos: se cancela la suscripción, se devuelve si corresponde y se le manda un email al cliente con lo que se hizo. Acá ves cada una, qué pasó, el reintegro y si salió el email. No hace falta tocar nada salvo que haya un error.</p>
+      </GuiaAyuda>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
       <div className="tarjeta desplazable-x">
         {lista.length === 0 ? <p className="sub">Sin bajas.</p> : (

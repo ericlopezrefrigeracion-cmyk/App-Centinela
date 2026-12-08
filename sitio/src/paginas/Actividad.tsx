@@ -1,4 +1,5 @@
 // Actividad (ESTANDARES.md D2): ingresos, salidas, intentos fallidos y cada cambio del superadmin. Inmutable.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
 import { api } from '../lib/api'
@@ -17,9 +18,15 @@ export function Actividad() {
   return (
     <>
       <div className="encabezado">
-        <div><h1>Actividad</h1><p className="sub">Todo lo que pasa en el superadmin (no se puede modificar; se guarda 2 años).</p></div>
+        <div><h1>Actividad</h1><p className="sub">Todo lo que pasa en el superadmin (no se puede modificar; se guarda 2 años, o lo que diga Configuración → Actividad).</p></div>
         <IndicadorActualizacion {...act} />
       </div>
+      <GuiaAyuda titulo="Qué se ve en Actividad" acciones={[
+        { boton: 'Filtrar por acción', hace: 'Muestra solo un tipo de evento (por ejemplo, ingresos o cambios de configuración).' },
+        { boton: 'Actualizar', hace: 'Vuelve a pedir la lista (igual se actualiza sola cada minuto).' },
+      ]}>
+        <p>Todo lo que pasa en el superadmin: ingresos, salidas, intentos fallidos y cada cambio, con quién, cuándo, sobre qué y desde qué IP. No se puede modificar y se guarda 2 años (se cambia en Configuración → Actividad, nunca menos de uno).</p>
+      </GuiaAyuda>
       <div className="tarjeta">
         <label htmlFor="accion">Filtrar por acción</label>
         <select id="accion" value={accion} onChange={e => setAccion(e.target.value)}>

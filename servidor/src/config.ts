@@ -32,6 +32,11 @@ const esquema = z.object({
    */
   SITIO_DIR: z.string().min(1).default('/var/www/sitio'),
   /**
+   * La foto del host que deja deploy/monitor.sh cada 5 minutos (certificado, actualizaciones, swap, backups), montada
+   * solo lectura: la API no ve el host desde su contenedor (pestaña Servidor, ESTANDARES D3).
+   */
+  ESTADO_HOST: z.string().min(1).default('/var/lib/centinela-monitor/servidor.json'),
+  /**
    * Las redes del proyecto para el pie de las landings (Web-redes, endpoint público de solo lectura; ESTANDARES F16).
    * Si no responde, la landing sale igual, con lo último que había o sin el bloque.
    */

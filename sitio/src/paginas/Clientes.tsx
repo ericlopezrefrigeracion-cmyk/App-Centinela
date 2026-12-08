@@ -1,6 +1,7 @@
 // Clientes (08/12/2026, como Al toque y Ticketya): métricas arriba, la lista con filtros y la ficha de cada uno con sus
 // datos, equipos pedidos (licencias y despacho), pagos, facturas, estado (suspender, reactivar, acceso), bajas, lo que
 // falta aplicar en Telemet y la actividad. Toda acción queda en la actividad del servidor.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
 import { Icono } from '../componentes/iconos'
@@ -56,6 +57,13 @@ function Lista() {
         <div><h1>Clientes</h1><p className="sub">Lo comercial de Centinela: suscripciones anuales, equipos, cobros y facturas. La cuenta y los equipos siguen siendo de Telemet.</p></div>
         <IndicadorActualizacion {...act} />
       </div>
+      <GuiaAyuda titulo="Qué se hace en Clientes" acciones={[
+        { boton: 'Filtros y buscador', hace: 'Muestran solo los clientes en ese estado (por ejemplo, los que hay que despachar) o los que coinciden con un mail, nombre o teléfono.' },
+        { boton: 'Tocar un cliente', hace: 'Abre su ficha: datos, equipos pedidos, pagos, facturas, bajas, acceso y su actividad.' },
+        { boton: 'Actualizar', hace: 'Vuelve a pedir la lista (igual se actualiza sola cada minuto).' },
+      ]}>
+        <p>Lo comercial de Centinela: cada cliente con sus suscripciones anuales por equipo, cobros de Mercado Pago y facturas de ARCA. Arriba, las métricas del negocio. La cuenta y los equipos siguen viviendo en Telemet: borrar acá no borra la cuenta de la app.</p>
+      </GuiaAyuda>
       {m && (
         <div className="metricas" role="list" aria-label="Métricas">
           <Metrica t="Ingreso anual" v={pesos(m.ingresoAnual)} d={`${m.pagando} ${m.pagando === 1 ? 'cliente pagando' : 'clientes pagando'}`} />
@@ -175,6 +183,19 @@ function Ficha({ id, alCambiar }: { id: string; alCambiar: () => void }) {
         </div>
         <IndicadorActualizacion {...act} />
       </div>
+      <GuiaAyuda titulo="Qué se hace en la ficha" acciones={[
+        { boton: 'Editar', hace: 'Cambia los datos del cliente, el fin del año sin cargo y las notas.' },
+        { boton: 'Suspender / Reactivar', hace: 'Suspender pausa los cobros en Mercado Pago y corta el acceso (le llega un mail con el motivo); Reactivar reanuda los cobros y devuelve el acceso.' },
+        { boton: 'Eliminar', hace: 'Cancela en Mercado Pago todas sus suscripciones, borra los datos de envío y lo desactiva. Las facturas se conservan; la cuenta de Telemet no se toca.' },
+        { boton: 'Despachar / Editar el despacho', hace: 'Cargás la empresa, el seguimiento y la serie de cada equipo; al guardar, al cliente le llega el mail con el seguimiento.' },
+        { boton: 'Reenviar el seguimiento / Marcar entregado', hace: 'Vuelve a mandar el mail del envío; marcar entregado arranca los 10 días del arrepentimiento.' },
+        { boton: 'Activar / Deshacer', hace: 'Activa a mano la licencia de un equipo que ya ves en la cuenta del cliente, o la vuelve a despachada.' },
+        { boton: 'Quitar al renovar', hace: 'El equipo sigue hasta el fin del año pago y la suscripción baja de monto en la renovación.' },
+        { boton: 'Reintentar con Mercado Pago / Reintentar (factura)', hace: 'Aparecen solo cuando algo falló: vuelve a intentar pausar, reanudar o cancelar en Mercado Pago, o a pedir la factura a ARCA.' },
+        { boton: 'Ver (factura)', hace: 'Abre la factura en A4 con el QR de ARCA para imprimirla o guardarla en PDF.' },
+      ]}>
+        <p>Todo lo de un cliente en una pantalla. Cada acción queda en su actividad (abajo) y en Actividad.</p>
+      </GuiaAyuda>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
 
       <div className="metricas" role="list" aria-label="Métricas del cliente">

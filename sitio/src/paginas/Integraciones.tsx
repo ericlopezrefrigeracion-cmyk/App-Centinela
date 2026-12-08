@@ -2,6 +2,7 @@
 // todavía) y, debajo, cargar o reemplazar cada clave (se guarda cifrada y nunca se muestra). Cada clave se verifica
 // al guardarla y lo que se deriva de ella se configura solo (con la de Resend, la casilla se conecta y se sincroniza):
 // no hay botones de Probar ni Conectar. Solo aparece "Reintentar" en la casilla cuando quedó con error.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
 import { api } from '../lib/api'
@@ -74,6 +75,13 @@ export function Integraciones() {
         <div><h1>Integraciones</h1><p className="sub">Las claves se guardan cifradas y nunca se muestran.</p></div>
         <IndicadorActualizacion {...act} />
       </div>
+      <GuiaAyuda titulo="Qué se hace en Integraciones" acciones={[
+        { boton: 'Guardar', hace: 'Verifica la clave contra el servicio y, si vale, la guarda cifrada (nunca se vuelve a mostrar). Lo que depende de ella se configura solo: con la de Resend, la casilla se conecta y se sincroniza.' },
+        { boton: 'Reintentar la casilla', hace: 'Aparece solo si la casilla quedó con error: vuelve a conectarla sin esperar la vuelta de cada hora.' },
+        { boton: 'Facturación de ARCA', hace: 'Generar el pedido (CSR) para ARCA, cargar el certificado que te devuelve y ver las facturas con problemas.' },
+      ]}>
+        <p>Todas las conexiones externas de Centinela. Arriba, el semáforo: verde funciona, rojo con error (con el motivo), ámbar falta cargar y gris cargada sin uso todavía. Las claves que no se pueden verificar al guardarlas lo dicen en su texto.</p>
+      </GuiaAyuda>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
       <section className="tarjeta" aria-labelledby="t-estado">
         <h2 id="t-estado">Estado</h2>

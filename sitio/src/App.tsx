@@ -1,6 +1,6 @@
 // Superadmin de Centinela (solo Eric): ingreso con Google Authenticator y, adentro, el menú lateral (ESTANDARES.md
 // D11) con Clientes (lo comercial, desde el 08/12/2026), Bajas, Registros, Casilla, Integraciones, Configuración y
-// Actividad.
+// Actividad, y Servidor (ESTANDARES D3). Abajo, el aviso de versión nueva (D7).
 import { useCallback, useEffect, useState } from 'react'
 import { MenuLateral } from './componentes/MenuLateral'
 import { Icono, type NombreIcono } from './componentes/iconos'
@@ -16,6 +16,8 @@ import { Casilla } from './paginas/Casilla'
 import { Integraciones } from './paginas/Integraciones'
 import { Configuracion } from './paginas/Configuracion'
 import { Actividad } from './paginas/Actividad'
+import { Servidor } from './paginas/Servidor'
+import { AvisoVersion } from './componentes/AvisoVersion'
 
 export interface Usuario { id: string; nombre: string; email: string; tema: string }
 
@@ -27,6 +29,7 @@ const MENU: { id: Seccion; texto: string; icono: NombreIcono }[] = [
   { id: 'integraciones', texto: 'Integraciones', icono: 'enchufe' },
   { id: 'configuracion', texto: 'Configuración', icono: 'ajustes' },
   { id: 'actividad', texto: 'Actividad', icono: 'lista' },
+  { id: 'servidor', texto: 'Servidor', icono: 'servidor' },
 ]
 
 export function App() {
@@ -96,8 +99,10 @@ export function App() {
         {seccion === 'integraciones' && <Integraciones />}
         {seccion === 'configuracion' && <Configuracion tema={resolverTema(usuario.tema, leerCopia())} alCambiarTema={t => setUsuario({ ...usuario, tema: t })} />}
         {seccion === 'actividad' && <Actividad />}
+        {seccion === 'servidor' && <Servidor />}
       </main>
     </MenuLateral>
+    <AvisoVersion pagina="/admin/" entrada="admin" nombre="el panel" />
     </>
   )
 }
