@@ -55,6 +55,11 @@ había probado. Ahora, en Centinela (`backup/backup.conf`: `PRUEBA_DESDE=spaces`
   en silencio a la copia local.** `probar <archivo>` sigue siendo la prueba de una copia puntual (local o bajada).
 - El día y la hora están en el repo (`PRUEBA_CRON`, lo instala `backup.sh instalar` en cada deploy).
 - Panel: "Prueba de restauración" dice si la copia salió de Spaces o del servidor (`pruebaOrigen` del monitor).
+- **Corrida de hoy** (08/12, 21:47–21:51): backup nuevo con su hash subido a Spaces y `probar`: bajó
+  `centinela-20261208-214744.sql.gz.enc` de Spaces, hash verificado, restaurado en el Postgres temporal: 20 tablas y
+  1.615 filas, iguales a las del backup. No quedó ni el contenedor ni lo bajado (la primera corrida dejó la carpeta por
+  un trap que leía una variable local; se corrigió y se volvió a correr bien). El monitor ya muestra la prueba como
+  "con la copia bajada de Spaces". Próxima automática: 01/01/2027, 05:00.
 
 **Para replicarlo en los demás** (de a uno, en este orden, cada uno con su deploy en verde y una corrida manual antes de
 pasar al siguiente):
