@@ -267,7 +267,8 @@ probar_spaces() {
   local bajados="$DIR/prueba-spaces" lista nombre esperado real resultado
   fallar() { avisar_error "La prueba de restauración desde Spaces falló: $1"; exit 1; }
   hay_spaces || fallar "faltan las credenciales de Spaces."
-  trap 'docker rm -fv "$PRUEBA" >/dev/null 2>&1 || true; rm -rf "$bajados"' EXIT
+  # Las rutas se fijan ahora: el trap corre al salir del script, cuando las variables locales ya no existen.
+  trap "docker rm -fv '$PRUEBA' >/dev/null 2>&1 || true; rm -rf '$bajados'" EXIT
   lista=$(spaces s3 ls "s3://$SPACES_BUCKET/$PROYECTO/" 2>&1) || fallar "Spaces no respondió al listar $PROYECTO/ ($(tail -1 <<< "$lista" | cut -c1-200))."
   nombre=$(awk '{print $4}' <<< "$lista" | { grep -E "^$PROYECTO-[0-9]{8}-[0-9]{4}([0-9]{2})?\.sql\.gz\.enc$" || true; } | sort | tail -1)
   [ -n "$nombre" ] || fallar "no hay ningún backup de la base en Spaces ($PROYECTO/)."
