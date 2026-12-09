@@ -19,7 +19,7 @@ const BASE: EstadoServidor = {
   db: { ok: true, latenciaMs: 2, tamanoMb: 12, conexiones: 4, version: '16.6' },
   sistema: {
     sslDias: 60, actualizaciones: { pendientes: 2, seguridad: 0, reinicio: false }, ipsBloqueadas: 5, swap: { usadaMb: 300, totalMb: 2047 },
-    backup: { ultimo: '2026-12-08T06:30:00.000Z', spaces: '2026-12-08T06:30:00.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:00.000Z', pruebaOk: true },
+    backup: { ultimo: '2026-12-08T06:30:00.000Z', spaces: '2026-12-08T06:30:00.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:00.000Z', pruebaOk: true, pruebaOrigen: 'spaces' },
     generado: '2026-12-08T14:58:00.000Z', leido: true, viejo: false,
   },
   backup: { alDia: true, spacesAlDia: true, pruebaAlDia: true },
@@ -47,6 +47,11 @@ describe('semáforo del servidor', () => {
     expect(nivel({ ...BASE, backup: { alDia: true, spacesAlDia: false, pruebaAlDia: true } }, 'Copia en Spaces')).toBe('problema')
     const fallida = { ...BASE, backup: { alDia: true, spacesAlDia: true, pruebaAlDia: false }, sistema: { ...BASE.sistema, backup: { ...BASE.sistema.backup!, pruebaOk: false } } }
     expect(nivel(fallida, 'Prueba de restauración')).toBe('problema')
+  })
+  it('la prueba dice de dónde salió la copia', () => {
+    expect(semaforos(BASE).find(s => s.parte === 'Prueba de restauración')?.detalle).toContain('bajada de Spaces')
+    const local = { ...BASE, sistema: { ...BASE.sistema, backup: { ...BASE.sistema.backup!, pruebaOrigen: 'local' as const } } }
+    expect(semaforos(local).find(s => s.parte === 'Prueba de restauración')?.detalle).toContain('copia del servidor')
   })
   it('sin la foto del monitor: atención y lo dice', () => {
     const sin = { ...BASE, sistema: { ...BASE.sistema, leido: false, sslDias: null, actualizaciones: null, backup: null, generado: null, viejo: true } }

@@ -23,7 +23,7 @@ export interface EstadoServidor {
     actualizaciones: { pendientes: number; seguridad: number; reinicio: boolean } | null
     ipsBloqueadas: number | null
     swap: { usadaMb: number; totalMb: number | null } | null
-    backup: { ultimo: string | null; spaces: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null } | null
+    backup: { ultimo: string | null; spaces: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null; pruebaOrigen: 'spaces' | 'local' | null } | null
     generado: string | null
     leido: boolean
     viejo: boolean
@@ -92,7 +92,7 @@ export function semaforos(e: EstadoServidor): Semaforo[] {
       parte: 'Prueba de restauración',
       nivel: !s.backup ? 'atencion' : e.backup.pruebaAlDia ? 'ok' : s.backup.pruebaOk === false ? 'problema' : 'atencion',
       detalle: sinMonitor ?? (!s.backup?.prueba ? 'Todavía no se hizo (corre el 1.° de cada mes)'
-        : `${s.backup.pruebaOk ? 'Bien' : 'Falló'} el ${fechaHora(s.backup.prueba)} (se hace el 1.° de cada mes)`),
+        : `${s.backup.pruebaOk ? 'Bien' : 'Falló'} el ${fechaHora(s.backup.prueba)}, ${s.backup.pruebaOrigen === 'spaces' ? 'con la copia bajada de Spaces' : s.backup.pruebaOrigen === 'local' ? 'con la copia del servidor' : 'origen sin datos'} (se hace el 1.° de cada mes)`),
     },
     {
       parte: 'Certificado SSL',

@@ -41,6 +41,43 @@ Centinela en `servidor/src/lib/legibleCentinela.ts`. Tests: `servidor/test/legib
   `/api/marca` (sin lema, el nombre): `/llms.txt` 200 + text/plain + el lema, `.txt` y `.png` inexistentes 404 y el grupo
   de IA en robots.txt; además, sin `$` + número en el `/llms.txt` y `Allow: /martin` en robots.
 
+## Prueba de restauración desde Spaces (piloto en Centinela, 08/12/2026)
+
+Pedido de Eric: la prueba mensual restauraba la copia del disco del servidor, así que la copia externa (Spaces) nunca se
+había probado. Ahora, en Centinela (`backup/backup.conf`: `PRUEBA_DESDE=spaces`, `PRUEBA_CRON="0 5 1 * *"`):
+- Cada backup sube al lado su hash (`<archivo>.sha256`).
+- `backup.sh probar` (sin archivo) baja de Spaces el último backup de la base de `centinela/` y su hash, verifica que
+  coincidan, comprueba que se descifre y descomprima entero, lo restaura en un Postgres temporal aparte (contenedor
+  `centinela-prueba-restauracion`, nunca la base real), compara tablas y filas con las del propio backup y borra el
+  contenedor y lo bajado (también si falla).
+- Si Spaces no responde, falta el hash, no coincide o no restaura: deja `ERROR: La prueba de restauración desde Spaces
+  falló: <motivo>` en el registro, avisa por email y el semáforo de la pestaña Servidor se pone en rojo. **Nunca vuelve
+  en silencio a la copia local.** `probar <archivo>` sigue siendo la prueba de una copia puntual (local o bajada).
+- El día y la hora están en el repo (`PRUEBA_CRON`, lo instala `backup.sh instalar` en cada deploy).
+- Panel: "Prueba de restauración" dice si la copia salió de Spaces o del servidor (`pruebaOrigen` del monitor).
+
+**Para replicarlo en los demás** (de a uno, en este orden, cada uno con su deploy en verde y una corrida manual antes de
+pasar al siguiente):
+1. Copiar `App-Centinela/backup/backup.sh` encima del de cada proyecto (es compatible: sin `PRUEBA_DESDE` hace la prueba
+   de siempre, desde el disco).
+2. En su `backup.conf`: `PRUEBA_DESDE=spaces` y su `PRUEBA_CRON`.
+3. Deploy (corre `backup.sh instalar`), después `backup.sh backup` (la primera copia con hash) y `backup.sh probar`;
+   verificar en el registro la línea `prueba de restauración OK desde Spaces (..., hash verificado)`.
+4. Que su pestaña Servidor lea el origen de la prueba (en Centinela, `pruebaOrigen` en `servidor.json`).
+
+| Orden | Proyecto | Día y hora propuestos (BsAs) | Nota |
+|---|---|---|---|
+| — | Centinela | día 1, 05:00 | Hecho (piloto). |
+| 1 | Ticketya | día 3, 05:00 | |
+| 2 | Mayorista | día 5, 05:00 | |
+| 3 | Al toque | día 7, 05:00 | Spaces en SFO3. |
+| 4 | ClimaDesk | día 9, 05:00 | |
+| 5 | AltoqueAds y Web-redes (mismo VPS) | día 11, 05:00 y 05:30 | Hoy sin Spaces (decisión de Eric): mientras siga así, la prueba queda desde el disco. |
+
+Días distintos para que nunca corran dos a la vez (cada prueba levanta un Postgres temporal); a las 05:00, lejos
+de los backups (03:30), del reinicio de A8 (04:30), de la actualización mensual de A12 (01:30–02:45) y de
+apt-daily-upgrade (06:00–07:00).
+
 ## Web publicada de una vez (B6, 08/12/2026)
 
 Decisión de Eric: que la web no se vea nunca a medio actualizar, como en ClimaDesk y Ticketya. Antes el workflow copiaba
@@ -65,8 +102,8 @@ propia `centinela/` (`backup.sh` sube a `s3://$SPACES_BUCKET/$PROYECTO/`). Las c
 tubería del `/opt/scripts/ticketya-backup.env` al `/opt/scripts/centinela-backup.env` (600), sin mostrarse ni quedar en
 el repo. `backup/backup.conf`: `DESTINO=spaces` y la retención del estándar (en Spaces, todas las copias de la base; en
 el servidor, las últimas 7, antes 14). Se cifra antes de subir (AES-256, la misma clave de siempre). La prueba de
-restauración mensual (día 1, 05:00) es la del script común, igual que en los demás: restaura el último backup del
-servidor en un Postgres temporal; `restaurar <archivo>` baja de Spaces lo que no esté en el disco. La pestaña Servidor
+restauración mensual (día 1, 05:00) baja la copia de Spaces desde el mismo día (ver "Prueba de restauración desde
+Spaces"); `restaurar <archivo>` baja de Spaces lo que no esté en el disco. La pestaña Servidor
 suma el semáforo "Copia en Spaces" (última subida, en rojo si el último backup no se subió), que lee el monitor del
 registro del backup (`spacesUltimo` en `servidor.json`).
 **Verificado en producción** (08/12, 17:31): backup corrido con el comando del script, subido a

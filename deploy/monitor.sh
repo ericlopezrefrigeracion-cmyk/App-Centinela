@@ -98,7 +98,7 @@ dias_ssl() {
 foto_servidor() {
   mkdir -p "$DIR_ESTADO"
   local archivo="$DIR_ESTADO/servidor.json" pend="$DIR_ESTADO/actualizaciones" ssl reinicio baneadas swap swap_total total seguridad
-  local log_backup=/var/log/centinela-backup.log backup_ultimo spaces_ultimo prueba_linea prueba_ultima prueba_ok copias backup_mb
+  local log_backup=/var/log/centinela-backup.log backup_ultimo spaces_ultimo prueba_linea prueba_ultima prueba_ok prueba_origen copias backup_mb
   if [ ! -f "$pend" ] || [ -n "$(find "$pend" -mmin +60)" ]; then
     local lista
     lista=$(apt list --upgradable 2>/dev/null | tail -n +2)
@@ -115,14 +115,16 @@ foto_servidor() {
   # Subido a Spaces: la línea del backup sin "solo en el servidor" (backup.sh la escribe después de subirlo).
   spaces_ultimo=$(grep -E '^[0-9T:+-]+ backup: ' "$log_backup" 2>/dev/null | grep -v 'solo en el servidor' | tail -1 | cut -d' ' -f1)
   prueba_linea=$(grep -E '^[0-9T:+-]+ (prueba de restauración OK|ERROR: La prueba de restauración)' "$log_backup" 2>/dev/null | tail -1)
-  prueba_ultima=$(cut -d' ' -f1 <<< "$prueba_linea"); prueba_ok=null
+  prueba_ultima=$(cut -d' ' -f1 <<< "$prueba_linea"); prueba_ok=null; prueba_origen=
+  # De dónde salió la copia probada: Spaces (la prueba nueva lo dice en su línea) o el disco del servidor.
+  if [ -n "$prueba_linea" ]; then if grep -q 'desde Spaces' <<< "$prueba_linea"; then prueba_origen=spaces; else prueba_origen=local; fi; fi
   if [ -n "$prueba_linea" ]; then if grep -q 'OK' <<< "$prueba_linea"; then prueba_ok=true; else prueba_ok=false; fi; fi
   copias=$(ls /var/backups/centinela/centinela-[0-9]*.sql.gz.enc 2>/dev/null | wc -l)
   backup_mb=$(du -sm /var/backups/centinela 2>/dev/null | cut -f1)
   q() { [ -n "$1" ] && printf '"%s"' "$1" || printf null; }
-  printf '{"instante":"%s","sslDias":%s,"actualizaciones":%s,"actualizacionesSeguridad":%s,"reinicioPendiente":%s,"ipsBloqueadas":%s,"swapUsadaMb":%s,"swapTotalMb":%s,"backupUltimo":%s,"spacesUltimo":%s,"backupCopias":%s,"backupMb":%s,"pruebaUltima":%s,"pruebaOk":%s}\n' \
+  printf '{"instante":"%s","sslDias":%s,"actualizaciones":%s,"actualizacionesSeguridad":%s,"reinicioPendiente":%s,"ipsBloqueadas":%s,"swapUsadaMb":%s,"swapTotalMb":%s,"backupUltimo":%s,"spacesUltimo":%s,"backupCopias":%s,"backupMb":%s,"pruebaUltima":%s,"pruebaOk":%s,"pruebaOrigen":%s}\n' \
     "$(date -Is)" "${ssl:-null}" "${total:-null}" "${seguridad:-null}" "$reinicio" "${baneadas:-null}" "${swap:-null}" "${swap_total:-null}" \
-    "$(q "$backup_ultimo")" "$(q "$spaces_ultimo")" "${copias:-0}" "${backup_mb:-null}" "$(q "$prueba_ultima")" "$prueba_ok" > "$archivo.nuevo"
+    "$(q "$backup_ultimo")" "$(q "$spaces_ultimo")" "${copias:-0}" "${backup_mb:-null}" "$(q "$prueba_ultima")" "$prueba_ok" "$(q "$prueba_origen")" > "$archivo.nuevo"
   chmod 644 "$archivo.nuevo" && mv "$archivo.nuevo" "$archivo"
 }
 

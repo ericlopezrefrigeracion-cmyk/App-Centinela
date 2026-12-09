@@ -36,12 +36,12 @@ describe('foto del host (deploy/monitor.sh)', () => {
     const h = leerEstadoHost(JSON.stringify({
       instante: '2026-12-08T10:00:00-03:00', sslDias: 61, actualizaciones: 4, actualizacionesSeguridad: 1, reinicioPendiente: true,
       ipsBloqueadas: 3, swapUsadaMb: 300, swapTotalMb: 2047, backupUltimo: '2026-12-08T03:30:05-03:00', spacesUltimo: '2026-12-08T03:30:05-03:00', backupCopias: 14, backupMb: 3,
-      pruebaUltima: '2026-12-01T05:00:40-03:00', pruebaOk: true,
+      pruebaUltima: '2026-12-01T05:00:40-03:00', pruebaOk: true, pruebaOrigen: 'spaces',
     }))
     expect(h.sslDias).toBe(61)
     expect(h.actualizaciones).toEqual({ pendientes: 4, seguridad: 1, reinicio: true })
     expect(h.swap).toEqual({ usadaMb: 300, totalMb: 2047 })
-    expect(h.backup).toEqual({ ultimo: '2026-12-08T06:30:05.000Z', spaces: '2026-12-08T06:30:05.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:40.000Z', pruebaOk: true })
+    expect(h.backup).toEqual({ ultimo: '2026-12-08T06:30:05.000Z', spaces: '2026-12-08T06:30:05.000Z', copias: 14, mb: 3, prueba: '2026-12-01T08:00:40.000Z', pruebaOk: true, pruebaOrigen: 'spaces' })
     expect(h.generado).toBe('2026-12-08T13:00:00.000Z')
   })
   it('sin archivo, roto o con nulls: null en cada parte, nunca un error', () => {
@@ -49,7 +49,7 @@ describe('foto del host (deploy/monitor.sh)', () => {
     const h = leerEstadoHost('{"instante":"2026-12-08T10:00:00-03:00","sslDias":null,"actualizaciones":null,"backupUltimo":null,"backupCopias":0,"pruebaOk":null}')
     expect(h.sslDias).toBeNull()
     expect(h.actualizaciones).toBeNull()
-    expect(h.backup).toEqual({ ultimo: null, spaces: null, copias: 0, mb: null, prueba: null, pruebaOk: null })
+    expect(h.backup).toEqual({ ultimo: null, spaces: null, copias: 0, mb: null, prueba: null, pruebaOk: null, pruebaOrigen: null })
   })
 })
 

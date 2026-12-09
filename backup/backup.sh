@@ -12,6 +12,11 @@
 #              archivos. Con DESTINO=local en backup.conf (decisión del proyecto: sin Spaces) todo queda solo
 #              en el servidor y no se avisa por la falta de credenciales.
 #   probar [ARCHIVO]
+#              sin ARCHIVO y con PRUEBA_DESDE=spaces en backup.conf (piloto de Centinela, 08/12/2026): baja de Spaces
+#              el último backup de la base de $PROYECTO/, verifica su hash (el .sha256 que se sube con cada copia),
+#              lo restaura en un Postgres temporal aparte (nunca en el de producción), cuenta tablas y filas y
+#              borra el contenedor y lo bajado. Si Spaces no responde, falla con el motivo (nunca vuelve en
+#              silencio a la copia local). Con PRUEBA_DESDE=local (lo de siempre, y con ARCHIVO):
 #              restaura la base en un Postgres temporal (con los roles de producción), frena ante
 #              cualquier error y compara las filas de cada tabla con las que trae el propio archivo.
 #              También verifica que el último backup de archivos se pueda descifrar y leer entero.
@@ -54,6 +59,11 @@ RESEND_API_KEY=$(cat $ENV_ARCHIVOS 2>/dev/null | sed -n 's/^RESEND_API_KEY=//p' 
 # spaces (por defecto): sube cada backup y avisa si faltan las credenciales. local: solo en el servidor.
 DESTINO=${DESTINO:-spaces}
 COPIAS_LOCALES=${COPIAS_LOCALES:-7}
+# De dónde sale la copia de la prueba mensual (local: la del disco; spaces: la bajada de Spaces) y cuándo corre
+# (cron, hora de Buenos Aires; por defecto el día 1 a las 05:00).
+PRUEBA_DESDE=${PRUEBA_DESDE:-local}
+PRUEBA_CRON=${PRUEBA_CRON:-0 5 1 * *}
+case "$PRUEBA_DESDE" in spaces|local) ;; *) echo "PRUEBA_DESDE inválido en backup.conf: $PRUEBA_DESDE (spaces o local)" >&2; exit 1 ;; esac
 case "$DESTINO" in spaces|local) ;; *) echo "DESTINO inválido en backup.conf: $DESTINO (spaces o local)" >&2; exit 1 ;; esac
 
 cd "$CARPETA"
@@ -90,7 +100,14 @@ spaces() {
     amazon/aws-cli:2.27.0 "$@" --endpoint-url "https://${SPACES_REGION:-nyc3}.digitaloceanspaces.com" $silencio
 }
 
-subir() { spaces s3 cp "/datos/${1#"$DIR"/}" "s3://$SPACES_BUCKET/$PROYECTO/$(basename "$1")"; }
+# Sube la copia y, al lado, su hash SHA-256 (<archivo>.sha256): la prueba desde Spaces verifica que lo que baja es
+# exactamente lo que se subió.
+subir() {
+  spaces s3 cp "/datos/${1#"$DIR"/}" "s3://$SPACES_BUCKET/$PROYECTO/$(basename "$1")"
+  sha256sum "$1" | cut -d' ' -f1 > "$1.sha256"
+  spaces s3 cp "/datos/${1#"$DIR"/}.sha256" "s3://$SPACES_BUCKET/$PROYECTO/$(basename "$1").sha256"
+  rm -f "$1.sha256"
+}
 
 # ── Backup ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -244,7 +261,32 @@ probar_archivos() {
   echo "$(ahora) prueba de archivos OK ($archivo): $(grep -vc '/$' <<< "$lista") archivos"
 }
 
+# La prueba desde Spaces (PRUEBA_DESDE=spaces): baja el último backup de la base, verifica el hash, lo restaura en
+# el Postgres temporal y borra todo lo que usó. Cada falla deja su motivo en el registro y avisa por email.
+probar_spaces() {
+  local bajados="$DIR/prueba-spaces" lista nombre esperado real resultado
+  fallar() { avisar_error "La prueba de restauración desde Spaces falló: $1"; exit 1; }
+  hay_spaces || fallar "faltan las credenciales de Spaces."
+  trap 'docker rm -fv "$PRUEBA" >/dev/null 2>&1 || true; rm -rf "$bajados"' EXIT
+  lista=$(spaces s3 ls "s3://$SPACES_BUCKET/$PROYECTO/" 2>&1) || fallar "Spaces no respondió al listar $PROYECTO/ ($(tail -1 <<< "$lista" | cut -c1-200))."
+  nombre=$(awk '{print $4}' <<< "$lista" | { grep -E "^$PROYECTO-[0-9]{8}-[0-9]{4}([0-9]{2})?\.sql\.gz\.enc$" || true; } | sort | tail -1)
+  [ -n "$nombre" ] || fallar "no hay ningún backup de la base en Spaces ($PROYECTO/)."
+  grep -qF " $nombre.sha256" <<< "$lista" || fallar "$nombre no tiene su hash en Spaces ($nombre.sha256)."
+  rm -rf "$bajados" && mkdir -p "$bajados"
+  spaces s3 cp "s3://$SPACES_BUCKET/$PROYECTO/$nombre" "/datos/prueba-spaces/$nombre" >/dev/null 2>&1 || fallar "no se pudo bajar $nombre de Spaces."
+  spaces s3 cp "s3://$SPACES_BUCKET/$PROYECTO/$nombre.sha256" "/datos/prueba-spaces/$nombre.sha256" >/dev/null 2>&1 || fallar "no se pudo bajar el hash de $nombre."
+  esperado=$(tr -dc '0-9a-f' < "$bajados/$nombre.sha256")
+  real=$(sha256sum "$bajados/$nombre" | cut -d' ' -f1)
+  [ -n "$esperado" ] && [ "$esperado" = "$real" ] || fallar "el hash de $nombre no coincide con el que se subió (copia dañada)."
+  descifrar "$bajados/$nombre" | gunzip -t 2>/dev/null || fallar "$nombre no se puede descifrar o está incompleto."
+  postgres_temporal
+  resultado=$(restaurar_y_verificar "$bajados/$nombre" "$DB_NOMBRE" docker exec -i "$PRUEBA" psql -v ON_ERROR_STOP=1 -U "$DB_USUARIO") \
+    || fallar "$nombre bajó bien pero no se pudo restaurar en la base temporal."
+  echo "$(ahora) prueba de restauración OK desde Spaces ($nombre, hash verificado): $resultado"
+}
+
 probar() {
+  if [ -z "${1:-}" ] && [ "$PRUEBA_DESDE" = spaces ]; then probar_spaces; return; fi
   local archivo resultado
   archivo=$(resolver "${1:-ultimo}" db)
   trap 'docker rm -fv "$PRUEBA" >/dev/null 2>&1 || true' EXIT
@@ -377,7 +419,7 @@ instalar() {
 # Backup diario completo y cifrado (03:30, hora de Buenos Aires) y prueba de restauración mensual.
 CRON_TZ=America/Argentina/Buenos_Aires
 30 3 * * * root /opt/scripts/$PROYECTO-backup.sh backup >> /var/log/$PROYECTO-backup.log 2>&1
-0 5 1 * * root /opt/scripts/$PROYECTO-backup.sh probar >> /var/log/$PROYECTO-backup.log 2>&1
+$PRUEBA_CRON root /opt/scripts/$PROYECTO-backup.sh probar >> /var/log/$PROYECTO-backup.log 2>&1
 CRON
   echo "Backups de $PROYECTO instalados en /opt/scripts y programados en /etc/cron.d/$PROYECTO-backup"
 }

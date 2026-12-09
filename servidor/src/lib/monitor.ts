@@ -190,7 +190,7 @@ export interface EstadoHost {
   ipsBloqueadas: number | null
   swap: { usadaMb: number; totalMb: number | null } | null
   /** spaces: el último backup subido a DigitalOcean Spaces (E6). */
-  backup: { ultimo: string | null; spaces: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null } | null
+  backup: { ultimo: string | null; spaces: string | null; copias: number | null; mb: number | null; prueba: string | null; pruebaOk: boolean | null; pruebaOrigen: 'spaces' | 'local' | null } | null
   /** Cuándo lo armó el monitor; si es viejo, el monitor no está corriendo. */
   generado: string | null
 }
@@ -219,6 +219,7 @@ export function leerEstadoHost(texto: string | null): EstadoHost {
     backup: hayBackup ? {
       ultimo: isoONull(j.backupUltimo), spaces: isoONull(j.spacesUltimo), copias: numero(j.backupCopias), mb: numero(j.backupMb),
       prueba: isoONull(j.pruebaUltima), pruebaOk: typeof j.pruebaOk === 'boolean' ? j.pruebaOk : null,
+      pruebaOrigen: j.pruebaOrigen === 'spaces' || j.pruebaOrigen === 'local' ? j.pruebaOrigen : null,
     } : null,
     generado: isoONull(j.instante),
   }
