@@ -3,6 +3,12 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+
+## Backup: copia de la plantilla común (09/12/2026, ESTANDARES E6)
+
+El `backup.sh` estaba en tres versiones distintas. Desde hoy la fuente única es `Proyectos/plantillas/backup/` (README y test): `backup/backup.sh` y `backup/backup.test.sh` son copias tal cual y lo propio del proyecto va solo en `backup/backup.conf`. El CI corre `sudo bash backup/backup.test.sh`, que falla si el script no tiene la huella de la plantilla, y prueba con un docker de mentira la retención en Spaces y la prueba desde Spaces. Si se mejora, se mejora en la plantilla y se copia a los 7 el mismo día (ESTANDARES E6).
+- Sin archivos: lo nuevo del script no cambia nada acá. Corrida del 09/12 después del deploy: backup y prueba desde Spaces OK (hash verificado, 20 tablas, 2508 filas). En Spaces, `centinela/`: 3 copias de la base antes, 4 después (se guardan todas).
+
 ## Imagen con el lockfile, verificada en el CI (08/12/2026, ESTANDARES B9)
 
 ClimaDesk armaba su imagen sin el `package-lock.json` (con `npm install` y sin los overrides de la raíz). Revisado acá:
