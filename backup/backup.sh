@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Backups completos con restauración (el mismo esquema que Al toque; este script es igual en ClimaDesk,
-# Mayorista y Ticketya y lo de cada proyecto está en backup.conf, al lado).
+# Backups completos con restauración (el mismo esquema que Al toque; este script es igual en todos los proyectos
+# y lo de cada proyecto está en backup.conf, al lado).
 #
 #   instalar   lo copia con su configuración a /opt/scripts (fuera de lo que reemplaza el deploy) y
 #              programa el cron: backup diario 03:30 y prueba de restauración el 1° de cada mes, en hora
@@ -16,7 +16,9 @@
 #              el último backup de la base de $PROYECTO/, verifica su hash (el .sha256 que se sube con cada copia),
 #              lo restaura en un Postgres temporal aparte (nunca en el de producción), cuenta tablas y filas y
 #              borra el contenedor y lo bajado. Si Spaces no responde, falla con el motivo (nunca vuelve en
-#              silencio a la copia local). Con PRUEBA_DESDE=local (lo de siempre, y con ARCHIVO):
+#              silencio a la copia local). Si el proyecto guarda archivos (ARCHIVOS), también baja la última
+#              copia de archivos, verifica su hash y que se pueda descifrar y leer entera con cada fuente adentro
+#              (Web-redes, 09/12/2026). Con PRUEBA_DESDE=local (lo de siempre, y con ARCHIVO):
 #              restaura la base en un Postgres temporal (con los roles de producción), frena ante
 #              cualquier error y compara las filas de cada tabla con las que trae el propio archivo.
 #              También verifica que el último backup de archivos se pueda descifrar y leer entero.
@@ -146,9 +148,13 @@ backup_archivos() {
   ls -1t "$DIR"/"$PROYECTO"-archivos-*.enc | tail -n +3 | xargs -r rm -f
   if hay_spaces; then
     subir "$archivo"
-    # En Spaces, las últimas 14 copias de archivos (las de la base se guardan todas).
-    spaces s3 ls "s3://$SPACES_BUCKET/$PROYECTO/" | awk '{print $4}' | { grep "^$PROYECTO-archivos-" || true; } | sort | head -n -14 \
-      | while read -r viejo; do spaces s3 rm "s3://$SPACES_BUCKET/$PROYECTO/$viejo"; done
+    # En Spaces, las últimas 14 copias de archivos (las de la base se guardan todas). Se cuentan solo las copias
+    # (.enc), no sus hashes: cada copia vieja se borra junto con su .sha256.
+    spaces s3 ls "s3://$SPACES_BUCKET/$PROYECTO/" | awk '{print $4}' | { grep -E "^$PROYECTO-archivos-.*\.enc$" || true; } | sort | head -n -14 \
+      | while read -r viejo; do
+          spaces s3 rm "s3://$SPACES_BUCKET/$PROYECTO/$viejo"
+          spaces s3 rm "s3://$SPACES_BUCKET/$PROYECTO/$viejo.sha256" >/dev/null 2>&1 || true
+        done
   fi
   echo "$huella" > "$DIR/archivos.huella"
   echo "$(ahora) archivos: $archivo ($(du -h "$archivo" | cut -f1))"
@@ -261,6 +267,26 @@ probar_archivos() {
   echo "$(ahora) prueba de archivos OK ($archivo): $(grep -vc '/$' <<< "$lista") archivos"
 }
 
+# Parte de la prueba desde Spaces para los proyectos con archivos: baja la última copia de archivos de la lista de
+# Spaces ($1), verifica su hash y que se pueda descifrar y leer hasta el final con cada fuente adentro. Usa fallar()
+# y la carpeta de bajados ($2) de probar_spaces; la copia bajada se borra apenas se revisa (puede pesar cientos de MB).
+probar_archivos_spaces() {
+  [ -n "$ARCHIVOS" ] || return 0
+  local lista="$1" bajados="$2" nombre esperado real contenido f
+  nombre=$(awk '{print $4}' <<< "$lista" | { grep -E "^$PROYECTO-archivos-[0-9]{8}-[0-9]{4}([0-9]{2})?\.tar\.gz\.enc$" || true; } | sort | tail -1)
+  [ -n "$nombre" ] || fallar "no hay ningún backup de archivos en Spaces ($PROYECTO/)."
+  grep -qF " $nombre.sha256" <<< "$lista" || fallar "$nombre no tiene su hash en Spaces ($nombre.sha256)."
+  spaces s3 cp "s3://$SPACES_BUCKET/$PROYECTO/$nombre" "/datos/prueba-spaces/$nombre" >/dev/null 2>&1 || fallar "no se pudo bajar $nombre de Spaces."
+  spaces s3 cp "s3://$SPACES_BUCKET/$PROYECTO/$nombre.sha256" "/datos/prueba-spaces/$nombre.sha256" >/dev/null 2>&1 || fallar "no se pudo bajar el hash de $nombre."
+  esperado=$(tr -dc '0-9a-f' < "$bajados/$nombre.sha256")
+  real=$(sha256sum "$bajados/$nombre" | cut -d' ' -f1)
+  [ -n "$esperado" ] && [ "$esperado" = "$real" ] || fallar "el hash de $nombre no coincide con el que se subió (copia dañada)."
+  contenido=$(descifrar "$bajados/$nombre" | tar -tzf -) || fallar "$nombre no se puede descifrar o está incompleto."
+  for f in $ARCHIVOS; do grep -q "^\./${f%%=*}/" <<< "$contenido" || fallar "al backup de archivos $nombre le falta ${f%%=*}."; done
+  rm -f "$bajados/$nombre" "$bajados/$nombre.sha256"
+  echo "$(ahora) prueba de archivos OK desde Spaces ($nombre, hash verificado): $(grep -vc '/$' <<< "$contenido") archivos"
+}
+
 # La prueba desde Spaces (PRUEBA_DESDE=spaces): baja el último backup de la base, verifica el hash, lo restaura en
 # el Postgres temporal y borra todo lo que usó. Cada falla deja su motivo en el registro y avisa por email.
 probar_spaces() {
@@ -283,6 +309,9 @@ probar_spaces() {
   postgres_temporal
   resultado=$(restaurar_y_verificar "$bajados/$nombre" "$DB_NOMBRE" docker exec -i "$PRUEBA" psql -v ON_ERROR_STOP=1 -U "$DB_USUARIO") \
     || fallar "$nombre bajó bien pero no se pudo restaurar en la base temporal."
+  # El Postgres temporal ya no hace falta: se libera antes de bajar los archivos (servidores de poca memoria).
+  docker rm -fv "$PRUEBA" >/dev/null 2>&1 || true
+  probar_archivos_spaces "$lista" "$bajados"
   echo "$(ahora) prueba de restauración OK desde Spaces ($nombre, hash verificado): $resultado"
 }
 

@@ -97,9 +97,18 @@ jobs:
       - name: Tests
         run: npm test
 
+  # El backup.sh es la copia tal cual de Proyectos/plantillas/backup (ESTANDARES E6): el test controla que sea igual a
+  # la plantilla (su huella) y prueba la retención en Spaces y la prueba desde Spaces con un docker de mentira.
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: backup.sh igual a la plantilla y sus pruebas
+        run: sudo bash backup/backup.test.sh
+
   # La imagen de la API, en GHCR (ESTANDARES B1): el VPS solo la descarga.
   imagen:
-    needs: [app, servidor, sitio]
+    needs: [app, servidor, sitio, backup]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
