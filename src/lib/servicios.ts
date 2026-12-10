@@ -91,6 +91,12 @@ export const equipoService = {
     return res.data;
   },
 
+  // Alta con el código de la tarjeta de la caja (equipos con firmware 2). Responde el equipo con el rol.
+  altaPorCodigo: async (codigo: string, nombre: string) => {
+    const res = await api.post('/app/equipos/alta', { codigo, nombre });
+    return res.data as { equipo: { id: string; codigo: string; nombre: string }; rol: string };
+  },
+
   editarInfo: async (id: string, datos: { nombre: string; descripcion: string; ubicacion: string }) => {
     const res = await api.patch(`/app/equipos/${id}/info`, datos);
     return res.data;

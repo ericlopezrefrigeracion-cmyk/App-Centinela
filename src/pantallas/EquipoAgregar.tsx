@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { showAlert } from '../componentes/AlertProvider';
 import { volver } from '../componentes/navegacion';
 import { Ayuda } from '../componentes/Ayuda';
 import { Boton, Campo, campoTexto, Desplazable, tarjeta } from '../componentes/ui';
+import { esCodigoAlta, formatearCodigoAlta } from '../lib/codigoAlta';
 import { avisarCambioEquipos } from '../lib/equipos';
 import { e, type Estilo } from '../lib/estilo';
 import { equipoService } from '../lib/servicios';
@@ -14,7 +15,13 @@ type Clave = 'id' | 'nombre' | 'descripcion' | 'ubicacion';
 
 export default function EquipoAgregar() {
   const navigate = useNavigate();
-  const [form, setForm] = useState<Record<Clave, string>>({ id: '', nombre: '', descripcion: '', ubicacion: '' });
+  // ?c= viene del QR de la tarjeta de alta (/setup?c=…)
+  const [params] = useSearchParams();
+  const desdeQr = params.get('c') ?? '';
+  const [form, setForm] = useState<Record<Clave, string>>({
+    id: esCodigoAlta(desdeQr) ? formatearCodigoAlta(desdeQr) : '', nombre: '', descripcion: '', ubicacion: '',
+  });
+  const conCodigoAlta = esCodigoAlta(form.id);
   const [errores, setErrores] = useState<Errores>({});
   const [cargando, setCargando] = useState(false);
 
@@ -29,6 +36,20 @@ export default function EquipoAgregar() {
     if (Object.keys(nuevos).length > 0) return;
     try {
       setCargando(true);
+      if (conCodigoAlta) {
+        // Equipo con firmware 2: se da de alta con el código de la tarjeta de la caja
+        const { equipo } = await equipoService.altaPorCodigo(form.id.trim(), form.nombre.trim());
+        if (form.descripcion.trim() || form.ubicacion.trim()) {
+          await equipoService.editarInfo(equipo.id, {
+            nombre: form.nombre.trim(), descripcion: form.descripcion.trim(), ubicacion: form.ubicacion.trim(),
+          });
+        }
+        avisarCambioEquipos();
+        showAlert('Equipo agregado', `El equipo "${form.nombre.trim()}" quedó en tu cuenta.`, [
+          { text: 'OK', onPress: () => navigate(`/equipo/${equipo.id}`, { replace: true }) },
+        ]);
+        return;
+      }
       await equipoService.registrarEquipo({
         codigo: form.id.trim(),
         nombre: form.nombre.trim(),
@@ -52,10 +73,14 @@ export default function EquipoAgregar() {
 
       <div style={e(s.formulario)}>
         <div style={e(s.campo)}>
-          <span style={e(s.label)}>Código del equipo <span style={e(s.requerido)}>*</span></span>
-          <span style={e(s.labelSub)}>El código impreso en el dispositivo Centinela</span>
-          <Campo estilo={[s.input, !!errores.id && s.inputError]} placeholder="Ej: EQUIPO_001" valor={form.id} onCambio={(t) => setField('id', t)} autoCapitalize="characters" />
+          <span style={e(s.label)}>Código de alta o del equipo <span style={e(s.requerido)}>*</span></span>
+          <span style={e(s.labelSub)}>
+            El código de alta de la tarjeta que viene en la caja (por ejemplo 9C8B-K7XQ-M2PD). En equipos
+            anteriores, el código impreso en el dispositivo.
+          </span>
+          <Campo estilo={[s.input, !!errores.id && s.inputError]} placeholder="Ej: 9C8B-K7XQ-M2PD" valor={form.id} onCambio={(t) => setField('id', t)} autoCapitalize="characters" />
           {errores.id ? <span style={e(s.errorText)}>{errores.id}</span> : null}
+          {!errores.id && conCodigoAlta ? <span style={e(s.ok)}>Código de alta de la tarjeta</span> : null}
         </div>
 
         <div style={e(s.campo)}>
@@ -105,5 +130,6 @@ const s: Record<string, Estilo> = {
   inputError: { borderColor: C.rojo },
   inputMultiline: { height: 88, verticalAlign: 'top' },
   errorText: { color: C.rojo, fontSize: FontSizes.xs, marginTop: Spacing.xs },
+  ok: { color: C.textSub, fontSize: FontSizes.xs, marginTop: Spacing.xs },
   botones: { gap: Spacing.sm },
 };

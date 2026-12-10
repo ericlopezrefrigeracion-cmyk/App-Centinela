@@ -688,6 +688,13 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
 - **2026-12-03 — Favicon**: el mismo del backoffice (logo de Telemet, `public/favicon.png`, copia idéntica);
   `favicon.ico` se regeneró con esa imagen y se quitó `favicon.svg` (el termómetro). Los íconos para instalar
   la app (manifest y apple-touch-icon) no cambiaron.
+- **2026-12-10 — Alta con el código de la tarjeta** (equipos con firmware 2, onboarding D17 de la API): "Agregar
+  equipo" acepta, en el mismo campo, el código de alta de la tarjeta de la caja (`XXXX-XXXX-XXXX`, base32 de
+  Crockford; `src/lib/codigoAlta.ts` lo reconoce y normaliza como la API) o, como antes, el código del equipo. Con
+  código de alta llama a `POST /app/equipos/alta` (el usuario queda propietario; el código sirve una vez) y, si se
+  cargaron, guarda descripción y ubicación con `/info`; después abre el equipo. El QR de la tarjeta apunta a
+  `/setup?c=<código>`, que lleva a `/equipo/agregar?c=…` con el código ya cargado; sin sesión pasa por el login y
+  vuelve. Los equipos con firmware 2 no se pueden agregar con el código del equipo (la API responde el 409 genérico).
 
 ## Pendientes conocidos
 
@@ -700,6 +707,8 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
 - La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
   se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
 - B2 (tests solo de lo que cambió): ver la tabla del 08/12/2026.
+- Alta por QR después de **registrarse** (cuenta nueva): el registro y la verificación del mail no conservan el
+  `?c=`; el usuario vuelve a escanear la tarjeta después de entrar.
 
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.

@@ -2,6 +2,7 @@
 //   sin sesión: /login, /registro, /verificar-email, /restablecer
 //   con sesión: / (equipos), /alertas, /historicos, /perfil,
 //               /equipo/agregar, /equipo/:id, /equipo/configurar/:id
+//               /setup?c=<código de alta> (QR de la tarjeta de la caja) → /equipo/agregar?c=…
 //
 // Igual que antes, las pestañas quedan abiertas debajo de las pantallas de equipo (al volver no
 // se recargan) y cada pestaña conserva su estado al cambiar de una a otra.
@@ -40,7 +41,9 @@ function pestanaDeRuta(ruta: string): Pestana | null {
 }
 
 function PantallasConSesion() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // QR de la tarjeta de alta: abre "Agregar equipo" con el código ya cargado
+  if (pathname === '/setup') return <Navigate to={`/equipo/agregar${search}`} replace />;
   const actual = pestanaDeRuta(pathname);
 
   // Última pestaña mostrada: queda debajo de las pantallas de equipo
