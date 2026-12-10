@@ -698,6 +698,9 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   El proxy (`/api/telemet`) deja pasar `POST /app/equipos/alta` sin control, como registrar y vincular; la demo la
   rechaza como las otras altas. Si después del alta la descripción o la ubicación no se pueden guardar (por ejemplo,
   equipo sin licencia vigente), el alta queda hecha y se avisa que se cargan desde la configuración.
+  Sin sesión, el código del QR se guarda en el dispositivo (`src/lib/altaPendiente.ts`, 24 horas): después de
+  registrarse y verificar el mail (o de entrar), se abre "Agregar equipo" con el código y no hay que volver a
+  escanear. Se borra al abrir esa pantalla o al cerrar sesión.
 
 ## Pendientes conocidos
 
@@ -710,8 +713,6 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
 - La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
   se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
 - B2 (tests solo de lo que cambió): ver la tabla del 08/12/2026.
-- Alta por QR después de **registrarse** (cuenta nueva): el registro y la verificación del mail no conservan el
-  `?c=`; el usuario vuelve a escanear la tarjeta después de entrar.
 
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.

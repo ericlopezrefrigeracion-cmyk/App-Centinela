@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { showAlert } from '../componentes/AlertProvider';
 import { volver } from '../componentes/navegacion';
 import { Ayuda } from '../componentes/Ayuda';
 import { Boton, Campo, campoTexto, Desplazable, tarjeta } from '../componentes/ui';
+import { olvidarAltaPendiente } from '../lib/altaPendiente';
 import { esCodigoAlta, formatearCodigoAlta } from '../lib/codigoAlta';
 import { avisarCambioEquipos } from '../lib/equipos';
 import { e, type Estilo } from '../lib/estilo';
@@ -22,6 +23,8 @@ export default function EquipoAgregar() {
     id: esCodigoAlta(desdeQr) ? formatearCodigoAlta(desdeQr) : '', nombre: '', descripcion: '', ubicacion: '',
   });
   const conCodigoAlta = esCodigoAlta(form.id);
+  // El código que había quedado guardado del QR ya está en el campo: no se vuelve a ofrecer
+  useEffect(() => olvidarAltaPendiente(), []);
   const [errores, setErrores] = useState<Errores>({});
   const [cargando, setCargando] = useState(false);
 
