@@ -112,6 +112,11 @@ describe('proxy de Telemet: corte por equipo y filtro por fechas', () => {
   it('lo de la cuenta pasa sin control; lo que no está en la lista no pasa', async () => {
     await request(app()).post('/api/telemet/auth/login').send({ mail: 'pro@prueba.com', password: 'clave-secreta-de-prueba' }).expect(200)
     await como('get', '/app/cualquier-cosa-nueva').expect(404)
+    // El alta con el código de la tarjeta (firmware 2) pasa a Telemet con su cuerpo.
+    await como('post', '/app/equipos/alta').send({ codigo: '9C8B-K7XQ-M2PD', nombre: 'Cámara nueva' }).expect(200)
+    const alta = llamadas.find(l => l.url === '/app/equipos/alta')
+    expect(alta?.metodo).toBe('POST')
+    expect(JSON.parse(alta?.cuerpo ?? '{}')).toEqual({ codigo: '9C8B-K7XQ-M2PD', nombre: 'Cámara nueva' })
     // Sin token: lo mismo que respondería Telemet (401), y la app renueva la sesión.
     await request(app()).get('/api/telemet/app/equipos').expect(401)
   })

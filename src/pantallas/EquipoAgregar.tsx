@@ -39,13 +39,19 @@ export default function EquipoAgregar() {
       if (conCodigoAlta) {
         // Equipo con firmware 2: se da de alta con el código de la tarjeta de la caja
         const { equipo } = await equipoService.altaPorCodigo(form.id.trim(), form.nombre.trim());
+        let aviso = '';
         if (form.descripcion.trim() || form.ubicacion.trim()) {
-          await equipoService.editarInfo(equipo.id, {
-            nombre: form.nombre.trim(), descripcion: form.descripcion.trim(), ubicacion: form.ubicacion.trim(),
-          });
+          try {
+            await equipoService.editarInfo(equipo.id, {
+              nombre: form.nombre.trim(), descripcion: form.descripcion.trim(), ubicacion: form.ubicacion.trim(),
+            });
+          } catch {
+            // El alta ya se hizo: la descripción y la ubicación se pueden cargar después
+            aviso = ' La descripción y la ubicación no se guardaron: cargalas desde la configuración del equipo.';
+          }
         }
         avisarCambioEquipos();
-        showAlert('Equipo agregado', `El equipo "${form.nombre.trim()}" quedó en tu cuenta.`, [
+        showAlert('Equipo agregado', `El equipo "${form.nombre.trim()}" quedó en tu cuenta.${aviso}`, [
           { text: 'OK', onPress: () => navigate(`/equipo/${equipo.id}`, { replace: true }) },
         ]);
         return;

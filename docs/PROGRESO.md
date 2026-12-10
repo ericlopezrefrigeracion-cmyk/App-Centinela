@@ -695,6 +695,9 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   cargaron, guarda descripción y ubicación con `/info`; después abre el equipo. El QR de la tarjeta apunta a
   `/setup?c=<código>`, que lleva a `/equipo/agregar?c=…` con el código ya cargado; sin sesión pasa por el login y
   vuelve. Los equipos con firmware 2 no se pueden agregar con el código del equipo (la API responde el 409 genérico).
+  El proxy (`/api/telemet`) deja pasar `POST /app/equipos/alta` sin control, como registrar y vincular; la demo la
+  rechaza como las otras altas. Si después del alta la descripción o la ubicación no se pueden guardar (por ejemplo,
+  equipo sin licencia vigente), el alta queda hecha y se avisa que se cargan desde la configuración.
 
 ## Pendientes conocidos
 

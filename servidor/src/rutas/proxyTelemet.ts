@@ -6,7 +6,7 @@
 //   - equipo vigente: lecturas, historial y alertas filtrados por fecha a sus períodos pagos;
 //   - las escrituras sobre un equipo (configurar rangos, usuarios) pasan solo si el equipo está vigente.
 // El token del cliente se reenvía tal cual y nunca se guarda ni se loguea (pino-http lo tacha; los errores no lo
-// llevan). Lo de las cuentas (/auth/*, perfil, registrar o vincular un equipo, marcar alertas leídas, desvincular) pasa
+// llevan). Lo de las cuentas (/auth/*, perfil, registrar, vincular o dar de alta un equipo, marcar alertas leídas, desvincular) pasa
 // sin control. Lo que no está en la lista no pasa (404): un endpoint nuevo de Telemet no puede saltear el control.
 // Si algo falla de nuestro lado, nunca salen datos sin filtrar: 503 con un error claro.
 // Recursos (VPS de 512 MB): sin caché de datos (cada pedido va a Telemet, como antes), tiempo máximo de 15 s (30 s
@@ -123,6 +123,7 @@ export function rutasProxyTelemet(ctx: Contexto): Router {
   r.patch('/app/perfil', paso)
   r.post('/app/equipos/registrar', paso)
   r.post('/app/equipos/vincular', paso)
+  r.post('/app/equipos/alta', paso) // alta con el código de la tarjeta (equipos con firmware 2, 10/12/2026)
   r.patch('/app/alertas/:alerta', paso)
   r.post('/app/equipos/:id/alertas/marcar-leidas', paso)
   r.delete('/app/equipos/:id', paso)
