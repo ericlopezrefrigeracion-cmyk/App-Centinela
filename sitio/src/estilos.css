@@ -20,17 +20,24 @@
   --gris-fondo: rgba(155, 161, 168, 0.14);
   --foco: #8ab4ff;
   --velo: rgba(0, 0, 0, 0.6);
-  --ml-fondo: #141619;
-  --ml-texto: #f2f3f5;
-  --ml-texto-suave: #a9afb6;
-  --ml-hover: #1f2226;
-  --ml-activo-fondo: rgba(126, 211, 33, 0.16);
-  --ml-activo-texto: #9be34a;
-  --ml-separador: #2a2d33;
+  /* Menú lateral (D11): barra oscura en los dos temas, como Al toque y Ticketya; la sección activa con el verde de la
+     marca y texto oscuro (como el amarillo de Ticketya). Solo variables: el componente es el común. */
+  --ml-fondo: #0b0c0e;
+  --ml-texto: #ffffff;
+  --ml-texto-suave: rgba(255, 255, 255, 0.8);
+  --ml-hover: rgba(255, 255, 255, 0.1);
+  --ml-activo-fondo: #7ed321;
+  --ml-activo-texto: #0b0c0e;
+  --ml-separador: rgba(255, 255, 255, 0.12);
   --ml-contador-fondo: #7ed321;
-  --ml-contador-texto: #0f1012;
-  --ml-velo: rgba(0, 0, 0, 0.6);
-  --ml-foco: #8ab4ff;
+  --ml-contador-texto: #0b0c0e;
+  --ml-velo: rgba(0, 0, 0, 0.5);
+  --ml-foco: #7ed321;
+  --ml-sombra: 0 0 24px rgba(0, 0, 0, 0.35);
+  /* Recuadro de ayuda (D8): azul de información, como la GuiaAyuda de ClimaDesk. */
+  --info: #9cc3ff;
+  --info-fondo: rgba(138, 180, 255, 0.1);
+  --info-borde: rgba(138, 180, 255, 0.35);
   --serie-1: #7ed321;
   --serie-2: #8ab4ff;
   --serie-3: #f2b33d;
@@ -41,9 +48,7 @@
     --fondo: #f4f6f8; --tarjeta: #ffffff; --campo: #ffffff; --borde: #dfe4ea; --texto: #101820; --texto-sub: #4d5a68;
     --marca: #7ed321; --sobre-marca: #101820; --verde: #2f7a0a; --verde-fondo: #e8f5dc; --ambar: #8a5a00; --ambar-fondo: #fdf1d8;
     --rojo: #b3261e; --rojo-fondo: #fde7e6; --gris: #4d5a68; --gris-fondo: #eef1f4; --foco: #1a5fd0; --velo: rgba(16, 24, 32, 0.45);
-    --ml-fondo: #ffffff; --ml-texto: #101820; --ml-texto-suave: #4d5a68; --ml-hover: #f1f4f7; --ml-activo-fondo: #e8f5dc;
-    --ml-activo-texto: #245f07; --ml-separador: #dfe4ea; --ml-contador-fondo: #2f7a0a; --ml-contador-texto: #ffffff;
-    --ml-velo: rgba(16, 24, 32, 0.45); --ml-foco: #1a5fd0;
+    --info: #1d4f9c; --info-fondo: #eef4ff; --info-borde: #c4d8fb;
     --serie-1: #2f7a0a; --serie-2: #1a5fd0; --serie-3: #8a5a00; --sombra: rgba(16, 24, 32, 0.18);
   }
 }
@@ -51,9 +56,7 @@
   --fondo: #f4f6f8; --tarjeta: #ffffff; --campo: #ffffff; --borde: #dfe4ea; --texto: #101820; --texto-sub: #4d5a68;
   --marca: #7ed321; --sobre-marca: #101820; --verde: #2f7a0a; --verde-fondo: #e8f5dc; --ambar: #8a5a00; --ambar-fondo: #fdf1d8;
   --rojo: #b3261e; --rojo-fondo: #fde7e6; --gris: #4d5a68; --gris-fondo: #eef1f4; --foco: #1a5fd0; --velo: rgba(16, 24, 32, 0.45);
-  --ml-fondo: #ffffff; --ml-texto: #101820; --ml-texto-suave: #4d5a68; --ml-hover: #f1f4f7; --ml-activo-fondo: #e8f5dc;
-  --ml-activo-texto: #245f07; --ml-separador: #dfe4ea; --ml-contador-fondo: #2f7a0a; --ml-contador-texto: #ffffff;
-  --ml-velo: rgba(16, 24, 32, 0.45); --ml-foco: #1a5fd0;
+  --info: #1d4f9c; --info-fondo: #eef4ff; --info-borde: #c4d8fb;
   --serie-1: #2f7a0a; --serie-2: #1a5fd0; --serie-3: #8a5a00; --sombra: rgba(16, 24, 32, 0.18);
 }
 
@@ -122,8 +125,32 @@ textarea { min-height: 110px; resize: vertical; }
 .segmentado { display: inline-flex; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
 .segmentado button { min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--texto-sub); font: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .segmentado button[aria-pressed="true"] { background: var(--verde-fondo); color: var(--verde); font-weight: 700; }
-.marca-panel { font-weight: 800; font-size: 1.05rem; }
+.marca-panel { display: block; font-weight: 800; font-size: 1.25rem; line-height: 1.2; color: var(--ml-texto); }
+.marca-panel-sub { display: block; font-weight: 500; font-size: 0.85rem; color: var(--ml-texto-suave); }
+.marca-corta { color: var(--ml-activo-fondo); font-size: 1.5rem; }
 .met { color: var(--verde); }
+
+/* Pie del menú lateral (como Al toque y Ticketya): tema, ayudas, usuario y Salir, sobre la barra oscura. */
+.pie-menu { display: grid; gap: 8px; padding: 4px; color: var(--ml-texto-suave); }
+.pie-usuario { margin: 0; font-size: 0.8rem; overflow-wrap: anywhere; }
+.pie-salir { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ml-texto-suave); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.pie-salir:hover { background: var(--ml-hover); color: var(--ml-texto); }
+.pie-salir:focus-visible, .interruptor:focus-visible, .segmentado-pie button:focus-visible { outline: 2px solid var(--ml-foco); outline-offset: -2px; }
+.pie-salir-icono { width: 44px; justify-content: center; padding: 0; margin: 0 auto; }
+.segmentado-pie { display: flex; border-color: var(--ml-separador); }
+.segmentado-pie button { flex: 1; justify-content: center; padding: 0 6px; font-size: 0.8rem; color: var(--ml-texto-suave); }
+.segmentado-pie button[aria-pressed="true"] { background: var(--ml-hover); color: var(--ml-texto); }
+.interruptor { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ml-texto-suave); font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
+.interruptor:hover { background: var(--ml-hover); color: var(--ml-texto); }
+.interruptor-pista { position: relative; flex: none; width: 40px; height: 22px; border-radius: 999px; background: var(--ml-separador); }
+.interruptor-bolita { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ml-texto); transition: left 0.15s; }
+.interruptor[aria-checked="true"] .interruptor-pista { background: var(--ml-activo-fondo); }
+.interruptor[aria-checked="true"] .interruptor-bolita { left: 21px; background: var(--ml-activo-texto); }
+.interruptor-aviso { margin: 4px 6px 0; color: var(--ml-texto); }
+.texto-error { color: var(--rojo); }
+.pasos { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; }
+.pasos li { overflow-wrap: anywhere; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; overflow-wrap: anywhere; }
 
 /* Tirar para actualizar (D6): colores del tema */
 :root { --tpa-fondo: var(--tarjeta); --tpa-texto: var(--texto-sub); --tpa-listo: var(--verde); --tpa-borde: var(--borde); --tpa-sombra: rgba(0, 0, 0, 0.3); }
@@ -160,11 +187,16 @@ textarea { min-height: 110px; resize: vertical; }
 .velo { position: fixed; inset: 0; background: var(--velo); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 .ventana { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 20px; max-width: 520px; width: 100%; max-height: 90vh; overflow: auto; }
 
-/* Ayuda contextual de cada pantalla (D8): cerrada, un renglón con el ícono "i". */
-.ayuda { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; margin-bottom: 14px; }
-.ayuda summary { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; cursor: pointer; color: var(--texto-sub); font-weight: 600; }
-.ayuda[open] summary { color: var(--texto); }
-.ayuda-cuerpo { padding: 0 14px 12px; color: var(--texto-sub); }
+/* Ayuda contextual de cada pantalla (D8, como ClimaDesk): recuadro azul de información, cerrado, un renglón con el
+   ícono "i"; la X de la derecha oculta todas (se vuelven a mostrar en el pie del menú). */
+.ayuda-marco { position: relative; margin-bottom: 14px; }
+.ayuda { background: var(--info-fondo); border: 1px solid var(--info-borde); border-radius: 12px; color: var(--info); }
+.ayuda-con-x summary { padding-right: 52px; }
+.ayuda summary { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; cursor: pointer; color: var(--info); font-weight: 600; }
+.ayuda-cuerpo { padding: 0 14px 12px; color: var(--texto); }
+.ayuda-cerrar { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: var(--info); cursor: pointer; }
+.ayuda-cerrar:hover { background: var(--info-borde); }
+.ayuda-marco .aviso { margin: 6px 0 0; }
 .ayuda-acciones { margin: 8px 0 0; display: grid; gap: 6px; }
 .ayuda-acciones div { display: grid; grid-template-columns: minmax(110px, 200px) 1fr; gap: 10px; }
 .ayuda-acciones dt { font-weight: 700; color: var(--texto); }

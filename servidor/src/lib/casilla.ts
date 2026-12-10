@@ -167,7 +167,7 @@ export async function sincronizarCasilla(ctx: Contexto): Promise<{ nuevos: numbe
   return { nuevos }
 }
 
-/** Aviso a Eric (la dirección de avisos de Configuración) con el código, para copiarlo. Nunca frena el webhook. */
+/** Aviso a Eric (la dirección de avisos de Parámetros) con el código, para copiarlo. Nunca frena el webhook. */
 async function avisarCodigo(ctx: Contexto, casilla: string, servicio: string, codigo: string): Promise<void> {
   try {
     const { para } = await leerParametro(ctx.db, 'avisos')
@@ -176,7 +176,7 @@ async function avisarCodigo(ctx: Contexto, casilla: string, servicio: string, co
       asunto: `Código de ${servicio} para ${casilla}: ${codigo}`,
       html: `<p>Llegó un código de verificación de <strong>${escapar(servicio)}</strong> a ${escapar(casilla)}:</p>`
         + `<p style="font-size:28px;font-weight:700;letter-spacing:4px">${escapar(codigo)}</p>`
-        + '<p>También está arriba de todo en la Casilla del superadmin de Centinela: https://clientes.telemet.com.ar/admin</p>',
+        + '<p>También está arriba de todo en Correo, en el superadmin de Centinela: https://clientes.telemet.com.ar/admin/correo</p>',
     })
   } catch (err) {
     ctx.log.warn({ err, servicio }, 'No se pudo avisar el código de verificación')

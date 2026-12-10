@@ -26,7 +26,7 @@ export async function enviarAlCliente(ctx: Contexto, para: string, e: EmailClien
   await ctx.correo.enviar({ para, ...(de ? { de } : {}), asunto: e.asunto.slice(0, 200), html, texto })
 }
 
-/** Al superadmin (la dirección de Configuración → Avisos). Nunca tira: si falla, queda en el log. */
+/** Al superadmin (la dirección de Parámetros → Avisos). Nunca tira: si falla, queda en el log. */
 export async function avisarSuperadmin(ctx: Contexto, e: EmailCliente): Promise<void> {
   try {
     const { para } = await leerParametro(ctx.db, 'avisos')

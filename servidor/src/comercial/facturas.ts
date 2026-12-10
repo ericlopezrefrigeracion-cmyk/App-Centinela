@@ -32,6 +32,8 @@ export interface DatosEmisor {
   condicionIva: string
   iibb: string
   inicioActividades: string
+  /** El punto de venta ya se verificó contra ARCA con el certificado cargado (si no, se verifica en el próximo guardado). */
+  puntoVentaVerificado?: boolean
 }
 
 export interface FilaFactura {

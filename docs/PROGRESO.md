@@ -4,6 +4,57 @@ Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026
 TypeScript el 2026-11-19.
 
 
+## Superadmin igual a los demás paneles y ARCA a la vista (10/12/2026)
+
+Dos reclamos de Eric: "el panel superadmin no quedó igual que en los demás proyectos" y "no encuentro dónde cargar el
+certificado de ARCA". Se comparó punto por punto con Al toque y Ticketya (SaaS y facturación) y ClimaDesk (Servidor,
+Integraciones, GuiaAyuda).
+
+**Por qué no aparecía ARCA:** la tarjeta `sitio/src/paginas/FacturacionArca.tsx` existía desde el 08/12 pero
+`Integraciones.tsx` la importaba y **nunca la dibujaba** (el bundle publicado no tenía ni un botón de ARCA; solo el
+semáforo decía "abajo, Facturación de ARCA"). En la base no había ningún secreto `arca_*`: nunca se pudo generar el
+pedido. Ahora se dibuja en Integraciones, después de Mercado Pago, como "ARCA (facturación electrónica)", con un botón
+"Ir a ARCA" en su fila del semáforo y enlace directo `https://clientes.telemet.com.ar/admin/integraciones#arca`.
+Para que no vuelva a pasar: `noUnusedLocals` en los `tsconfig` de `sitio/` y `servidor/` (un import sin usar ya no
+compila) y un test que exige `<FacturacionArca` en Integraciones.
+
+**ARCA:** estado arriba (qué falta, o "lista"; en rojo si el certificado vence en 30 días o menos o ya venció), certificado con
+su vencimiento y días que faltan, punto de venta (si ya se verificó con ARCA) y CUIT; pasos 1-3 del panel; confirmar
+antes de generar otro pedido (reemplaza la clave); el punto de venta se verifica contra ARCA también si se guardó antes
+que el certificado (`puntoVentaVerificado` en los datos del emisor; un certificado nuevo lo vuelve a pedir). La
+GuiaAyuda trae los pasos en la web de ARCA, revisados contra la documentación oficial vigente: "Generación de
+Certificados para Producción" y "¿Cómo asociar el Certificado Digital a un WSN?" (afip.gob.ar/ws), la tabla "Puntos de
+Venta" (arca.gob.ar/facturacion/documentos/puntos-de-venta.pdf, 20/12/2024) y la guía "¿Cómo emito la factura
+electrónica?" (07/05/2026). Centinela solo usa wsfe (no consulta el padrón): el certificado se asocia solo a
+"Facturación Electrónica".
+
+**Auditoría contra la sección D** (antes → ahora):
+
+| # | Antes | Ahora |
+|---|---|---|
+| D1 | Solo el comando de consola para restablecer el autenticador. | También en el panel (Bitácora → Restablecer el Google Authenticator, como Al toque y Ticketya): pide tu contraseña, borra autenticador y contraseña, cierra sus sesiones, queda en la bitácora; una sola función `auth/autenticador.ts` para el panel y la consola. Vuelve con "Olvidé mi contraseña" + QR. |
+| D2 | "Actividad": solo filtro por acción, últimas 300, sin quién. | "Bitácora": desde/hasta (Buenos Aires), qué (con cantidades y "Ingresos, salidas e intentos fallidos"), texto (detalle, IP, email), "Ver más" de a 100, quién, nombres en criollo e intentos fallidos en rojo (`GET /api/admin/bitacora`, `leerBitacora`). |
+| D3 | Cumplía. | Sin cambios. |
+| D4 | La tarjeta de ARCA no se dibujaba. | Se dibuja; "Ir a ARCA" desde el semáforo. Sin Probar/Conectar. |
+| D5 | Cumplía, pero la sección se llamaba "Casilla". | "Correo", como en Al toque, Ticketya y AltoqueAds. |
+| D6 | Cumplía. | Sin cambios (Bitácora sigue con "Act. HH:MM" y refresco). |
+| D7 | Cumplía. | Sin cambios. |
+| D8 | Recuadro gris sin forma de ocultarlo. | Recuadro azul de información con X que oculta todas, interruptor "Mostrar las ayudas" en el pie del menú, guardado en la cuenta (`usuarios.mostrar_ayudas`, migración 014, `PUT /api/auth/ayudas`), como ClimaDesk/Al toque/Ticketya. |
+| D9 | Cumplía. | Sin cambios (Parámetros → Términos y privacidad). |
+| D10 | Cumplía. | Sin cambios. |
+| D11 | Mismo componente, pero el menú era blanco en tema claro, el tema estaba en Configuración, el pie solo tenía un ícono y los nombres y el orden eran otros. | Menú oscuro en los dos temas con la activa en el verde de la marca (como Ticketya), marca con "Superadmin" abajo, pie con tema (Claro/Auto/Oscuro), ayudas, email "con doble factor" y "Salir"; secciones Clientes, Bajas, Registros, Correo, Parámetros, Integraciones, Bitácora, Servidor. Los nombres viejos (`/admin/casilla`, `/configuracion`, `/actividad`) siguen andando y la barra queda con el nuevo. |
+
+Tests: `servidor/test/panelEstandar.test.ts` (bitácora, autenticador, ayudas, ARCA de punta a punta con un certificado
+firmado para la clave del pedido y ARCA falso) y `sitio/test/estandarPanel.test.tsx`.
+
+**Lo que tiene que hacer Eric en ARCA** (también en la ayuda de la tarjeta): crear un punto de venta solo para Centinela
+("Administración de puntos de venta y domicilios" → "A/B/M de puntos de ventas" → "Agregar"; sistema "Factura
+Electrónica - RI IVA - Aplicativo y Webservices", o la de Monotributo - Webservices si fuera monotributista); en el panel
+generar y descargar el pedido; subirlo en "Administración de Certificados Digitales" → "Agregar alias" (alias
+`centinela`) y descargar el .crt; pegarlo en el panel; en "Administrador de Relaciones de Clave Fiscal" → "Nueva
+Relación", servicio "Facturación Electrónica" (wsfe) con el computador fiscal `centinela`; y en el panel, punto de venta
+y datos del emisor → Guardar (se verifica contra ARCA).
+
 ## Backup: copia de la plantilla común (09/12/2026, ESTANDARES E6)
 
 El `backup.sh` estaba en tres versiones distintas. Desde hoy la fuente única es `Proyectos/plantillas/backup/` (README y test): `backup/backup.sh` y `backup/backup.test.sh` son copias tal cual y lo propio del proyecto va solo en `backup/backup.conf`. El CI corre `sudo bash backup/backup.test.sh`, que falla si el script no tiene la huella de la plantilla, y prueba con un docker de mentira la retención en Spaces y la prueba desde Spaces. Si se mejora, se mejora en la plantilla y se copia a los 7 el mismo día (ESTANDARES E6).

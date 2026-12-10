@@ -38,7 +38,7 @@ export function pasoTotp(totp: TOTP, codigo: string, instante: Date = ahora()): 
   return delta === null ? null : totp.counter({ timestamp }) + delta
 }
 
-interface FilaUsuario { id: string; email: string; nombre: string; rol: 'superadmin'; password_hash: string | null; activo: boolean; totp_secreto_cifrado: string | null; totp_activo_en: Date | null; tema: string }
+interface FilaUsuario { id: string; email: string; nombre: string; rol: 'superadmin'; password_hash: string | null; activo: boolean; totp_secreto_cifrado: string | null; totp_activo_en: Date | null; tema: string; mostrar_ayudas: boolean }
 
 export function rutasAuth(ctx: Contexto): Router {
   const r = Router()
@@ -137,7 +137,7 @@ export function rutasAuth(ctx: Contexto): Router {
   r.get('/yo', autenticar(ctx), async (req, res) => {
     const u = await una<FilaUsuario>(db, 'SELECT * FROM usuarios WHERE id = $1', [req.usuario!.id])
     if (!u?.activo) throw new AppError(401, 'Sesión vencida', 'sin_sesion')
-    res.json({ usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: u.rol, tema: u.tema } })
+    res.json({ usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: u.rol, tema: u.tema, mostrarAyudas: u.mostrar_ayudas } })
   })
 
   // Tema del panel (Claro / Auto / Oscuro, ESTANDARES.md G1): se guarda en la cuenta.
@@ -149,6 +149,15 @@ export function rutasAuth(ctx: Contexto): Router {
       await registrarBitacora(db, { usuarioId: req.usuario!.id, accion: 'tema_cambiado', entidad: 'usuario', entidadId: req.usuario!.id, detalle: { antes: antes.tema, despues: tema }, ip: req.ip })
     }
     res.json({ tema })
+  })
+
+  // Ayudas de cada pantalla (ESTANDARES.md D8): la X de una GuiaAyuda las oculta todas; el interruptor del pie del
+  // menú las vuelve a mostrar. Se guarda en la cuenta (vale en todos sus dispositivos).
+  r.put('/ayudas', autenticar(ctx), async (req, res) => {
+    const mostrar = z.boolean().parse(req.body?.mostrar)
+    const r1 = await db.query('UPDATE usuarios SET mostrar_ayudas = $2 WHERE id = $1 AND mostrar_ayudas <> $2', [req.usuario!.id, mostrar])
+    if (r1.rowCount) await registrarBitacora(db, { usuarioId: req.usuario!.id, accion: 'ayudas_cambiadas', entidad: 'usuario', entidadId: req.usuario!.id, detalle: { mostrar }, ip: req.ip })
+    res.json({ mostrar })
   })
 
   return r

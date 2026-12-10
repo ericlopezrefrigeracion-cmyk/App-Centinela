@@ -8,7 +8,7 @@ import { autenticar } from '../auth/autenticar'
 import { registrarBitacora } from '../lib/bitacora'
 import { filas, una } from '../lib/db'
 import { AppError } from '../lib/errores'
-import { esFechaValida, fechaBsAs, hoyBsAs, isoDeInstante } from '../lib/fecha'
+import { esFechaValida, fechaBsAs, hoyBsAs, inicioDelDiaBsAs, isoDeInstante, msEntre, ahora } from '../lib/fecha'
 import { guardarSecreto, SECRETOS_ARCA } from '../lib/parametros'
 import { certificadoCorrespondeAClave, esCuitValida, FACTURA_A, FACTURA_C, generarClaveYCsr, leerCertificado, normalizarCuit } from '../lib/arca'
 import { CONDICIONES_IVA } from '../lib/comprobanteArca'
@@ -24,6 +24,10 @@ import { barrerPendientesMP } from '../comercial/pendientesMP'
 import { estadoCliente, metricasComerciales } from '../comercial/metricas'
 
 const uuid = z.string().uuid('Id inválido')
+/** El alias del certificado en ARCA (el "computador fiscal" que se asocia a Facturación Electrónica, wsfe). */
+export const ALIAS_ARCA = 'centinela'
+/** Días enteros desde hoy hasta una fecha de calendario (negativo si ya pasó), en hora de Buenos Aires. */
+export const diasHasta = (fecha: string) => Math.floor(msEntre(ahora(), inicioDelDiaBsAs(fecha)) / 86_400_000)
 const iso = (d: Date | null) => (d ? isoDeInstante(d) : null)
 
 export function rutasAdminComercial(ctx: Contexto): Router {
@@ -307,7 +311,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     const c = await configFacturacion(ctx)
     const pendientes = await filas<FilaFactura>(db, "SELECT * FROM facturas WHERE estado IN ('pendiente', 'rechazada', 'enviando') ORDER BY creado_en DESC LIMIT 50")
     res.json({
-      csrGenerado: !!c.csrPem, certificadoCargado: !!c.certificadoPem, vencimiento: c.vencimiento, datos: c.datos,
+      csrGenerado: !!c.csrPem, certificadoCargado: !!c.certificadoPem, vencimiento: c.vencimiento, diasParaVencer: c.vencimiento ? diasHasta(c.vencimiento) : null, datos: c.datos, alias: ALIAS_ARCA,
       lista: !!(c.clavePrivadaPem && c.certificadoPem && c.datos), faltantes: faltantesDelEmisor(c.datos), condiciones: CONDICIONES_IVA,
       pendientes: pendientes.map(f => ({ id: f.id, nombre: numeroFactura(f), receptor: f.receptor_nombre, total: Number(f.total), estado: f.estado, motivo: f.motivo, clienteId: f.cliente_id })),
     })
@@ -320,7 +324,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
       cuit: z.string().trim().transform(normalizarCuit).refine(esCuitValida, 'Revisá la CUIT'),
       razonSocial: z.string().trim().min(1, 'Escribí la razón social').max(200),
     }).parse(req.body)
-    const { clavePrivadaPem, csrPem } = generarClaveYCsr({ cuit: d.cuit, razonSocial: d.razonSocial, alias: 'centinela' })
+    const { clavePrivadaPem, csrPem } = generarClaveYCsr({ cuit: d.cuit, razonSocial: d.razonSocial, alias: ALIAS_ARCA })
     await guardarSecreto(db, ctx.cifrador, SECRETOS_ARCA.clavePrivada, clavePrivadaPem)
     await guardarSecreto(db, ctx.cifrador, SECRETOS_ARCA.csr, csrPem)
     const c = await configFacturacion(ctx)
@@ -345,6 +349,8 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     try { datos = leerCertificado(certificado) } catch { throw new AppError(400, 'Eso no parece un certificado. Pegá el contenido completo del archivo .crt que te da ARCA.') }
     if (!certificadoCorrespondeAClave(certificado, c.clavePrivadaPem)) throw new AppError(400, 'Ese certificado no corresponde al último pedido (CSR) generado acá.')
     await guardarSecreto(db, ctx.cifrador, SECRETOS_ARCA.certificado, certificado)
+    // Certificado nuevo: el punto de venta se vuelve a verificar con él en el próximo guardado de los datos del emisor.
+    if (c.datos?.puntoVentaVerificado) await guardarSecreto(db, ctx.cifrador, SECRETOS_ARCA.datos, JSON.stringify({ ...c.datos, puntoVentaVerificado: false }))
     await bitacora(req, 'facturacion_certificado_cargado', 'integracion', 'arca', { vencimiento: datos.vencimiento.toISOString().slice(0, 10) })
     res.json({ ok: true, vencimiento: datos.vencimiento.toISOString().slice(0, 10) })
   })
@@ -359,13 +365,15 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     inicioActividades: z.string().refine(esFechaValida, 'Fecha AAAA-MM-DD'),
   })
 
-  // Datos del emisor. Si cambia el punto de venta (o es el primero) y ya hay certificado, se verifica contra ARCA en el
-  // mismo guardado (último número autorizado; no emite nada): si ARCA no lo acepta, no se guarda (D4: sin botón Probar).
+  // Datos del emisor. Con el certificado cargado, el punto de venta se verifica contra ARCA en el mismo guardado si
+  // cambió o si todavía no se verificó con este certificado (último número autorizado; no emite nada): si ARCA no lo
+  // acepta, no se guarda (D4: sin botón Probar). Así un punto de venta guardado antes del certificado también se verifica.
   r.put('/facturacion/datos', async (req, res) => {
     const d = datosEmisorSchema.parse(req.body)
     const c = await configFacturacion(ctx)
     if (!c.datos?.cuit) throw new AppError(409, 'Primero generá el pedido de certificado con tu CUIT.')
-    if (c.clavePrivadaPem && c.certificadoPem && c.datos.puntoVenta !== d.puntoVenta) {
+    const verificar = !!(c.clavePrivadaPem && c.certificadoPem) && (c.datos.puntoVenta !== d.puntoVenta || !c.datos.puntoVentaVerificado)
+    if (verificar && c.clavePrivadaPem && c.certificadoPem) {
       try {
         const tipo = /monotribut/i.test(d.condicionIva) ? FACTURA_C : FACTURA_A
         await clienteArcaDe(ctx, { cuit: c.datos.cuit, certificadoPem: c.certificadoPem, clavePrivadaPem: c.clavePrivadaPem }).ultimoAutorizado(d.puntoVenta, tipo)
@@ -375,7 +383,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
         throw new AppError(400, `No se guardó: ARCA no aceptó el punto de venta ${d.puntoVenta} (${e instanceof Error ? e.message : String(e)}).`)
       }
     }
-    await guardarSecreto(db, ctx.cifrador, SECRETOS_ARCA.datos, JSON.stringify({ ...d, cuit: c.datos.cuit }))
+    await guardarSecreto(db, ctx.cifrador, SECRETOS_ARCA.datos, JSON.stringify({ ...d, cuit: c.datos.cuit, puntoVentaVerificado: verificar || (c.datos.puntoVenta === d.puntoVenta && !!c.datos.puntoVentaVerificado) }))
     await bitacora(req, 'facturacion_datos', 'integracion', 'arca', { puntoVenta: d.puntoVenta, condicionIva: d.condicionIva })
     res.json({ ok: true })
   })

@@ -1,12 +1,15 @@
-// Superadmin de Centinela (solo Eric): ingreso con Google Authenticator y, adentro, el menú lateral (ESTANDARES.md
-// D11) con Clientes (lo comercial, desde el 08/12/2026), Bajas, Registros, Casilla, Integraciones, Configuración y
-// Actividad, y Servidor (ESTANDARES D3). Abajo, el aviso de versión nueva (D7).
+// Superadmin de Centinela (solo Eric): ingreso con Google Authenticator y, adentro, el menú lateral común (ESTANDARES.md
+// D11, plantillas/menu-lateral) con los nombres, el orden y el aspecto de los demás paneles: Clientes, Bajas,
+// Registros, Correo, Parámetros, Integraciones (ARCA incluida), Bitácora y Servidor (D3). Abajo del menú, como en Al
+// toque y Ticketya: el tema, las ayudas (D8), el usuario y Salir. Abajo de la pantalla, el aviso de versión nueva (D7).
 import { useCallback, useEffect, useState } from 'react'
 import { MenuLateral } from './componentes/MenuLateral'
 import { Icono, type NombreIcono } from './componentes/iconos'
 import { TirarParaActualizar } from './componentes/TirarParaActualizar'
+import { cargarAyudas, InterruptorAyudas } from './componentes/GuiaAyuda'
+import { SelectorTema } from './componentes/SelectorTema'
 import { api, ErrorApi } from './lib/api'
-import { idDeRuta, navegar, seccionDeRuta, useRuta, type Seccion } from './lib/navegacion'
+import { idDeRuta, rutaCanonica, seccionDeRuta, navegar, useRuta, type Seccion } from './lib/navegacion'
 import { aplicarTema, leerCopia, resolverTema } from './lib/tema'
 import { Ingresar, Restablecer } from './paginas/Ingresar'
 import { Registros } from './paginas/Registros'
@@ -15,22 +18,25 @@ import { Bajas } from './paginas/Bajas'
 import { Casilla } from './paginas/Casilla'
 import { Integraciones } from './paginas/Integraciones'
 import { Configuracion } from './paginas/Configuracion'
-import { Actividad } from './paginas/Actividad'
+import { Bitacora } from './paginas/Bitacora'
 import { Servidor } from './paginas/Servidor'
 import { AvisoVersion } from './componentes/AvisoVersion'
 
-export interface Usuario { id: string; nombre: string; email: string; tema: string }
+export interface Usuario { id: string; nombre: string; email: string; tema: string; mostrarAyudas?: boolean }
 
-const MENU: { id: Seccion; texto: string; icono: NombreIcono }[] = [
+export const MENU: { id: Seccion; texto: string; icono: NombreIcono }[] = [
   { id: 'clientes', texto: 'Clientes', icono: 'grupo' },
   { id: 'bajas', texto: 'Bajas', icono: 'personaMenos' },
   { id: 'registros', texto: 'Registros', icono: 'persona' },
-  { id: 'casilla', texto: 'Casilla', icono: 'correo' },
+  { id: 'correo', texto: 'Correo', icono: 'correo' },
+  { id: 'parametros', texto: 'Parámetros', icono: 'ajustes' },
   { id: 'integraciones', texto: 'Integraciones', icono: 'enchufe' },
-  { id: 'configuracion', texto: 'Configuración', icono: 'ajustes' },
-  { id: 'actividad', texto: 'Actividad', icono: 'lista' },
+  { id: 'bitacora', texto: 'Bitácora', icono: 'lista' },
   { id: 'servidor', texto: 'Servidor', icono: 'servidor' },
 ]
+
+// La preferencia de las ayudas se guarda en la cuenta (D8); estable, fuera del componente.
+const guardarAyudas = (mostrar: boolean) => api('/auth/ayudas', { metodo: 'PUT', cuerpo: { mostrar } })
 
 export function App() {
   const ruta = useRuta()
@@ -55,7 +61,13 @@ export function App() {
     api<typeof contadores>('/admin/resumen').then(setContadores).catch(() => {})
   }, [])
 
+  // Un enlace con el nombre viejo de una sección (/admin/casilla, /admin/configuracion, /admin/actividad) queda con el nuevo.
+  useEffect(() => {
+    const canonica = rutaCanonica(ruta)
+    if (canonica) window.history.replaceState(null, '', canonica + window.location.hash)
+  }, [ruta])
   useEffect(() => { void cargarUsuario() }, [cargarUsuario])
+  useEffect(() => { cargarAyudas(usuario?.mostrarAyudas !== false, usuario ? guardarAyudas : null) }, [usuario])
   useEffect(() => {
     if (!usuario) return
     cargarContadores()
@@ -73,21 +85,27 @@ export function App() {
     setUsuario(null)
   }
 
-  const contador = (id: Seccion) => ({ registros: contadores.registrosSinAtender, casilla: contadores.casillaSinLeer, clientes: contadores.clientesAtender, bajas: contadores.bajasConError } as Partial<Record<Seccion, number>>)[id] ?? 0
-  const marca = <span className="marca-panel">Centinela <span className="sub chico">superadmin</span></span>
+  const contador = (id: Seccion) => ({ registros: contadores.registrosSinAtender, correo: contadores.casillaSinLeer, clientes: contadores.clientesAtender, bajas: contadores.bajasConError } as Partial<Record<Seccion, number>>)[id] ?? 0
+  const tema = resolverTema(usuario.tema, leerCopia())
   return (
     <>
     <TirarParaActualizar />
     <MenuLateral
       etiqueta="Secciones del panel"
       elementos={MENU.map(m => ({ id: m.id, texto: m.texto, icono: <Icono nombre={m.icono} />, a: `/admin/${m.id}`, activo: seccion === m.id, contador: contador(m.id) }))}
-      marca={marca} marcaCorta={<span className="marca-panel met">C</span>}
+      marca={<span className="marca-panel">Centinela<span className="marca-panel-sub">Superadmin</span></span>}
+      marcaCorta={<span className="marca-panel marca-corta">C</span>}
       claveGuardado="centinela.menuAchicado" navegar={navegar}
       iconos={{ menu: <Icono nombre="menu" />, cerrar: <Icono nombre="cerrar" />, achicar: <Icono nombre="achicar" />, grupo: <Icono nombre="abajo" /> }}
-      pie={achicado => (
-        <div className="fila" style={{ padding: 8 }}>
-          {!achicado && <span className="sub chico">{usuario.email}</span>}
-          <button type="button" className="boton boton-icono" onClick={() => void salir()} aria-label="Salir" title="Salir"><Icono nombre="salir" /></button>
+      pie={achicado => achicado ? (
+        <button type="button" className="pie-salir pie-salir-icono" onClick={() => void salir()} aria-label="Salir" title="Salir"><Icono nombre="salir" /></button>
+      ) : (
+        <div className="pie-menu">
+          {/* Tema del panel (Claro / Auto / Oscuro), guardado en la cuenta, como en Al toque. */}
+          <SelectorTema compacto actual={tema} alCambiar={t => setUsuario({ ...usuario, tema: t })} />
+          <InterruptorAyudas />
+          <p className="pie-usuario">{usuario.email} · con doble factor</p>
+          <button type="button" className="pie-salir" onClick={() => void salir()}><Icono nombre="salir" /> Salir</button>
         </div>
       )}
     >
@@ -95,10 +113,10 @@ export function App() {
         {seccion === 'clientes' && <Clientes key={idDeRuta(ruta) ?? 'lista'} id={idDeRuta(ruta)} alCambiar={cargarContadores} />}
         {seccion === 'bajas' && <Bajas alCambiar={cargarContadores} />}
         {seccion === 'registros' && <Registros alCambiar={cargarContadores} />}
-        {seccion === 'casilla' && <Casilla alCambiar={cargarContadores} />}
+        {seccion === 'correo' && <Casilla alCambiar={cargarContadores} />}
+        {seccion === 'parametros' && <Configuracion />}
         {seccion === 'integraciones' && <Integraciones />}
-        {seccion === 'configuracion' && <Configuracion tema={resolverTema(usuario.tema, leerCopia())} alCambiarTema={t => setUsuario({ ...usuario, tema: t })} />}
-        {seccion === 'actividad' && <Actividad />}
+        {seccion === 'bitacora' && <Bitacora />}
         {seccion === 'servidor' && <Servidor />}
       </main>
     </MenuLateral>

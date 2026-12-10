@@ -1,4 +1,4 @@
-// Configuración → Precio y cobro y Legales (decisiones de Eric del 08/12/2026). El precio por equipo, los meses que se
+// Parámetros → Precio y cobro y Legales (decisiones de Eric del 08/12/2026). El precio por equipo, los meses que se
 // cobran por adelantado, el descuento por cantidad (sin descuento de entrada), los días de gracia y de aviso, el año
 // sin cargo de los clientes que Telemet ya tenía y la versión de los términos (subirla hace que todos vuelvan a
 // aceptar, D9). Un precio nuevo rige para los pedidos nuevos. Cada cambio queda en la actividad.
@@ -23,7 +23,7 @@ export function ConfigComercial({ inicial, legales, guardar }: { inicial: Comerc
         <h2>Precio y cobro</h2>
         <GuiaAyuda titulo="Precio y cobro" acciones={[
           { boton: 'Agregar un descuento / quitar', hace: 'Suma o saca un descuento por cantidad de equipos (desde cuántos y qué porcentaje).' },
-          { boton: 'Guardar', hace: 'El precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo. Queda en Actividad.' },
+          { boton: 'Guardar', hace: 'El precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo. Queda en la Bitácora.' },
         ]}><p>Cuánto se cobra por equipo y cada cuánto, y los descuentos por cantidad.</p></GuiaAyuda>
         <p className="sub">Hoy: {pesos(c.precioMensual)} por mes por equipo, {c.meses === 12 ? 'cobrado por año adelantado' : `cobrado cada ${c.meses} meses`}: {pesos(anual)} por equipo. Un precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo.</p>
         <div className="grilla-campos">

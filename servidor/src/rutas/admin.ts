@@ -5,7 +5,9 @@ import { Router, type Request } from 'express'
 import { z } from 'zod'
 import type { Contexto } from '../contexto'
 import { autenticar } from '../auth/autenticar'
-import { registrarBitacora } from '../lib/bitacora'
+import { verify } from '@node-rs/argon2'
+import { restablecerAutenticador } from '../auth/autenticador'
+import { leerBitacora, registrarBitacora, RETENCION_BITACORA } from '../lib/bitacora'
 import {
   asuntoBase, asuntoRespuesta, claveHilo, completarContenido, contraparte, direccionDe, htmlDeTexto, type AdjuntoCasilla, type FilaMensaje,
 } from '../lib/casilla'
@@ -22,7 +24,7 @@ import {
 import { redDe, type FilaRegistro } from '../lib/registros'
 import { crearClienteMP } from '../comercial/mercadopago'
 import { explicarErrorMP } from '../comercial/erroresMP'
-import { esFechaValida } from '../lib/fecha'
+import { esFechaValida, inicioDelDiaBsAs, sumarDiasFecha } from '../lib/fecha'
 
 const ULTIMOS = 500
 const uuid = z.string().uuid('Id inválido')
@@ -403,12 +405,43 @@ export function rutasAdmin(ctx: Contexto): Router {
     res.json({ ok: true })
   })
 
-  // ─── Actividad (bitácora) ────────────────────────────────────────────────────────────────
-  r.get('/actividad', async (req, res) => {
-    const accion = typeof req.query.accion === 'string' && /^[a-z0-9_]{1,40}$/.test(req.query.accion) ? req.query.accion : null
-    const lista = await filas<{ id: string; en: Date; usuario_id: string | null; accion: string; entidad: string | null; entidad_id: string | null; detalle: unknown; ip: string | null }>(db,
-      `SELECT * FROM bitacora ${accion ? 'WHERE accion = $1' : ''} ORDER BY en DESC LIMIT 300`, accion ? [accion] : [])
-    res.json({ filas: lista.map(f => ({ id: f.id, en: isoDeInstante(f.en), usuario: f.usuario_id, accion: f.accion, entidad: f.entidad, entidadId: f.entidad_id, detalle: f.detalle, ip: f.ip })) })
+  // ─── Bitácora (D2): filtros por fechas (Buenos Aires), qué y texto; de a 100 con "Ver más" ──────────────
+  const fechaOpcional = z.string().trim().optional().transform(v => v || null).refine(v => v === null || esFechaValida(v), 'Fecha AAAA-MM-DD')
+  const filtroBitacora = z.object({
+    desde: fechaOpcional, hasta: fechaOpcional,
+    accion: z.string().trim().regex(/^[a-z0-9_]{0,40}$/, 'Acción inválida').optional().transform(v => v || null),
+    buscar: z.string().trim().max(100).optional().transform(v => v || null),
+    antesDe: z.coerce.number().int().positive().optional(),
+  })
+  r.get('/bitacora', async (req, res) => {
+    const f = filtroBitacora.parse(req.query)
+    const [datos, conf] = await Promise.all([
+      leerBitacora(db, {
+        accion: f.accion, buscar: f.buscar, antesDe: f.antesDe ?? null,
+        desde: f.desde ? inicioDelDiaBsAs(f.desde) : null, hasta: f.hasta ? inicioDelDiaBsAs(sumarDiasFecha(f.hasta, 1)) : null,
+      }),
+      leerParametro(db, 'bitacora'),
+    ])
+    res.json({ ...datos, retencionDias: Math.max(RETENCION_BITACORA.minimo, conf.retencionDias ?? RETENCION_BITACORA.porDefecto) })
+  })
+
+  // ─── Autenticador (D1) ───────────────────────────────────────────────────────────────────
+  // Restablece el Google Authenticator de un superadmin (el propio, para cambiar de celular, u otro), con la contraseña
+  // de quien lo pide. Borra la clave del autenticador y la contraseña y cierra sus sesiones: vuelve a entrar con
+  // "Olvidé mi contraseña" (prueba que tiene el email) y escanea un QR nuevo. Queda en la bitácora.
+  r.post('/autenticador/restablecer', async (req, res) => {
+    const d = z.object({ email: z.string().trim().toLowerCase().email('Email inválido').max(200).optional().or(z.literal('').transform(() => undefined)), contrasena: z.string().min(1, 'Escribí tu contraseña').max(200) }).parse(req.body)
+    const yo = await una<{ id: string; password_hash: string | null }>(db, 'SELECT id, password_hash FROM usuarios WHERE id = $1', [req.usuario!.id])
+    if (!yo?.password_hash || !await verify(yo.password_hash, d.contrasena)) {
+      await bitacora(req, 'autenticador_restablecer_fallido', 'usuario', req.usuario!.id, { motivo: 'contrasena' })
+      throw new AppError(401, 'La contraseña no es correcta.', 'credenciales')
+    }
+    const objetivo = d.email ? await una<{ id: string; rol: string }>(db, 'SELECT id, rol FROM usuarios WHERE email = $1', [d.email]) : { id: yo.id, rol: 'superadmin' }
+    if (!objetivo || objetivo.rol !== 'superadmin') throw new AppError(404, 'No hay un superadmin con ese email.')
+    await restablecerAutenticador(db, { usuarioId: objetivo.id, porUsuarioId: yo.id, origen: 'panel', ip: req.ip })
+    const propio = objetivo.id === yo.id
+    if (propio) ctx.sesiones.limpiar(res)
+    res.json({ ok: true, propio })
   })
 
   return r

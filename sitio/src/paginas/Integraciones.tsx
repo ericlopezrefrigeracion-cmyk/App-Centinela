@@ -1,7 +1,8 @@
 // Integraciones (ESTANDARES.md D4): semáforo arriba de todo (Funciona / Con error / Falta cargar / Cargada, sin uso
 // todavía) y, debajo, cargar o reemplazar cada clave (se guarda cifrada y nunca se muestra). Cada clave se verifica
 // al guardarla y lo que se deriva de ella se configura solo (con la de Resend, la casilla se conecta y se sincroniza):
-// no hay botones de Probar ni Conectar. Solo aparece "Reintentar" en la casilla cuando quedó con error.
+// no hay botones de Probar ni Conectar. Solo aparece "Reintentar" en la casilla cuando quedó con error. ARCA
+// (certificado, punto de venta y datos del emisor) tiene su tarjeta propia, después de Mercado Pago (FacturacionArca).
 import { GuiaAyuda } from '../componentes/GuiaAyuda'
 import { useCallback, useState } from 'react'
 import { IndicadorActualizacion, useActualizacion } from '../componentes/IndicadorActualizacion'
@@ -62,10 +63,10 @@ export function Integraciones() {
     ['Casilla (correo entrante)', d.casilla, `${d.casilla.direcciones.join(', ')} · último recibido: ${fechaHora(d.casilla.ultimoRecibido)}`],
     // El token del aviso a Web-redes va en el .env del servidor (se genera en el panel de Web-redes y se pasa sin mostrarlo).
     ['Web-redes (aviso de cada registro)', d.redes, `${d.redes.url ? 'Configurado en el servidor (.env)' : 'Sin configurar en el .env del servidor'} · ${d.redes.pendientes} en cola · último registro: ${fechaHora(d.redes.ultimoRegistro)}`],
-    ['Google Analytics (Measurement Protocol)', d.ga4, d.ga4.measurementId ?? 'Sin ID de Analytics (Configuración)'],
+    ['Google Analytics (Measurement Protocol)', d.ga4, d.ga4.measurementId ?? 'Sin ID de Analytics (Parámetros)'],
     ['API de Telemet (cuentas y equipos de los clientes)', d.telemet, d.telemet.url],
     ['Mercado Pago (suscripción anual)', d.mercadopago, `Access token: ${d.mercadopago.token ? `cargado ${fechaHora(d.mercadopago.token)}` : 'falta'} · clave del webhook: ${d.mercadopago.webhook ? `cargada ${fechaHora(d.mercadopago.webhook)}` : 'falta'}`],
-    ['ARCA (factura de cada cobro)', d.arca, d.arca.certificado ? `Certificado cargado ${fechaHora(d.arca.certificado)}` : 'Falta el certificado (abajo, Facturación de ARCA)'],
+    ['ARCA (factura de cada cobro)', d.arca, d.arca.certificado ? `Certificado cargado ${fechaHora(d.arca.certificado)} · todo en la tarjeta ARCA, abajo` : 'Falta configurar: tarjeta ARCA (facturación electrónica), abajo'],
     ['Clave maestra (MASTER_KEY)', d.claveMaestra, `${d.claveMaestra.secretos} secretos guardados${d.claveMaestra.ilegibles ? `, ${d.claveMaestra.ilegibles} ilegibles` : ''}`],
   ] : []
 
@@ -78,7 +79,7 @@ export function Integraciones() {
       <GuiaAyuda titulo="Qué se hace en Integraciones" acciones={[
         { boton: 'Guardar', hace: 'Verifica la clave contra el servicio y, si vale, la guarda cifrada (nunca se vuelve a mostrar). Lo que depende de ella se configura solo: con la de Resend, la casilla se conecta y se sincroniza.' },
         { boton: 'Reintentar la casilla', hace: 'Aparece solo si la casilla quedó con error: vuelve a conectarla sin esperar la vuelta de cada hora.' },
-        { boton: 'Facturación de ARCA', hace: 'Generar el pedido (CSR) para ARCA, cargar el certificado que te devuelve y ver las facturas con problemas.' },
+        { boton: 'Ir a ARCA', hace: 'Baja a la tarjeta ARCA (facturación electrónica): generar el pedido de certificado (CSR), cargar el certificado que te devuelve ARCA, el punto de venta y los datos del emisor, con los pasos a seguir en la web de ARCA.' },
       ]}>
         <p>Todas las conexiones externas de Centinela. Arriba, el semáforo: verde funciona, rojo con error (con el motivo), ámbar falta cargar y gris cargada sin uso todavía. Las claves que no se pueden verificar al guardarlas lo dicen en su texto.</p>
       </GuiaAyuda>
@@ -92,6 +93,7 @@ export function Integraciones() {
               <strong>{nombre}</strong> <span className={`etiqueta e-${b.estado}`}>{TEXTO[b.estado]}</span>
               <p className="sub chico" style={{ margin: 0 }}>{extra}</p>
               <p className="sub chico" style={{ margin: 0 }}>{detalle(b.uso)}</p>
+              {b === d?.arca && <a className="boton" style={{ marginTop: 6 }} href="#arca" onClick={ev => { ev.preventDefault(); document.getElementById('arca')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>Ir a ARCA</a>}
             </div>
           </div>
         ))}
@@ -106,6 +108,7 @@ export function Integraciones() {
         ayuda="El de la aplicación de Mercado Pago de Eric para Centinela (Tus integraciones → la aplicación → Credenciales de producción → Access token, empieza con APP_USR-). Se verifica al guardarlo. Con él se crean las suscripciones anuales, se pausan, se reanudan, se cancelan y se devuelven los arrepentimientos." />
       <Secreto titulo="Mercado Pago: clave secreta del webhook" clave="mercadopago_webhook_secret" ocupado={ocupado} alGuardar={hacer}
         ayuda={`En la misma aplicación: Webhooks → Configurar notificaciones → modo productivo, URL ${d?.mercadopago.urlWebhook ?? ''} y los eventos de "Planes y suscripciones". Copiá la clave secreta que muestra ahí. No se puede verificar sola: el semáforo se pone en Funciona con el primer aviso firmado.`} />
+      <FacturacionArca alCambiar={() => void cargar()} />
       <Secreto titulo="Google Analytics: secreto de Measurement Protocol" clave="ga4_api_secret" ocupado={ocupado} alGuardar={hacer} ayuda="El de la propiedad de Analytics de Centinela (Analytics → Flujo web → Secretos de Measurement Protocol). Google no permite verificarlo: el semáforo se pone en Funciona con el primer envío." />
     </>
   )

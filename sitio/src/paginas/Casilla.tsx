@@ -47,17 +47,17 @@ export function Casilla({ alCambiar }: { alCambiar: () => void }) {
   return (
     <>
       <div className="encabezado">
-        <div><h1>Casilla</h1><p className="sub">Los emails de {actual || 'la casilla'}: acá llegan los códigos de las redes.</p></div>
+        <div><h1>Correo</h1><p className="sub">Los emails de {actual || 'la casilla'}: acá llegan los códigos de las redes.</p></div>
         <IndicadorActualizacion {...act} />
       </div>
-      <GuiaAyuda titulo="Qué se hace en la Casilla" acciones={[
+      <GuiaAyuda titulo="Qué se hace en Correo" acciones={[
         { boton: 'Direcciones y Archivados', hace: 'Cambian la bandeja: cada dirección de la casilla con sus sin leer, o lo archivado.' },
         { boton: 'Escribir', hace: 'Manda un email nuevo desde la dirección elegida.' },
         { boton: 'Responder', hace: 'Dentro de un email: contesta desde la dirección a la que llegó y queda en el mismo hilo.' },
         { boton: 'Marcar no leído / Archivar / Borrar', hace: 'Ordenan la bandeja; borrar no lo vuelve a traer la sincronización.' },
         { boton: 'Copiar / Ver email', hace: 'En los códigos de verificación de arriba: copia el código o abre el email de donde salió.' },
       ]}>
-        <p>Los emails que llegan a las direcciones de la casilla (Configuración) y los que se mandan desde acá. Los códigos de verificación de las redes quedan arriba de todo por unas horas y además te llegan por email. La casilla se conecta y se sincroniza sola con Resend.</p>
+        <p>Los emails que llegan a las direcciones de la casilla (Parámetros) y los que se mandan desde acá. Los códigos de verificación de las redes quedan arriba de todo por unas horas y además te llegan por email. La casilla se conecta y se sincroniza sola con Resend.</p>
       </GuiaAyuda>
       {error && <p className="aviso aviso-error" role="alert">{error}</p>}
       {bandeja && !bandeja.conectada && <p className="aviso aviso-info">La casilla todavía no está conectada: se conecta sola cuando se guarda la API key de Resend en Integraciones (y se reintenta cada hora).</p>}

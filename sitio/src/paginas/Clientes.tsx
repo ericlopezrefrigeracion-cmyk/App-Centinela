@@ -194,7 +194,7 @@ function Ficha({ id, alCambiar }: { id: string; alCambiar: () => void }) {
         { boton: 'Reintentar con Mercado Pago / Reintentar (factura)', hace: 'Aparecen solo cuando algo falló: vuelve a intentar pausar, reanudar o cancelar en Mercado Pago, o a pedir la factura a ARCA.' },
         { boton: 'Ver (factura)', hace: 'Abre la factura en A4 con el QR de ARCA para imprimirla o guardarla en PDF.' },
       ]}>
-        <p>Todo lo de un cliente en una pantalla. Cada acción queda en su actividad (abajo) y en Actividad.</p>
+        <p>Todo lo de un cliente en una pantalla. Cada acción queda en su actividad (abajo) y en la Bitácora.</p>
       </GuiaAyuda>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
 
