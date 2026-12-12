@@ -9,13 +9,15 @@
 #
 #   instalar   (lo llama servidor.sh en cada deploy) se copia a /opt/scripts e instala el timer de systemd
 #              (Persistent=true, RandomizedDelaySec=10min), el servicio que verifica después de un reinicio y
-#              la rotación del registro. Idempotente.
+#              la rotación del registro. Idempotente. La primera vez en un servidor programa además una
+#              corrida única para la próxima madrugada (si no, podría pasar un mes sin actualizar).
 #   esperar    (lo llama servidor.sh al empezar cada deploy) si la actualización está corriendo, el deploy
 #              espera a que termine (hasta 40 minutos); si el servidor se está reiniciando por ella, se corta.
 #   ejecutar   (lo corre el timer) solo dentro de su horario de madrugada; si hay un deploy en curso o apt
 #              ocupado espera hasta 30 minutos y, si sigue, la pasa a la noche siguiente y avisa.
 #              apt-get update + "apt-get upgrade --with-new-pkgs" (nunca quita paquetes; conserva las
-#              configuraciones modificadas: --force-confdef --force-confold y UCF_FORCE_CONFFOLD). Después
+#              configuraciones modificadas: --force-confdef --force-confold y UCF_FORCE_CONFFOLD) y, si
+#              instaló bien, "apt-get clean" (los .deb descargados ya no hacen falta). Después
 #              verifica: Docker, los contenedores que estaban corriendo antes (corriendo y, si tienen
 #              HEALTHCHECK, "healthy") y la salud HTTP del proyecto. Si queda /var/run/reboot-required,
 #              reinicia y la verificación se repite al arrancar (verificar-tras-reinicio).
@@ -78,13 +80,15 @@ ocupado() {
 }
 
 # La deja para la noche siguiente a la misma hora (timer transitorio de systemd-run; si el servidor se
-# reinicia antes, se pierde y queda para el mes que viene) y avisa.
+# reinicia antes, se pierde y queda para el mes que viene) y avisa. La unidad lleva el día en el nombre: una
+# corrida pospuesta que tiene que posponerse otra vez sigue viva mientras programa la siguiente, y systemd-run
+# no crea una unidad con el nombre de otra que existe.
 posponer() {
   local motivo="$1" dia
   dia=$(TZ=$ZONA date -d tomorrow +%F)
-  systemctl stop actualizacion-mensual-pospuesta.timer >/dev/null 2>&1 || true
-  systemctl reset-failed actualizacion-mensual-pospuesta.timer actualizacion-mensual-pospuesta.service >/dev/null 2>&1 || true
-  if systemd-run --quiet --unit=actualizacion-mensual-pospuesta --on-calendar="$dia $HORA:00 $ZONA" \
+  systemctl stop 'actualizacion-mensual-pospuesta*.timer' >/dev/null 2>&1 || true
+  systemctl reset-failed 'actualizacion-mensual-pospuesta*' >/dev/null 2>&1 || true
+  if systemd-run --quiet --unit="actualizacion-mensual-pospuesta-$dia" --on-calendar="$dia $HORA:00 $ZONA" \
       --timer-property=AccuracySec=1min "$INSTALADO" ejecutar; then
     avisar "actualización mensual pospuesta" "No se actualizó: $motivo. Quedó para el $dia a las $HORA."
   else
@@ -201,6 +205,10 @@ ejecutar() {
       exit 1
     fi
     log "instalado"
+    # Los .deb descargados quedan en /var/cache/apt/archives (apt-get no los borra solo, y el autoclean semanal
+    # de A8 solo saca los que ya no se pueden bajar): en Centinela eran 229 MB de un disco de 8,7 GB. Con todo
+    # instalado ya no hacen falta; si la instalación falló no se llega acá y quedan para el reintento.
+    apt-get -q -o DPkg::Lock::Timeout=600 clean || log "no se pudo limpiar la caché de apt"
   fi
 
   if verificar; then log "todo arriba y sano"; else
@@ -265,9 +273,26 @@ escribir_si_cambia() {
   printf '%s\n' "$nuevo" > "$destino.nuevo" && mv "$destino.nuevo" "$destino"
 }
 
+# Primera instalación en un servidor. Persistent=true solo recupera las corridas perdidas desde que el timer
+# existe (systemd.timer(5)): si la fecha de este mes ya pasó, el servidor quedaría hasta un mes sin actualizar
+# (Mayorista: instalado el jueves 03/12/2026, un día después de su miércoles; el 12/12 tenía 78 pendientes).
+# Se programa una corrida única para la próxima madrugada a la hora de siempre: es "ejecutar", con su
+# verificación y su aviso. Si coincide con la del timer, la segunda no encuentra nada para instalar.
+programar_primera() {
+  local dia
+  if [[ "$(hhmm)" < "$HORA" ]]; then dia=$(TZ=$ZONA date +%F); else dia=$(TZ=$ZONA date -d tomorrow +%F); fi
+  if systemd-run --quiet --unit="actualizacion-mensual-primera-$dia" --on-calendar="$dia $HORA:00 $ZONA"       --timer-property=AccuracySec=1min "$INSTALADO" ejecutar; then
+    echo "Actualización mensual (A12): servidor nuevo, primera corrida el $dia a las $HORA"
+  else
+    echo "AVISO: no se pudo programar la primera corrida de la actualización mensual (queda para su fecha del mes)" >&2
+  fi
+}
+
 instalar() {
   cargar_conf
-  local recargar=no timer=no
+  local recargar=no timer=no primera=no
+  # El registro lo crea esta función: si no existe, es la primera vez en este servidor.
+  [ -e "$REGISTRO" ] || primera=si
   systemd-analyze calendar "$CUANDO" >/dev/null || { echo "CUANDO no es un calendario válido de systemd: $CUANDO" >&2; exit 1; }
   mkdir -p /opt/scripts "$DIR_ESTADO"
   cmp -s "$(readlink -f "$0")" "$INSTALADO" || install -m 700 "$(readlink -f "$0")" "$INSTALADO"
@@ -330,6 +355,8 @@ EOF
   systemctl enable --quiet actualizacion-mensual.timer
   if [ "$timer" = si ]; then systemctl restart actualizacion-mensual.timer; else systemctl start actualizacion-mensual.timer; fi
   echo "Actualización mensual (A12): $CUANDO; próxima: $(systemctl show actualizacion-mensual.timer -p NextElapseUSecRealtime --value)"
+  [ "$primera" = si ] && programar_primera
+  return 0
 }
 
 case "${1:-}" in

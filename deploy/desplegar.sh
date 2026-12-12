@@ -110,4 +110,16 @@ bash /opt/centinela/deploy/monitor.sh instalar
 # Imágenes viejas de la API: quedan la actual y las dos anteriores (el disco es chico).
 docker images "ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api" --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | tail -n +4 | cut -d'|' -f2 \
   | grep -v ":$VERSION\$" | xargs -r docker rmi >/dev/null 2>&1 || true
+# Versiones viejas de nginx y Postgres: cuando se sube la etiqueta en docker-compose.yml, la anterior queda con su
+# etiqueta y la limpieza semanal (A7, solo las sin etiqueta) no la borra (el 12/12/2026 seguía nginx:1.27, de hace
+# 20 meses). Se borran las etiquetas que el compose ya no nombra; "docker rmi" sin -f nunca borra una imagen con
+# un contenedor, así que la de nginx en uso sobrevive hasta que el workflow lo recrea con la nueva. La de aws-cli
+# (611 MB, sin contenedor fijo) no se toca: la usa el backup de cada noche.
+NOMBRADAS=$(docker compose config --images 2>/dev/null || true)
+if [ -n "$NOMBRADAS" ]; then
+  docker images nginx --format '{{.Repository}}:{{.Tag}}' | grep -vxF -- "$NOMBRADAS" | xargs -r docker rmi >/dev/null 2>&1 || true
+  docker images postgres --format '{{.Repository}}:{{.Tag}}' | grep -vxF -- "$NOMBRADAS" | xargs -r docker rmi >/dev/null 2>&1 || true
+fi
+# Capas sin etiqueta (las que deja un pull que reemplaza una etiqueta).
+docker image prune -f >/dev/null 2>&1 || true
 echo "API y base listas ($VERSION)"
