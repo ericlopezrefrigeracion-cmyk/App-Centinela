@@ -1,7 +1,7 @@
 // Ayuda contextual de cada pantalla del superadmin (ESTANDARES.md D8, igual que la GuiaAyuda de ClimaDesk, Al toque y
 // Ticketya): recuadro de información cerrado (un renglón con el ícono "i") que se abre con qué se hace en la pantalla
-// y qué hace cada botón. La X de cualquiera oculta TODAS de una vez; se vuelven a mostrar con InterruptorAyudas (pie
-// del menú). La preferencia se guarda en la cuenta (PUT /api/auth/ayudas), así vale en todos los dispositivos. Toda
+// y qué hace cada botón. La X de cualquiera oculta TODAS de una vez; se vuelven a mostrar con InterruptorAyudas (en
+// Preferencias, arriba de Parámetros). La preferencia se guarda en la cuenta (PUT /api/auth/ayudas), así vale en todos los dispositivos. Toda
 // pantalla nueva del panel lleva una (lo vigila sitio/test/servidor.test.tsx).
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { Icono } from './iconos'
@@ -65,7 +65,7 @@ export function GuiaAyuda({ titulo, children, acciones = [] }: { titulo: string;
         </div>
       </details>
       {guardar && (
-        <button type="button" className="ayuda-cerrar" aria-label="Ocultar las ayudas" title="Ocultar las ayudas de todas las pantallas (se vuelven a mostrar abajo del menú)" onClick={() => void cambiarAyudas(false)}>
+        <button type="button" className="ayuda-cerrar" aria-label="Ocultar las ayudas" title="Ocultar las ayudas de todas las pantallas (se vuelven a mostrar desde Preferencias, en Parámetros)" onClick={() => void cambiarAyudas(false)}>
           <Icono nombre="cerrar" />
         </button>
       )}
@@ -74,7 +74,7 @@ export function GuiaAyuda({ titulo, children, acciones = [] }: { titulo: string;
   )
 }
 
-/** Interruptor para volver a mostrar (u ocultar) las ayudas de todas las pantallas (pie del menú lateral). */
+/** Interruptor para volver a mostrar (u ocultar) las ayudas de todas las pantallas: el renglón "Mostrar las ayudas" de Preferencias. */
 export function InterruptorAyudas() {
   const { mostrar, guardar, aviso } = useAyudas()
   if (!guardar) return null

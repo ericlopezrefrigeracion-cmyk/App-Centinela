@@ -1,6 +1,7 @@
 // Superadmin igual que los demás paneles (ESTANDARES.md D, revisión del 10/12/2026): nombres y orden del menú, la
 // tarjeta de ARCA que de verdad se dibuja en Integraciones (antes se importaba y nunca se mostraba), la Bitácora (D2)
-// y las ayudas que se ocultan todas con una X (D8). Los valores esperados se escriben a mano.
+// y las ayudas que se ocultan todas con una X (D8). Desde el 12/12/2026 el tema y las ayudas no van en el pie del menú:
+// están en Preferencias, arriba de todo en Parámetros. Los valores esperados se escriben a mano.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -19,12 +20,33 @@ describe('menú (D11): nombres y orden de los demás paneles', () => {
     const textos = [...app.matchAll(/texto: '([^']+)'/g)].map(m => m[1])
     expect(textos).toEqual(['Clientes', 'Bajas', 'Registros', 'Correo', 'Parámetros', 'Integraciones', 'Bitácora', 'Servidor'])
   })
-  it('usa el componente común y lleva en el pie el tema, las ayudas y Salir', () => {
+  it('usa el componente común y lleva en el pie solo el usuario y Salir, sin el tema ni las ayudas', () => {
     const app = fuente('App.tsx')
     expect(app).toContain("from './componentes/MenuLateral'")
-    expect(app).toContain('<SelectorTema compacto')
-    expect(app).toContain('<InterruptorAyudas />')
-    expect(app).toMatch(/Salir<\/button>/)
+    // El pie: lo que va entre `pie={` y el cierre de las propiedades del menú.
+    const pie = app.slice(app.indexOf('pie={'), app.indexOf('<main className="contenido">'))
+    expect(pie).toContain('<p className="pie-usuario">{usuario.email} · con doble factor</p>')
+    expect(pie).toMatch(/Salir<\/button>/)
+    expect(pie).not.toMatch(/SelectorTema|InterruptorAyudas|Preferencias/)
+    expect(app).not.toContain('barraMovil=')
+  })
+  it('Preferencias (el tema y las ayudas) está una sola vez: en Parámetros, arriba de todo', () => {
+    const app = fuente('App.tsx')
+    expect(app.match(/<SelectorTema /g)).toHaveLength(1)
+    expect(app.match(/<InterruptorAyudas \/>/g)).toHaveLength(1)
+    expect(app).toMatch(/seccion === 'parametros' && \(\s*<Configuracion preferencias=\{<Preferencias tema=\{<SelectorTema actual=\{tema\} alCambiar=\{[^}]+\}\)\} \/>\} ayudas=\{<InterruptorAyudas \/>\} \/>\} \/>/)
+    const parametros = fuente('paginas/Configuracion.tsx')
+    // Después de la ayuda y antes de la primera tarjeta; también mientras los parámetros cargan.
+    expect(parametros.match(/\{preferencias\}/g)).toHaveLength(2)
+    const dibujada = parametros.lastIndexOf('{preferencias}')
+    expect(dibujada).toBeGreaterThan(parametros.indexOf('</GuiaAyuda>'))
+    expect(dibujada).toBeLessThan(parametros.indexOf('<ConfigComercial '))
+    expect(parametros.indexOf('<section className="tarjeta">')).toBeGreaterThan(dibujada)
+  })
+  it('el interruptor dice "Mostrar las ayudas" y la X de una ayuda avisa dónde se vuelven a mostrar', () => {
+    const guia = fuente('componentes/GuiaAyuda.tsx')
+    expect(guia).toContain('<span>Mostrar las ayudas</span>')
+    expect(guia).toContain('se vuelven a mostrar desde Preferencias, en Parámetros')
   })
   it('el menú es oscuro en los dos temas: las variables --ml-* solo están una vez, en :root', () => {
     const css = fuente('estilos.css')

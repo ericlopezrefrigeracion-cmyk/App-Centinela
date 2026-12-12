@@ -1,13 +1,15 @@
 // Superadmin de Centinela (solo Eric): ingreso con Google Authenticator y, adentro, el menú lateral común (ESTANDARES.md
 // D11, plantillas/menu-lateral) con los nombres, el orden y el aspecto de los demás paneles: Clientes, Bajas,
-// Registros, Correo, Parámetros, Integraciones (ARCA incluida), Bitácora y Servidor (D3). Abajo del menú, como en Al
-// toque y Ticketya: el tema, las ayudas (D8), el usuario y Salir. Abajo de la pantalla, el aviso de versión nueva (D7).
+// Registros, Correo, Parámetros, Integraciones (ARCA incluida), Bitácora y Servidor (D3). Abajo del menú, solo el
+// usuario y Salir: el tema y las ayudas (D8) están en Preferencias, arriba de todo en Parámetros. Abajo de la pantalla,
+// el aviso de versión nueva (D7).
 import { useCallback, useEffect, useState } from 'react'
 import { MenuLateral } from './componentes/MenuLateral'
 import { Icono, type NombreIcono } from './componentes/iconos'
 import { TirarParaActualizar } from './componentes/TirarParaActualizar'
 import { cargarAyudas, InterruptorAyudas } from './componentes/GuiaAyuda'
 import { SelectorTema } from './componentes/SelectorTema'
+import { Preferencias } from './componentes/Preferencias'
 import { api, ErrorApi } from './lib/api'
 import { idDeRuta, rutaCanonica, seccionDeRuta, navegar, useRuta, type Seccion } from './lib/navegacion'
 import { aplicarTema, leerCopia, resolverTema } from './lib/tema'
@@ -101,9 +103,6 @@ export function App() {
         <button type="button" className="pie-salir pie-salir-icono" onClick={() => void salir()} aria-label="Salir" title="Salir"><Icono nombre="salir" /></button>
       ) : (
         <div className="pie-menu">
-          {/* Tema del panel (Claro / Auto / Oscuro), guardado en la cuenta, como en Al toque. */}
-          <SelectorTema compacto actual={tema} alCambiar={t => setUsuario({ ...usuario, tema: t })} />
-          <InterruptorAyudas />
           <p className="pie-usuario">{usuario.email} · con doble factor</p>
           <button type="button" className="pie-salir" onClick={() => void salir()}><Icono nombre="salir" /> Salir</button>
         </div>
@@ -114,7 +113,10 @@ export function App() {
         {seccion === 'bajas' && <Bajas alCambiar={cargarContadores} />}
         {seccion === 'registros' && <Registros alCambiar={cargarContadores} />}
         {seccion === 'correo' && <Casilla alCambiar={cargarContadores} />}
-        {seccion === 'parametros' && <Configuracion />}
+        {/* Preferencias (D11, G1 y D8): el tema del panel (Claro / Auto / Oscuro) y las ayudas, guardados en la cuenta. */}
+        {seccion === 'parametros' && (
+          <Configuracion preferencias={<Preferencias tema={<SelectorTema actual={tema} alCambiar={t => setUsuario({ ...usuario, tema: t })} />} ayudas={<InterruptorAyudas />} />} />
+        )}
         {seccion === 'integraciones' && <Integraciones />}
         {seccion === 'bitacora' && <Bitacora />}
         {seccion === 'servidor' && <Servidor />}

@@ -4,6 +4,13 @@ Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026
 TypeScript el 2026-11-19.
 
 
+## Preferencias: el tema y las ayudas salen del menú (12/12/2026, pedido de Eric, ESTANDARES D11, G1 y D8)
+
+- Ocupaban mucho lugar en el pie del menú lateral del superadmin. El pie lleva ahora solo el email "· con doble factor" y Salir. Los dos controles están en un bloque común, **Preferencias** (`sitio/src/componentes/Preferencias.tsx` y `preferencias.css`, copia de `Proyectos/plantillas/menu-lateral/`; variables `--pref-*` en `sitio/src/estilos.css`): un renglón "Tema" (Claro / Auto / Oscuro) y otro "Mostrar las ayudas".
+- **Dónde**: arriba de todo en **Parámetros** (`App.tsx` lo arma y se lo pasa a `paginas/Configuracion.tsx`; se ve también mientras los parámetros cargan o si no se pudieron traer). El panel lo usa solo el superadmin, que siempre ve Parámetros. La app de la raíz no cambió (su tema sigue en Perfil, guardado en el dispositivo).
+- Se guardan igual que antes (`PUT /api/auth/tema` y `/api/auth/ayudas`). `SelectorTema` perdió `compacto` y el interruptor pasó de los colores de la barra oscura a los de las tarjetas. La X de una ayuda avisa que se vuelven a mostrar desde Preferencias.
+- Tests: `sitio/test/Preferencias.test.tsx` (el bloque y la **huella** de los cinco archivos de la plantilla del menú) y `sitio/test/estandarPanel.test.tsx` (el pie sin esos controles y Preferencias una sola vez, en Parámetros).
+
 ## Superadmin igual a los demás paneles y ARCA a la vista (10/12/2026)
 
 Dos reclamos de Eric: "el panel superadmin no quedó igual que en los demás proyectos" y "no encuentro dónde cargar el
