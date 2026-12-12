@@ -13,6 +13,7 @@ import { filas, una } from './db'
 import { ahora, desdeAhora, instanteDeISO, msEntre } from './fecha'
 import { detectarCodigo } from './codigosVerificacion'
 import { leerParametro } from './parametros'
+import { avisar } from './novedades'
 
 const MAXIMO_TEXTO = 100_000
 
@@ -137,6 +138,8 @@ export async function guardarRecibido(ctx: Contexto, e: EventoRecibido, creadoEn
       hallado?.codigo ?? null, hallado?.servicio ?? null, creadoEn ?? null],
   )
   const nuevo = (r.rowCount ?? 0) > 0
+  // El Correo abierto y su contador se enteran al instante (por el webhook o por la sincronización).
+  if (nuevo) avisar('correo')
   const reciente = !creadoEn || msEntre(creadoEn, ahora()) < MINUTOS_AVISO_CODIGO * 60_000
   if (nuevo && hallado && config.avisar && reciente) await avisarCodigo(ctx, casilla, hallado.servicio, hallado.codigo)
   return { nuevo }

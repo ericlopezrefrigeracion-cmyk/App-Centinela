@@ -2,6 +2,7 @@
 // Nunca se guardan secretos en el detalle: solo qué cambió.
 import type { Consultor, Db } from './db'
 import { isoDeInstante } from './fecha'
+import { avisar } from './novedades'
 
 export interface EventoBitacora {
   usuarioId?: string | null
@@ -17,6 +18,8 @@ export async function registrarBitacora(db: Consultor, e: EventoBitacora): Promi
     'INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip) VALUES ($1, $2, $3, $4, $5, $6)',
     [e.usuarioId ?? null, e.accion, e.entidad ?? null, e.entidadId ?? null, e.detalle === undefined ? null : JSON.stringify(e.detalle), e.ip ?? null],
   )
+  // La Bitácora abierta se entera al instante (ESTANDARES D12).
+  avisar('bitacora')
 }
 
 /** Retención por defecto (2 años) y el piso y el techo que pone la base (migración 013). */

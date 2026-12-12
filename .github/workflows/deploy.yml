@@ -250,6 +250,9 @@ jobs:
           # Pestaña Servidor del superadmin (D3): existe y sin sesión no se ve.
           CODIGO=$(curl -s -o /dev/null -w '%{http_code}' $B/api/admin/servidor)
           [ "$CODIGO" = "401" ] || { echo "✗ /api/admin/servidor respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
+          # Canal de novedades del superadmin (D12): el stream está publicado y sin sesión no abre.
+          CODIGO=$(curl -s -m 15 -o /dev/null -w '%{http_code}' $B/api/novedades)
+          [ "$CODIGO" = "401" ] || { echo "✗ /api/novedades respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
           # Landing pública: indexable, con su versión nueva y sin noindex
           LJS=$(grep -o 'recursos/martin-[^"]*\.js' dist/martin/index.html)
           curl -fsS $B/martin | grep -q "$LJS" || { echo "✗ /martin no sirve la versión nueva"; exit 1; }

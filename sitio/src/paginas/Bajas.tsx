@@ -24,7 +24,7 @@ export function Bajas({ alCambiar }: { alCambiar: () => void }) {
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const cargar = useCallback(async () => { setLista((await api<{ bajas: Baja[] }>('/admin/bajas')).bajas) }, [])
-  const act = useActualizacion(cargar)
+  const act = useActualizacion(cargar, 60_000, ['bajas'])
 
   async function reintentar(b: Baja) {
     setOcupado(true); setMensaje(null)

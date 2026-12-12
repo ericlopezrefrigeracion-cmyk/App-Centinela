@@ -4,6 +4,19 @@ Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026
 TypeScript el 2026-11-19.
 
 
+## Canal de novedades y formularios que no se pisan (12/12/2026, pedido de Eric, ESTANDARES D12 y D13)
+
+El superadmin deja de preguntar cada minuto: **la API avisa qué cambió** y cada pantalla vuelve a pedir lo suyo. (El 66 % de los pedidos de la API eran el superadmin sondeando; el hook además no pausaba con la pestaña oculta.)
+
+- **Qué viaja**: solo el nombre del tema (`registros`, `correo`, `clientes`, `bajas`, `integraciones`, `parametros`, `bitacora`). Nunca datos.
+- **API**: `GET /api/novedades` (Server-Sent Events; `servidor/src/lib/novedadesServidor.ts`, copia de `Proyectos/plantillas/novedades/servidor/` con su huella en el test) con la misma sesión del panel (la cookie de acceso, que el navegador manda sola a `/api`); sin sesión, 401. El stream vuelve a mirar que la cuenta siga activa y **vive como mucho lo que le queda a la cookie de acceso** (15 min): una sesión revocada deja de escuchar en la próxima renovación. `GET /api/novedades/sesion` es lo que el panel pide antes de cada conexión (su cliente de la API renueva la sesión si venció; EventSource no puede). Latido cada 20 s, tope de 5 conexiones por usuario, `novedades.cerrar()` en el apagado, y la pestaña Servidor no lo cuenta como pedido.
+- **Emisión central** (`servidor/src/lib/novedades.ts`): `avisarMutaciones`, antes de las rutas de `/api`, avisa el tema de toda mutación de `/api/admin` y `/api/cliente` que sale bien (`temasDeRuta`; una sección nueva avisa sola su nombre); `registrarBitacora` avisa `bitacora`. A mano: el email recibido (`guardarRecibido`, por webhook o por la sincronización), el registro de la landing y los avisos de Mercado Pago. Lo que cambian las tareas comerciales (cada 10 min) no avisa: lo cubre el respaldo de 5 minutos.
+- **nginx**: `location = /api/novedades` con `proxy_buffering off`, `proxy_read_timeout 75s` y sin gzip. El deploy verifica que sin sesión dé 401.
+- **Panel** (`sitio/`): `lib/novedades.ts` (copia de la plantilla, con huella). `useActualizacion(cargar, cadaMs, temas)` usa la regla común: con el canal conectado no hay reloj corto (respaldo cada 5 min, al reconectar y al volver a la pestaña); si el canal no conecta, vuelve solo al sondeo de cada minuto; **con la pestaña oculta no pide nada** (antes seguía pidiendo) y dos cargas no se pisan. Los contadores del menú (`App.tsx`) pasan por la misma regla. La pestaña Servidor sigue con su minuto.
+- **Formularios (D13)**: `sitio/src/lib/formularioSinPisar.ts` (copia de la plantilla). El panel no tenía ningún formulario que se rearmara con cada actualización (los de la ficha y de Parámetros se arman una vez); queda el guardián `sitio/test/guardianFormularios.test.ts`, que falla si aparece `useEffect(() => setForm(datos), [datos])`, y la carga saltea las actualizaciones automáticas mientras haya un `useFormulario` con cambios.
+- **App de la raíz** (la de Telemet): solo `AvisoSuscripcion` (lo propio de Eric) dejó de pedir con la pestaña oculta. Equipos ya pausaba.
+- Tests: `servidor/test/novedades.test.ts` (sin sesión, vencida, de otro propósito, con firma inválida o de una cuenta desactivada: 401; el stream no vive más que la sesión; qué tema avisa cada ruta) y `novedadesServidor.test.ts`; en `sitio/test/`, `novedades.test.ts`, `formularioSinPisar.test.tsx` y `guardianFormularios.test.ts`.
+
 ## Preferencias: el tema y las ayudas salen del menú (12/12/2026, pedido de Eric, ESTANDARES D11, G1 y D8)
 
 - Ocupaban mucho lugar en el pie del menú lateral del superadmin. El pie lleva ahora solo el email "· con doble factor" y Salir. Los dos controles están en un bloque común, **Preferencias** (`sitio/src/componentes/Preferencias.tsx` y `preferencias.css`, copia de `Proyectos/plantillas/menu-lateral/`; variables `--pref-*` en `sitio/src/estilos.css`): un renglón "Tema" (Claro / Auto / Oscuro) y otro "Mostrar las ayudas".

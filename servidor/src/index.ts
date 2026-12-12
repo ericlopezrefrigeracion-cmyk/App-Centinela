@@ -17,6 +17,7 @@ import { mantenerCasilla } from './lib/conexionCasilla'
 import { latidoMedicion, limpiarMedicion, procesarMedicion } from './lib/medicion'
 import { leerParametro, remitenteDe } from './lib/parametros'
 import { barridoDiarioMP, tareasComerciales } from './comercial/tareas'
+import { novedades } from './lib/novedades'
 
 const config = leerConfig()
 const log = pino({
@@ -77,6 +78,8 @@ cada('Limpieza diaria', 24 * 60, async () => {
 
 async function apagar(senal: string) {
   log.info({ senal }, 'Apagando API')
+  // Los streams de novedades no terminan solos: se cortan acá (el panel reconecta a la API nueva).
+  novedades.cerrar()
   servidor.close()
   await db.end().catch(() => {})
   process.exit(0)

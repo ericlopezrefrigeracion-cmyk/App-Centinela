@@ -11,6 +11,8 @@ import { cargarAyudas, InterruptorAyudas } from './componentes/GuiaAyuda'
 import { SelectorTema } from './componentes/SelectorTema'
 import { Preferencias } from './componentes/Preferencias'
 import { api, ErrorApi } from './lib/api'
+import { hayFormularioSucio } from './lib/formularioSinPisar'
+import { novedades, recargaAutomatica, transporteSSE } from './lib/novedades'
 import { idDeRuta, rutaCanonica, seccionDeRuta, navegar, useRuta, type Seccion } from './lib/navegacion'
 import { aplicarTema, leerCopia, resolverTema } from './lib/tema'
 import { Ingresar, Restablecer } from './paginas/Ingresar'
@@ -36,6 +38,9 @@ export const MENU: { id: Seccion; texto: string; icono: NombreIcono }[] = [
   { id: 'bitacora', texto: 'Bitácora', icono: 'lista' },
   { id: 'servidor', texto: 'Servidor', icono: 'servidor' },
 ]
+
+/** Los temas que mueven los contadores del menú (Registros, Correo, Clientes y Bajas). */
+const TEMAS_CONTADORES = ['registros', 'correo', 'clientes', 'bajas']
 
 // La preferencia de las ayudas se guarda en la cuenta (D8); estable, fuera del componente.
 const guardarAyudas = (mostrar: boolean) => api('/auth/ayudas', { metodo: 'PUT', cuerpo: { mostrar } })
@@ -70,12 +75,20 @@ export function App() {
   }, [ruta])
   useEffect(() => { void cargarUsuario() }, [cargarUsuario])
   useEffect(() => { cargarAyudas(usuario?.mostrarAyudas !== false, usuario ? guardarAyudas : null) }, [usuario])
+  // Canal de novedades (ESTANDARES D12): con la sesión iniciada, la API avisa qué tema cambió. Antes de cada conexión
+  // se confirma la sesión con el cliente de la API (que la renueva si venció).
+  const haySesion = !!usuario
   useEffect(() => {
-    if (!usuario) return
+    if (!haySesion) return
+    return novedades.iniciar(transporteSSE({ url: '/api/novedades', preparar: () => api('/novedades/sesion') }), document)
+  }, [haySesion])
+  // Los contadores del menú: al entrar, al cambiar de sección y, con la regla común, apenas la API avisa que cambió
+  // algo de lo que cuentan; cada minuto solo si el canal no conecta, y nada con la pestaña oculta.
+  useEffect(() => {
+    if (!haySesion) return
     cargarContadores()
-    const t = setInterval(cargarContadores, 60_000)
-    return () => clearInterval(t)
-  }, [usuario, cargarContadores, ruta])
+    return recargaAutomatica({ temas: TEMAS_CONTADORES, cadaMs: 60_000, doc: document, sucio: hayFormularioSucio, recargar: cargarContadores })
+  }, [haySesion, cargarContadores, ruta])
 
   const seccion = seccionDeRuta(ruta)
   if (seccion === 'restablecer') return <Restablecer />

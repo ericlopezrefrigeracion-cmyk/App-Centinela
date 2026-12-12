@@ -7,6 +7,7 @@ import { guardarRecibido, verificarWebhookResend } from '../lib/casilla'
 import { leerSecreto, SECRETOS } from '../lib/parametros'
 import { ErrorMP, firmaWebhookValida } from '../comercial/mercadopago'
 import { aplicarEventoMP } from '../comercial/pedidos'
+import { avisar } from '../lib/novedades'
 
 export function rutasWebhooks(ctx: Contexto): Router {
   const r = Router()
@@ -42,6 +43,8 @@ export function rutasWebhooks(ctx: Contexto): Router {
       return void res.status(500).end() // Mercado Pago lo reintenta
     }
     ctx.integraciones.ok('mercadopago')
+    // Un pago, una renovación o una cancelación cambian lo que se ve en Clientes y en Bajas.
+    avisar('clientes', 'bajas')
     res.status(200).json({ ok: true })
   })
   return r

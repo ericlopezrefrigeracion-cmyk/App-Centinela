@@ -47,7 +47,7 @@ function Lista() {
     const [l, met] = await Promise.all([api<{ clientes: FilaCliente[] }>(`/admin/clientes?filtro=${filtro}`), api<Metricas>('/admin/comercial/metricas')])
     setLista(l.clientes); setM(met)
   }, [filtro])
-  const act = useActualizacion(cargar)
+  const act = useActualizacion(cargar, 60_000, ['clientes'])
   const q = buscar.trim().toLowerCase()
   const vistos = q ? lista.filter(c => `${c.mail} ${c.nombre ?? ''} ${c.telefono ?? ''}`.toLowerCase().includes(q)) : lista
 
@@ -153,7 +153,7 @@ function Ficha({ id, alCambiar }: { id: string; alCambiar: () => void }) {
   const [ocupado, setOcupado] = useState(false)
   const [editando, setEditando] = useState(false)
   const cargar = useCallback(async () => { setD(await api<FichaDatos>(`/admin/clientes/${id}`)) }, [id])
-  const act = useActualizacion(cargar)
+  const act = useActualizacion(cargar, 60_000, ['clientes'])
 
   async function hacer(ruta: string, metodo: string, cuerpo: unknown, exito: string, confirmar?: string): Promise<boolean> {
     if (ocupado || (confirmar && !window.confirm(confirmar))) return false

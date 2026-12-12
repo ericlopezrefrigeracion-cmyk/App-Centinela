@@ -80,7 +80,8 @@ export function crearContadorPeticiones() {
   let rutas = new Map<string, MinutoRuta>()
   let ultimoMinuto: MinutoPeticiones = { peticiones: 0, errores: 0, latenciaP95Ms: null }
   const contar: RequestHandler = (req, res, next) => {
-    if (req.path === '/api/salud') { next(); return }
+    // Sin el chequeo de salud ni el stream de novedades (un pedido que dura minutos por diseño: falsearía la latencia).
+    if (req.path === '/api/salud' || (req.method === 'GET' && req.path === '/api/novedades')) { next(); return }
     const inicio = performance.now()
     const rutaDe = anotarRuta(req)
     res.on('finish', () => {

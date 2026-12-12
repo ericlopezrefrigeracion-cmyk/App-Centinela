@@ -20,7 +20,7 @@ export function Registros({ alCambiar }: { alCambiar: () => void }) {
   const [editando, setEditando] = useState<Registro | null>(null)
   const [error, setError] = useState('')
   const cargar = useCallback(async () => { setLista((await api<{ registros: Registro[] }>(`/admin/registros?filtro=${filtro}`)).registros) }, [filtro])
-  const act = useActualizacion(cargar)
+  const act = useActualizacion(cargar, 60_000, ['registros'])
 
   async function guardar(r: Registro, cambios: { notas?: string | null; atendido?: boolean; prueba?: boolean }) {
     setError('')

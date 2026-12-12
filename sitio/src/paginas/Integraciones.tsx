@@ -36,7 +36,7 @@ export function Integraciones() {
   // Un pedido a la vez: los botones quedan deshabilitados mientras hay uno en curso.
   const [ocupado, setOcupado] = useState(false)
   const cargar = useCallback(async () => { setD(await api<Datos>('/admin/integraciones')) }, [])
-  const act = useActualizacion(cargar)
+  const act = useActualizacion(cargar, 60_000, ['integraciones'])
 
   async function hacer(ruta: string, metodo: string, cuerpo: unknown, exito: string): Promise<boolean> {
     if (ocupado) return false

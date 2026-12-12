@@ -28,7 +28,7 @@ export function Casilla({ alCambiar }: { alCambiar: () => void }) {
     const q = new URLSearchParams({ ...(direccion ? { direccion } : {}), ...(archivados ? { archivados: '1' } : {}) })
     setBandeja(await api<Bandeja>(`/admin/casilla?${q}`))
   }, [direccion, archivados])
-  const act = useActualizacion(cargar)
+  const act = useActualizacion(cargar, 60_000, ['correo'])
 
   async function abrir(id: string) {
     setError(''); setEscribiendo(false); setAbiertaId(id)

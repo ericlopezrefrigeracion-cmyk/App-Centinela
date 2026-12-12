@@ -34,8 +34,11 @@ export function AvisoSuscripcion() {
     if (ES_DEMO) return;
     const cargar = () => { void pedir('/acceso').then((x) => (x.ok ? x.json() : null)).then((d: Resumen | null) => setR(d)).catch(() => {}); };
     cargar();
-    const t = setInterval(cargar, 5 * 60_000);
-    return () => clearInterval(t);
+    // Con la pestaña oculta no se pide nada; al volver, enseguida (ESTANDARES D12).
+    const t = setInterval(() => { if (document.visibilityState !== 'hidden') cargar(); }, 5 * 60_000);
+    const alVolver = () => { if (document.visibilityState === 'visible') cargar(); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', alVolver); };
   }, []);
 
   if (!r) return null;

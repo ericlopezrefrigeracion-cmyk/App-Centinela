@@ -49,7 +49,7 @@ export function Bitacora() {
   const cargar = useCallback(async () => {
     try { setDatos(await api<Respuesta>(consultaBitacora(aplicados))); setError(null) } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo cargar'); throw e }
   }, [aplicados])
-  const act = useActualizacion(cargar)
+  const act = useActualizacion(cargar, 60_000, ['bitacora'])
   const aplicar = (f: Filtros) => { setAplicados(f); setMas([]); setSiguiente(undefined) }
   const filas = [...(datos?.filas ?? []), ...mas]
   const proxima = siguiente === undefined ? datos?.siguiente ?? null : siguiente

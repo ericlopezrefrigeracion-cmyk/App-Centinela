@@ -23,6 +23,8 @@ import { crearRedesCentinela } from './lib/redesLanding'
 import { crearContadorPeticiones, crearRegistroTareas } from './lib/monitor'
 import { rutasAdminServidor } from './rutas/adminServidor'
 import { ahora, isoDeInstante } from './lib/fecha'
+import { avisarMutaciones } from './lib/novedades'
+import { rutasNovedades } from './rutas/novedades'
 
 export function crearApp(deps: Deps) {
   const integraciones = crearUsosIntegraciones()
@@ -66,7 +68,11 @@ export function crearApp(deps: Deps) {
   // Pedidos y tiempos de cada endpoint para la pestaña Servidor (sin el chequeo de salud).
   app.use(ctx.peticiones.contar)
 
+  // Canal de novedades (ESTANDARES D12): toda mutación que sale bien avisa su tema al panel abierto.
+  app.use('/api', avisarMutaciones)
+
   const api = express.Router()
+  api.use('/novedades', rutasNovedades(ctx))
   api.use('/', rutasPublicas(ctx))
   api.use('/webhooks', rutasWebhooks(ctx))
   api.use('/auth', rutasAuth(ctx))

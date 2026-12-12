@@ -15,6 +15,7 @@ import { leerParametro } from '../lib/parametros'
 import { aplicarRedes } from '../lib/redesLanding'
 import { llmsTxtSeguro, TIPO_LLMS_TXT } from '../lib/legibleIa'
 import { datosLlms, leerPublicado, minimoLlms } from '../lib/legibleCentinela'
+import { avisar } from '../lib/novedades'
 
 export function rutasPublicas(ctx: Contexto): Router {
   const r = Router()
@@ -52,11 +53,14 @@ export function rutasPublicas(ctx: Contexto): Router {
 
   r.post('/registro', limite, async (req, res) => {
     await guardarRegistro(ctx, req.body, req.headers.cookie)
+    avisar('registros')
     res.json({ ok: true })
   })
 
   r.post('/registro/confirmar', limite, async (req, res) => {
-    res.json(await confirmarRegistro(ctx, req.body))
+    const r = await confirmarRegistro(ctx, req.body)
+    avisar('registros')
+    res.json(r)
   })
 
   // La landing tal cual se publicó (SITIO_DIR/<slug>/index.html, la misma dist/ que sirve Nginx). Si la dirección trae
