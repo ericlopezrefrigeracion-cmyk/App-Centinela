@@ -132,8 +132,8 @@ export async function vigencias(ctx: Contexto, c: FilaCliente, equiposPedidos: {
   const ids = [...new Set(equipos.map(e => idEquipo(e.id)))]
   const claves = [...new Set([...ids, ...equipos.flatMap(e => e.codigo ? [idEquipo(e.codigo)] : [])])]
   const [licencias, cambios] = await Promise.all([
-    ids.length ? filas<{ id: string; serie: string | null; telemet_equipo_id: string | null; pedido_id: string; estado: string; sin_envio: boolean }>(ctx.db,
-      `SELECT l.id, l.serie, l.telemet_equipo_id, l.pedido_id, p.estado, p.sin_envio FROM licencias l JOIN pedidos p ON p.id = l.pedido_id
+    ids.length ? filas<{ id: string; cliente_id: string; serie: string | null; telemet_equipo_id: string | null; pedido_id: string; estado: string; sin_envio: boolean }>(ctx.db,
+      `SELECT l.id, l.cliente_id, l.serie, l.telemet_equipo_id, l.pedido_id, p.estado, p.sin_envio FROM licencias l JOIN pedidos p ON p.id = l.pedido_id
        WHERE l.estado <> 'baja' AND (upper(l.serie) = ANY($1::text[]) OR upper(l.telemet_equipo_id) = ANY($1::text[]))`, [claves]) : Promise.resolve([]),
     filas<{ estado: 'activo' | 'suspendido'; creado_en: Date }>(ctx.db, 'SELECT estado, creado_en FROM cambios_telemet WHERE cliente_id = $1 ORDER BY creado_en', [c.id]),
   ])
@@ -148,8 +148,10 @@ export async function vigencias(ctx: Contexto, c: FilaCliente, equiposPedidos: {
     const id = idEquipo(e.id)
     const l = licencias.find(x => (x.telemet_equipo_id && idEquipo(x.telemet_equipo_id) === id) || esDeEquipo(x.serie, e))
     // Emparejada por el código de la etiqueta: se anota el id de Telemet, así la encuentran también los avisos (que solo
-    // traen el id) aunque la cuenta no se haya vuelto a mirar. Si falla, no corta la lectura: se anota la próxima vez.
-    if (l && !l.telemet_equipo_id && l.serie && idEquipo(l.serie) !== id) {
+    // traen el id) aunque la cuenta no se haya vuelto a mirar. Solo si la licencia es de este cliente (un código mal
+    // cargado no ancla la licencia de otro al equipo equivocado; si Eric corrige la serie, el id se borra y se vuelve a
+    // anotar). Si falla, no corta la lectura: se anota la próxima vez.
+    if (l && !l.telemet_equipo_id && l.cliente_id === c.id && l.serie && idEquipo(l.serie) !== id) {
       l.telemet_equipo_id = e.id
       await ctx.db.query('UPDATE licencias SET telemet_equipo_id = $2 WHERE id = $1 AND telemet_equipo_id IS NULL', [l.id, e.id])
         .catch(err => ctx.log.warn({ err, licencia: l.id }, 'No se pudo anotar el id de Telemet en la licencia'))

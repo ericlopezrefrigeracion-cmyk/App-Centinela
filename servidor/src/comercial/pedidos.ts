@@ -357,7 +357,10 @@ export async function despachar(ctx: Contexto, pedidoId: string, d: z.infer<type
       const otra = await una<{ id: string }>(tx, "SELECT id FROM licencias WHERE serie = $1 AND id <> $2 AND estado <> 'baja'", [s.serie, s.licenciaId])
       if (otra) throw new AppError(409, `La serie ${s.serie} ya está en otra licencia.`)
       const r = await tx.query(
-        "UPDATE licencias SET serie = $3, estado = CASE WHEN estado = 'por_despachar' THEN 'despachada' ELSE estado END WHERE id = $1 AND pedido_id = $2 AND estado <> 'baja'",
+        // Otra serie: el id de Telemet anotado era del equipo anterior (se vuelve a anotar al verse el nuevo).
+        `UPDATE licencias SET serie = $3, estado = CASE WHEN estado = 'por_despachar' THEN 'despachada' ELSE estado END,
+           telemet_equipo_id = CASE WHEN serie IS DISTINCT FROM $3 THEN NULL ELSE telemet_equipo_id END
+         WHERE id = $1 AND pedido_id = $2 AND estado <> 'baja'`,
         [s.licenciaId, p.id, s.serie])
       if (!r.rowCount) throw new AppError(404, 'Esa licencia no es de este pedido.')
     }

@@ -730,7 +730,8 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   empareja por el código, se anota el UUID en `licencias.telemet_equipo_id`: así los avisos, que solo traen el UUID,
   la encuentran sin esperar a que se refresque la cuenta. Lo mismo en "equipos para suscribir sin envío" (un equipo
   despachado ya no se ofrece pagar otra vez), en los nombres de los avisos de corte y en el resumen de acceso. Sin
-  migración.
+  migración. El UUID solo se anota si la licencia es del cliente que mira (un código mal cargado no ancla la licencia
+  de otro), y se borra cuando Eric cambia la serie (al editar la licencia o el despacho).
 
 ## Pendientes conocidos
 

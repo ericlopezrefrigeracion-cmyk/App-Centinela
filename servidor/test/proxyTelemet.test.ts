@@ -8,7 +8,7 @@ import pino from 'pino'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { crearArnes, type Arnes } from './arnes'
-import { equiposParaSuscribir, nombresDeEquipos } from '../src/comercial/pedidos'
+import { despachar, equiposParaSuscribir, nombresDeEquipos } from '../src/comercial/pedidos'
 
 const TOKEN = 'token-del-cliente-NO-DEBE-QUEDAR-EN-LOGS-123'
 const DIA = 24 * 3600_000
@@ -166,5 +166,34 @@ describe('lo comercial también reconoce al despachado por el código de la etiq
     expect(await equiposParaSuscribir(a.ctx, { id: c, equipos_telemet: vistos })).toEqual([{ id: 'E-5', nombre: 'Freezer chico' }])
     const p = (await a.db.query("SELECT pedido_id AS id FROM licencias WHERE serie = '00B20198'")).rows[0]
     expect(await nombresDeEquipos(a.ctx, { id: p.id, cantidad: 1 }, { equipos_telemet: vistos })).toBe('Cámara nueva (00B20198)')
+  })
+})
+
+describe('el id de Telemet anotado en la licencia nunca queda pegado a un equipo equivocado', () => {
+  const licenciaD4 = async () => (await a.db.query("SELECT id, pedido_id, cliente_id, telemet_equipo_id FROM licencias WHERE codigo = 'CODD4'")).rows[0]
+  const verD4 = async () => (await como('get', '/app/equipos').expect(200)).body.find((x: { equipo: { id: string } }) => x.equipo.id === 'D-4').suscripcion
+
+  it('con la licencia de otro cliente (cajas cruzadas) se ve como siempre, pero no se anota el id', async () => {
+    const l = await licenciaD4()
+    const otro = (await a.db.query("INSERT INTO clientes (mail, origen, origen_motivo) VALUES ('otro@prueba.com', 'nuevo', 'prueba') RETURNING id")).rows[0].id
+    await a.db.query('UPDATE licencias SET cliente_id = $2, telemet_equipo_id = NULL WHERE id = $1', [l.id, otro])
+    expect(await verD4()).toEqual({ vigente: true, motivo: 'pagado' })
+    expect((await licenciaD4()).telemet_equipo_id).toBeNull()
+    await a.db.query('UPDATE licencias SET cliente_id = $2 WHERE id = $1', [l.id, l.cliente_id])
+  })
+
+  it('si Eric corrige la serie, el id anotado se borra y el equipo deja de emparejar con esa licencia', async () => {
+    expect(await verD4()).toEqual({ vigente: true, motivo: 'pagado' })
+    const l = await licenciaD4()
+    expect(l.telemet_equipo_id).toBe('D-4')
+    const eric = (await a.db.query('SELECT id FROM usuarios LIMIT 1')).rows[0].id
+    const corregir = (serie: string) => despachar(a.ctx, l.pedido_id, { empresa: 'Andreani', seguimiento: 'SEG-123', series: [{ licenciaId: l.id, serie }] }, { usuarioId: eric, ip: null })
+    await corregir('00B20199')
+    expect((await licenciaD4()).telemet_equipo_id).toBeNull()
+    expect(await verD4()).toEqual({ vigente: false, motivo: 'sin_suscripcion' })
+    // Vuelta a la serie buena: empareja otra vez y se vuelve a anotar.
+    await corregir('00B20198')
+    expect(await verD4()).toEqual({ vigente: true, motivo: 'pagado' })
+    expect((await licenciaD4()).telemet_equipo_id).toBe('D-4')
   })
 })
