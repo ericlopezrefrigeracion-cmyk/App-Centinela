@@ -84,7 +84,7 @@ function leyenda(minima?: number | null, maxima?: number | null, hayCortes = fal
     ${item('#4e9a12', 'Temperatura registrada')}
     ${minima != null ? item('#d98a00', `Mínima permitida (${formatNumero(minima)} °C)`, true) : ''}
     ${maxima != null ? item('#c62828', `Máxima permitida (${formatNumero(maxima)} °C)`, true) : ''}
-    ${hayCortes ? item('#8a96a3', 'Sin datos (desconectado)', true) : ''}
+    ${hayCortes ? item('#8a96a3', 'Sin lecturas (desconectado o sensor)', true) : ''}
   </div>`;
 }
 

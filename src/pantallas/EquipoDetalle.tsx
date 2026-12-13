@@ -12,7 +12,7 @@ import { alertaService, datosService, equipoService } from '../lib/servicios';
 import { C, FontSizes, FontWeights, FUENTE, Radius, Spacing } from '../lib/tema';
 
 // ─── Gráfico de temperatura de la pantalla (no el del PDF) ───
-// Los períodos desconectados se dibujan con una línea punteada gris.
+// Los períodos sin lecturas (desconectado o sensor) se dibujan con una línea punteada gris.
 const G_H = 200;
 const G_PAD_L = 40; // espacio para las etiquetas del eje Y
 const G_PAD_R = 22; // margen derecho: la última hora queda centrada en su marca sin cortarse
@@ -183,7 +183,7 @@ export default function EquipoDetalle({ id }: { id: string }) {
               <ItemLeyenda color={C.graficoLinea}>Temperatura</ItemLeyenda>
               <ItemLeyenda color={C.ambarPunto} punteada>{`Mín: ${formatNumero(equipo?.minima)} °C`}</ItemLeyenda>
               <ItemLeyenda color={C.rojoPunto} punteada>{`Máx: ${formatNumero(equipo?.maxima)} °C`}</ItemLeyenda>
-              {hayGap && <ItemLeyenda color={C.graficoCorte} punteada>Desconectado</ItemLeyenda>}
+              {hayGap && <ItemLeyenda color={C.graficoCorte} punteada>Sin lecturas</ItemLeyenda>}
             </div>
           </div>
         ) : (
