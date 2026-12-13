@@ -739,6 +739,11 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   "Sensor sin lectura · revisá la sonda" en la tarjeta y, con desde cuándo, en el detalle (`avisoSensor` en
   `src/lib/equipos.ts`). Las alertas nuevas tienen nombre e ícono propios (`infoTipo`) y color en el PDF. Sin esos
   campos (servidor anterior) todo queda como antes.
+- **2026-12-13 — Desconectado: sin la temperatura vieja y "Sin señal"**: con el equipo
+  desconectado la tarjeta mostraba la última temperatura como si fuera actual y la señal del último dato. Ahora la
+  temperatura queda "—" (sin barra de rango) y la señal dice "Sin señal", con el ícono de WiFi tachado (`wifiApagado`)
+  en gris (`temperaturaVisible` y `senal: 'sinSenal'` en `src/lib/equipos.ts`). Con la sonda caída ("Sin lectura") no
+  cambia: último valor en gris y la señal real, porque el equipo sigue en línea.
 
 ## Pendientes conocidos
 

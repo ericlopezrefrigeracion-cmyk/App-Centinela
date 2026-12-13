@@ -4,7 +4,8 @@ import { C } from './tema';
 
 // sinLectura: el equipo está en línea pero la sonda no mide (falla del sensor confirmada por Telemet).
 export type EstadoEquipo = 'normal' | 'atencion' | 'critico' | 'sinLectura' | 'desconectado';
-export type NivelSenal = 'buena' | 'normal' | 'baja';
+// sinSenal: el equipo está desconectado; la señal del último dato ya no dice nada.
+export type NivelSenal = 'buena' | 'normal' | 'baja' | 'sinSenal';
 
 /** Un ítem de GET /app/equipos tal como lo manda la API. */
 export interface ItemEquipoApi {
@@ -91,7 +92,18 @@ export function avisoSensor(
 }
 
 export function prepararEquipos(equipos: EquipoApi[], ahora: number = Date.now()): Equipo[] {
-  return equipos.map((e) => ({ ...e, senal: nivelSenal(e.rssi), estado: estadoEquipo(e as any, ahora) }));
+  return equipos.map((e) => {
+    const estado = estadoEquipo(e as any, ahora);
+    return { ...e, estado, senal: estado === 'desconectado' ? 'sinSenal' : nivelSenal(e.rssi) };
+  });
+}
+
+/**
+ * Temperatura que se muestra: desconectado no muestra la última medida (ya no es actual) y queda "—". Con la sonda
+ * caída (sin lectura) se muestra el último valor, en gris.
+ */
+export function temperaturaVisible(e: { estado: EstadoEquipo; temperatura: number | null }): number | null {
+  return e.estado === 'desconectado' ? null : e.temperatura;
 }
 
 /** Colores de cada estado: texto, punto/barra y fondo suave (variables del tema). */
@@ -117,12 +129,13 @@ export function labelEstado(estado: EstadoEquipo): string {
   return mapa[estado] ?? 'Sin datos';
 }
 
-/** Texto, color y cantidad de arcos encendidos del ícono WiFi. */
-export function infoSenal(senal: NivelSenal): { texto: string; color: string; nivel: 1 | 2 | 3 } {
+/** Texto, color y cantidad de arcos encendidos del ícono WiFi (0: sin señal, va el ícono tachado). */
+export function infoSenal(senal: NivelSenal): { texto: string; color: string; nivel: 0 | 1 | 2 | 3 } {
   const mapa = {
     buena: { texto: 'Señal buena', color: C.verde, nivel: 3 as const },
     normal: { texto: 'Señal normal', color: C.ambar, nivel: 2 as const },
     baja: { texto: 'Señal baja', color: C.rojo, nivel: 1 as const },
+    sinSenal: { texto: 'Sin señal', color: C.gris, nivel: 0 as const },
   };
   return mapa[senal] ?? mapa.baja;
 }

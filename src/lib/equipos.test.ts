@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mapearAlertas, equiposConAlertasSinVer, listaDeAlertas } from './alertas';
 import {
-  avisoSensor, estadoEquipo, labelEstado, mapearEquipos, nivelSenal, ordenarPorUrgencia, prepararEquipos, mismoId, resumenEstados,
+  avisoSensor, estadoEquipo, infoSenal, labelEstado, mapearEquipos, nivelSenal, ordenarPorUrgencia, prepararEquipos, mismoId, resumenEstados,
+  temperaturaVisible,
 } from './equipos';
 
 const AHORA = new Date('2026-11-19T15:00:00-03:00').getTime();
@@ -48,6 +49,33 @@ describe('estado del equipo', () => {
   it('etiquetas con tilde y mayúscula solo al inicio', () => {
     expect(['normal', 'atencion', 'critico', 'desconectado'].map((x) => labelEstado(x as any)))
       .toEqual(['Normal', 'Atención', 'Crítico', 'Desconectado']);
+  });
+});
+
+describe('equipo desconectado: sin temperatura vieja y sin señal', () => {
+  const base = { id: 'A', nombre: 'Cámara', rol: 'propietario', temperatura: 4.5, rssi: -50, minima: 2, maxima: 8, setpoint: 5, retardo: 15, alertasActivas: true };
+  it('desconectado: no muestra la última temperatura y la señal dice "Sin señal" en gris, sin nivel', () => {
+    const eq = prepararEquipos([{ ...base, ultimaConexion: haceMin(20) }], AHORA)[0]!;
+    expect(eq.estado).toBe('desconectado');
+    expect(temperaturaVisible(eq)).toBeNull();
+    expect(eq.senal).toBe('sinSenal');
+    expect(infoSenal(eq.senal)).toEqual({ texto: 'Sin señal', color: 'var(--c-gris)', nivel: 0 });
+  });
+  it('sin última conexión también es sin señal', () => {
+    const eq = prepararEquipos([{ ...base, ultimaConexion: null }], AHORA)[0]!;
+    expect(eq.senal).toBe('sinSenal');
+    expect(temperaturaVisible(eq)).toBeNull();
+  });
+  it('conectado: temperatura y señal como siempre', () => {
+    const eq = prepararEquipos([{ ...base, ultimaConexion: haceMin(1) }], AHORA)[0]!;
+    expect(temperaturaVisible(eq)).toBe(4.5);
+    expect(eq.senal).toBe('buena');
+  });
+  it('sin lectura (sonda caída) no cambia: último valor y señal real', () => {
+    const eq = prepararEquipos([{ ...base, ultimaConexion: haceMin(1), sensor_error: 'sensor_disconnected' }], AHORA)[0]!;
+    expect(eq.estado).toBe('sinLectura');
+    expect(temperaturaVisible(eq)).toBe(4.5);
+    expect(eq.senal).toBe('buena');
   });
 });
 
