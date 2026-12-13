@@ -3,7 +3,7 @@ import { showAlert } from '../componentes/AlertProvider';
 import { Icono } from '../componentes/iconos';
 import { Boton, Desplazable, Spinner, tarjeta, useAnchoVentana } from '../componentes/ui';
 import { detalleAlerta, infoTipo } from '../lib/alertas';
-import { mismoId, type EquipoApi } from '../lib/equipos';
+import { avisoSensor, mismoId, type EquipoApi } from '../lib/equipos';
 import { e, type Estilo } from '../lib/estilo';
 import { formatNumero } from '../lib/formato';
 import { escalaRedonda, formatFechaHora, formatHora, hayCorte, marcasEjeX, procesarRecientes, segmentos, type Dato } from '../lib/graficos';
@@ -165,6 +165,7 @@ export default function EquipoDetalle({ id }: { id: string }) {
       <div style={e(s.equipoInfo)}>
         <span style={e(s.equipoNombre)}>{equipo?.nombre}</span>
         <span style={e(s.equipoRango)}>Rango {formatNumero(equipo?.minima)} a {formatNumero(equipo?.maxima)} °C</span>
+        {equipo && avisoSensor(equipo, true) && <span style={e(s.avisoSensor)}>{avisoSensor(equipo, true)}</span>}
       </div>
 
       {/* Gráfico 24 h */}
@@ -244,6 +245,7 @@ const s: Record<string, Estilo> = {
   equipoInfo: { ...tarjeta, padding: Spacing.md, marginBottom: 12, gap: 2 },
   equipoNombre: { color: C.text, fontSize: FontSizes.xl, fontWeight: FontWeights.bold },
   equipoRango: { color: C.textSub, fontSize: FontSizes.sm },
+  avisoSensor: { color: C.ambar, fontSize: FontSizes.sm, fontWeight: FontWeights.semibold },
 
   seccion: { ...tarjeta, marginBottom: 12, overflow: 'hidden' },
   seccionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.md, paddingTop: 14, paddingBottom: 6 },

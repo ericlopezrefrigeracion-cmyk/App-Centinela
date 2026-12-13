@@ -52,6 +52,8 @@ const COLOR_TIPO_IMPRESION: Record<string, string> = {
   temperatura: '#c62828',
   desconexion: '#5a6776',
   reconexion: '#2f7a0a',
+  sensor_error: '#8a5200',
+  sensor_ok: '#2f7a0a',
 };
 
 function filasAlertas(alertas: any[]): string {

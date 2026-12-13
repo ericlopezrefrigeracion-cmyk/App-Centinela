@@ -732,6 +732,13 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   despachado ya no se ofrece pagar otra vez), en los nombres de los avisos de corte y en el resumen de acceso. Sin
   migración. El UUID solo se anota si la licencia es del cliente que mira (un código mal cargado no ancla la licencia
   de otro), y se borra cuando Eric cambia la serie (al editar la licencia o el despacho).
+- **2026-12-13 — Sensor sin lectura**: Telemet ahora avisa cuando el equipo está en línea pero la sonda no mide
+  (5 lecturas seguidas con error): el equipo trae `sensor_error` y `sensor_error_desde`, y hay dos tipos de alerta
+  nuevos, `sensor_error` y `sensor_ok`. La app muestra el estado "Sin lectura" (ámbar; desconectado sigue teniendo
+  prioridad), con su contador si hay alguno, la temperatura en gris (es la última que midió, no la actual) y el aviso
+  "Sensor sin lectura · revisá la sonda" en la tarjeta y, con desde cuándo, en el detalle (`avisoSensor` en
+  `src/lib/equipos.ts`). Las alertas nuevas tienen nombre e ícono propios (`infoTipo`) y color en el PDF. Sin esos
+  campos (servidor anterior) todo queda como antes.
 
 ## Pendientes conocidos
 

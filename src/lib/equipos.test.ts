@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mapearAlertas, equiposConAlertasSinVer, listaDeAlertas } from './alertas';
-import { estadoEquipo, labelEstado, mapearEquipos, nivelSenal, prepararEquipos, mismoId } from './equipos';
+import {
+  avisoSensor, estadoEquipo, labelEstado, mapearEquipos, nivelSenal, ordenarPorUrgencia, prepararEquipos, mismoId, resumenEstados,
+} from './equipos';
 
 const AHORA = new Date('2026-11-19T15:00:00-03:00').getTime();
 const haceMin = (m: number) => new Date(AHORA - m * 60000).toISOString();
@@ -46,6 +48,37 @@ describe('estado del equipo', () => {
   it('etiquetas con tilde y mayúscula solo al inicio', () => {
     expect(['normal', 'atencion', 'critico', 'desconectado'].map((x) => labelEstado(x as any)))
       .toEqual(['Normal', 'Atención', 'Crítico', 'Desconectado']);
+  });
+});
+
+describe('sensor sin lectura (en línea, pero la sonda no mide)', () => {
+  it('conectado y con la falla del sensor queda sin lectura, aunque la API diga crítico', () => {
+    expect(estadoEquipo({ ultimaConexion: haceMin(1), estado_temp: 'critico', sensor_error: 'sensor_disconnected' }, AHORA))
+      .toBe('sinLectura');
+    expect(labelEstado('sinLectura')).toBe('Sin lectura');
+  });
+  it('desconectado sigue teniendo prioridad sobre el sensor', () => {
+    expect(estadoEquipo({ ultimaConexion: haceMin(20), sensor_error: 'sensor_disconnected' }, AHORA)).toBe('desconectado');
+  });
+  it('sin falla del sensor (null o ausente) no cambia nada', () => {
+    expect(estadoEquipo({ ultimaConexion: haceMin(1), estado_temp: 'atencion', sensor_error: null }, AHORA)).toBe('atencion');
+  });
+  it('el aviso pide revisar la sonda y solo aparece con la falla', () => {
+    expect(avisoSensor({ sensor_error: 'sensor_disconnected' })).toBe('Sensor sin lectura · revisá la sonda');
+    expect(avisoSensor({ sensor_error: null })).toBeNull();
+    expect(avisoSensor({})).toBeNull();
+    // Con desde cuándo: no se compara el texto exacto de la fecha (Node y Chrome difieren)
+    const conDesde = avisoSensor({ sensor_error: 'sensor_reset', sensor_error_desde: haceMin(90) }, true);
+    expect(conDesde).toMatch(/^Sensor sin lectura desde .+ · revisá la sonda$/);
+  });
+  it('va antes que los normales, cuenta en el resumen y no pasa adelante de los críticos', () => {
+    const lista = [
+      { id: 'n', estado: 'normal' as const },
+      { id: 's', estado: 'sinLectura' as const },
+      { id: 'c', estado: 'critico' as const },
+    ];
+    expect(ordenarPorUrgencia(lista).map((x) => x.id)).toEqual(['c', 's', 'n']);
+    expect(resumenEstados(lista)).toEqual({ normal: 1, atencion: 0, critico: 1, sinLectura: 1, desconectado: 0 });
   });
 });
 

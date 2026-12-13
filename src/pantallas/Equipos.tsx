@@ -7,7 +7,7 @@ import { BotonTema } from '../componentes/SelectorTema';
 import { AvisoError, BotonIcono, Desplazable, Spinner, Tocable, tarjeta, useBreakpoint } from '../componentes/ui';
 import { useAuth } from '../contexto/AuthContext';
 import {
-  alCambiarEquipos, colorEstado, infoSenal, labelEstado, ordenarPorUrgencia, posicionEnRango, prepararEquipos, resumenEstados,
+  alCambiarEquipos, avisoSensor, colorEstado, infoSenal, labelEstado, ordenarPorUrgencia, posicionEnRango, prepararEquipos, resumenEstados,
   type Equipo, type EstadoEquipo,
 } from '../lib/equipos';
 import { e, type Estilo } from '../lib/estilo';
@@ -29,8 +29,9 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
   const posicion = posicionEnRango(equipo.temperatura, equipo.minima, equipo.maxima);
   const colorTemp = critico ? C.tempCritico
     : equipo.estado === 'atencion' ? C.tempAtencion
-    : equipo.estado === 'desconectado' ? C.textSub
+    : equipo.estado === 'desconectado' || equipo.estado === 'sinLectura' ? C.textSub
     : C.text;
+  const aviso = avisoSensor(equipo);
 
   return (
     <div style={e(s.card, critico && { backgroundColor: C.criticoTarjeta, borderColor: C.criticoBorde })}>
@@ -58,6 +59,8 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
         </div>
       </div>
 
+      {aviso && <span style={e(s.avisoSensor)}>{aviso}</span>}
+
       {/* Posición de la temperatura dentro del rango permitido */}
       <div style={e(s.pista, critico && { backgroundColor: C.criticoPista })} aria-hidden="true">
         {posicion != null && (
@@ -73,7 +76,7 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
   );
 }
 
-/** Contador del resumen de arriba (Normal, Atención, Crítico y, si hay, Desconectado). */
+/** Contador del resumen de arriba (Normal, Atención, Crítico y, si hay, Sin lectura y Desconectado). */
 function Contador({ cantidad, estado }: { cantidad: number; estado: EstadoEquipo }) {
   return (
     <div style={e(s.contador)}>
@@ -164,6 +167,7 @@ export default function Equipos() {
   const ordenados = ordenarPorUrgencia(equipos);
   const resumen = resumenEstados(equipos);
   const contadores: EstadoEquipo[] = ['normal', 'atencion', 'critico'];
+  if (resumen.sinLectura > 0) contadores.push('sinLectura');
   if (resumen.desconectado > 0) contadores.push('desconectado');
   const ahora = Date.now();
 
@@ -268,6 +272,7 @@ const s: Record<string, Estilo> = {
 
   senalRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -2 },
   senalTexto: { color: C.textSub, fontSize: FontSizes.xs },
+  avisoSensor: { display: 'block', color: C.ambar, fontSize: FontSizes.xs, fontWeight: FontWeights.semibold, marginBottom: 6 },
 
   vacio: { alignItems: 'center', paddingVertical: Spacing.xxl, gap: Spacing.sm },
   vacioIcono: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.card, color: C.textSub, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.sm },
