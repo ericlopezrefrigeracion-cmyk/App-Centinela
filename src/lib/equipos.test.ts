@@ -141,7 +141,8 @@ describe('mapeo de GET /app/equipos', () => {
     // 17:58 UTC = 14:58 en Buenos Aires: 2 minutos antes de AHORA
     const [a, b] = prepararEquipos(mapearEquipos(respuesta), AHORA);
     expect([a!.estado, a!.senal]).toEqual(['atencion', 'normal']);
-    expect([b!.estado, b!.senal]).toEqual(['desconectado', 'baja']);
+    // Desconectado: la señal del último dato ya no vale, queda "Sin señal"
+    expect([b!.estado, b!.senal]).toEqual(['desconectado', 'sinSenal']);
   });
 
   it('compara ids de la URL (texto) con los de la API', () => {
