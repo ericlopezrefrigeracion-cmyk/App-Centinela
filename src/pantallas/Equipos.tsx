@@ -8,6 +8,7 @@ import { AvisoError, BotonIcono, Desplazable, Spinner, Tocable, tarjeta, useBrea
 import { useAuth } from '../contexto/AuthContext';
 import {
   alCambiarEquipos, avisoSensor, colorEstado, infoSenal, labelEstado, ordenarPorUrgencia, posicionEnRango, prepararEquipos, resumenEstados,
+  temperaturaVisible,
   type Equipo, type EstadoEquipo,
 } from '../lib/equipos';
 import { e, type Estilo } from '../lib/estilo';
@@ -26,7 +27,8 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
   const col = colorEstado(equipo.estado);
   const senal = infoSenal(equipo.senal);
   const critico = equipo.estado === 'critico';
-  const posicion = posicionEnRango(equipo.temperatura, equipo.minima, equipo.maxima);
+  const temperatura = temperaturaVisible(equipo);
+  const posicion = posicionEnRango(temperatura, equipo.minima, equipo.maxima);
   const colorTemp = critico ? C.tempCritico
     : equipo.estado === 'atencion' ? C.tempAtencion
     : equipo.estado === 'desconectado' || equipo.estado === 'sinLectura' ? C.textSub
@@ -50,7 +52,7 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
 
       <div style={e(s.filaMedio)}>
         <span style={e(s.tempValue, { color: colorTemp })}>
-          {formatTemp(equipo.temperatura)}
+          {formatTemp(temperatura)}
           <span style={e(s.tempUnidad)}> °C</span>
         </span>
         <div style={e(s.acciones)}>
@@ -69,7 +71,9 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
       </div>
 
       <div style={e(s.senalRow)}>
-        <IconoSenal nivel={senal.nivel} color={senal.color} />
+        {senal.nivel === 0
+          ? <Icono nombre="wifiApagado" tamano={16} color={senal.color} />
+          : <IconoSenal nivel={senal.nivel} color={senal.color} />}
         <span style={e(s.senalTexto)}>{senal.texto}</span>
       </div>
     </div>
