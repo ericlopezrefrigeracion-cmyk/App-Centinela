@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { avisoFinSinCargo, descuentoPara, totalPedido, COMERCIAL_INICIAL } from '../src/comercial/precio'
 import { origenDelCliente } from '../src/comercial/clientes'
-import { ALFABETO_LICENCIA, bitsLicencia, codigoLicencia, codigoParaMostrar, LARGO_LICENCIA, serieNormalizada } from '../src/comercial/licencias'
+import { ALFABETO_LICENCIA, bitsLicencia, codigoLicencia, codigoParaMostrar, esDeEquipo, LARGO_LICENCIA, serieNormalizada } from '../src/comercial/licencias'
 import { motivoParaCancelar, esDeLaApp } from '../src/comercial/pendientesMP'
 import { estadoCliente } from '../src/comercial/metricas'
 import { tipoFacturaPara, importesDe } from '../src/comercial/facturas'
@@ -105,6 +105,16 @@ describe('licencias: el código no se puede adivinar', () => {
   it('se muestra en grupos de 4 y la serie se normaliza', () => {
     expect(codigoParaMostrar('ABCDEFGHJ')).toBe('ABCD-EFGH-J')
     expect(serieNormalizada('  cnt 001 ')).toBe('CNT001')
+  })
+  it('la serie es de un equipo por su id de Telemet o por el código de la etiqueta, escrito como sea', () => {
+    const equipo = { id: '3f2a9c1e-0000-4000-8000-000000000001', codigo: '00b20198' }
+    expect(esDeEquipo('00B20198', equipo)).toBe(true)
+    expect(esDeEquipo(' 00b2 0198 ', equipo)).toBe(true)
+    expect(esDeEquipo('3F2A9C1E-0000-4000-8000-000000000001', equipo)).toBe(true)
+    expect(esDeEquipo('00B20199', equipo)).toBe(false)
+    expect(esDeEquipo(null, equipo)).toBe(false)
+    // Sin código (lo último visto de la cuenta, de antes de guardarlo): solo por el id.
+    expect(esDeEquipo('00B20198', { id: equipo.id })).toBe(false)
   })
 })
 
