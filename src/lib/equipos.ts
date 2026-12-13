@@ -1,7 +1,9 @@
 // Lógica de equipos: mapeo de la respuesta de la API, estado, señal, orden y resumen.
+import { formatDiaHora } from './formato';
 import { C } from './tema';
 
-export type EstadoEquipo = 'normal' | 'atencion' | 'critico' | 'desconectado';
+// sinLectura: el equipo está en línea pero la sonda no mide (falla del sensor confirmada por Telemet).
+export type EstadoEquipo = 'normal' | 'atencion' | 'critico' | 'sinLectura' | 'desconectado';
 export type NivelSenal = 'buena' | 'normal' | 'baja';
 
 /** Un ítem de GET /app/equipos tal como lo manda la API. */
@@ -25,6 +27,9 @@ export interface EquipoApi {
   setpoint: number;
   retardo: number;
   alertasActivas: boolean;
+  // Falla del sensor confirmada por Telemet (en línea, pero la sonda no mide); null si mide.
+  sensor_error?: string | null;
+  sensor_error_desde?: string | null;
 }
 
 export interface Equipo extends EquipoApi {
@@ -60,12 +65,29 @@ export function nivelSenal(rssi: number | null | undefined): NivelSenal {
   return 'baja';
 }
 
-/** Estado del equipo: desconectado tiene prioridad sobre el estado de temperatura de la API. */
-export function estadoEquipo(e: { ultimaConexion: string | null; estado_temp?: string | null }, ahora: number = Date.now()): EstadoEquipo {
+/**
+ * Estado del equipo: desconectado tiene prioridad; después, el sensor sin lectura (la última
+ * temperatura ya no es actual); si no, el estado de temperatura de la API.
+ */
+export function estadoEquipo(
+  e: { ultimaConexion: string | null; estado_temp?: string | null; sensor_error?: string | null },
+  ahora: number = Date.now(),
+): EstadoEquipo {
   if (!e.ultimaConexion) return 'desconectado';
   const minutos = (ahora - new Date(e.ultimaConexion).getTime()) / 60000;
   if (minutos > MINUTOS_DESCONEXION) return 'desconectado';
+  if (e.sensor_error) return 'sinLectura';
   return (e.estado_temp ?? 'normal') as EstadoEquipo;
+}
+
+/** Aviso para el cliente cuando la sonda no mide (con desde cuándo, si se pide); null si mide. */
+export function avisoSensor(
+  e: { sensor_error?: string | null; sensor_error_desde?: string | null },
+  conDesde = false,
+): string | null {
+  if (!e.sensor_error) return null;
+  const desde = conDesde && e.sensor_error_desde ? ` desde ${formatDiaHora(e.sensor_error_desde)}` : '';
+  return `Sensor sin lectura${desde} · revisá la sonda`;
 }
 
 export function prepararEquipos(equipos: EquipoApi[], ahora: number = Date.now()): Equipo[] {
@@ -78,6 +100,7 @@ export function colorEstado(estado: EstadoEquipo): { texto: string; punto: strin
     normal: { texto: C.verde, punto: C.verdePunto, fondo: C.verdeFondo },
     atencion: { texto: C.ambar, punto: C.ambarPunto, fondo: C.ambarFondo },
     critico: { texto: C.rojo, punto: C.rojoPunto, fondo: C.rojoFondo },
+    sinLectura: { texto: C.ambar, punto: C.ambarPunto, fondo: C.ambarFondo },
     desconectado: { texto: C.gris, punto: C.grisPunto, fondo: C.grisFondo },
   };
   return mapa[estado] ?? mapa.desconectado;
@@ -88,6 +111,7 @@ export function labelEstado(estado: EstadoEquipo): string {
     normal: 'Normal',
     atencion: 'Atención',
     critico: 'Crítico',
+    sinLectura: 'Sin lectura',
     desconectado: 'Desconectado',
   };
   return mapa[estado] ?? 'Sin datos';
@@ -103,8 +127,8 @@ export function infoSenal(senal: NivelSenal): { texto: string; color: string; ni
   return mapa[senal] ?? mapa.baja;
 }
 
-/** Orden de urgencia de las tarjetas: crítico, atención, desconectado y por último normal. */
-const URGENCIA: Record<EstadoEquipo, number> = { critico: 0, atencion: 1, desconectado: 2, normal: 3 };
+/** Orden de urgencia de las tarjetas: crítico, atención, sin lectura o desconectado y por último normal. */
+const URGENCIA: Record<EstadoEquipo, number> = { critico: 0, atencion: 1, sinLectura: 2, desconectado: 2, normal: 3 };
 
 /** Equipos ordenados por urgencia; dentro de cada estado se respeta el orden de la API. */
 export function ordenarPorUrgencia<T extends { estado: EstadoEquipo }>(equipos: T[]): T[] {
@@ -118,7 +142,7 @@ export type ResumenEstados = Record<EstadoEquipo, number>;
 
 /** Cuántos equipos hay en cada estado (para los contadores de arriba de la lista). */
 export function resumenEstados(equipos: { estado: EstadoEquipo }[]): ResumenEstados {
-  const r: ResumenEstados = { normal: 0, atencion: 0, critico: 0, desconectado: 0 };
+  const r: ResumenEstados = { normal: 0, atencion: 0, critico: 0, sinLectura: 0, desconectado: 0 };
   equipos.forEach((eq) => { if (eq.estado in r) r[eq.estado] += 1; });
   return r;
 }
