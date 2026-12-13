@@ -243,7 +243,8 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     const nueva = serie ? serieNormalizada(serie) : null
     if (l.estado === 'baja') throw new AppError(409, 'La licencia está dada de baja.')
     if (nueva && await una(db, "SELECT 1 FROM licencias WHERE serie = $1 AND id <> $2 AND estado <> 'baja'", [nueva, l.id])) throw new AppError(409, `La serie ${nueva} ya está en otra licencia.`)
-    await db.query('UPDATE licencias SET serie = $2 WHERE id = $1', [l.id, nueva])
+    // Otra serie: el id de Telemet anotado era del equipo anterior (se vuelve a anotar al verse el nuevo).
+    await db.query('UPDATE licencias SET serie = $2, telemet_equipo_id = CASE WHEN serie IS DISTINCT FROM $2 THEN NULL ELSE telemet_equipo_id END WHERE id = $1', [l.id, nueva])
     await bitacora(req, 'licencia_editada', 'licencia', l.id, { antes: l.serie, despues: nueva })
     res.json({ ok: true })
   })
