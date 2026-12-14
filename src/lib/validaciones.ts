@@ -121,7 +121,7 @@ export function validarLogin(email: string, password: string): { email?: string;
 
 export function validarAgregar(form: { id: string; nombre: string }): Errores {
   const nuevos: Errores = {};
-  if (!form.id.trim()) nuevos.id = 'El ID del equipo es requerido';
+  if (!form.id.trim()) nuevos.id = 'El código es requerido';
   if (!form.nombre.trim()) nuevos.nombre = 'El nombre es requerido';
   return nuevos;
 }

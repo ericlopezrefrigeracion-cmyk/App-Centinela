@@ -2,13 +2,16 @@
 //   sin sesión: /login, /registro, /verificar-email, /restablecer
 //   con sesión: / (equipos), /alertas, /historicos, /perfil,
 //               /equipo/agregar, /equipo/:id, /equipo/configurar/:id
+//               /setup?c=<código de alta> (QR de la tarjeta de la caja) → /equipo/agregar?c=…
 //
 // Igual que antes, las pestañas quedan abiertas debajo de las pantallas de equipo (al volver no
 // se recargan) y cada pestaña conserva su estado al cambiar de una a otra.
 import { useRef, type ReactNode } from 'react';
 import { Navigate, matchPath, useLocation } from 'react-router';
 import { BarraPestanas, Encabezado, PESTANAS, type Pestana } from './componentes/navegacion';
+import { AvisoSuscripcion } from './componentes/AvisoSuscripcion';
 import { useAuth } from './contexto/AuthContext';
+import { altaPendiente, guardarAltaPendiente } from './lib/altaPendiente';
 import { C } from './lib/tema';
 import Alertas from './pantallas/Alertas';
 import EquipoAgregar from './pantallas/EquipoAgregar';
@@ -39,7 +42,9 @@ function pestanaDeRuta(ruta: string): Pestana | null {
 }
 
 function PantallasConSesion() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // QR de la tarjeta de alta: abre "Agregar equipo" con el código ya cargado
+  if (pathname === '/setup') return <Navigate to={`/equipo/agregar${search}`} replace />;
   const actual = pestanaDeRuta(pathname);
 
   // Última pestaña mostrada: queda debajo de las pantallas de equipo
@@ -72,6 +77,8 @@ function PantallasConSesion() {
 
   return (
     <div style={{ flex: 1, backgroundColor: C.background }}>
+      {/* Suscripción (servidor de Centinela, 08/12/2026): equipos vencidos y términos nuevos */}
+      <AvisoSuscripcion />
       <div style={{ flex: 1 }}>
         {PESTANAS.filter((p) => abiertas.current.has(p.clave)).map((p) => (
           <div key={p.clave} style={{ flex: 1, display: p.clave === ultima.current ? 'flex' : 'none' }}>
@@ -109,7 +116,16 @@ export default function App() {
       const desde = (location.state as { desde?: string } | null)?.desde;
       return <Navigate to={desde && !RUTAS_ACCESO.includes(desde) ? desde : '/'} replace />;
     }
+    // Vino por el QR de la tarjeta antes de tener cuenta (registro y verificación del mail en el medio): se abre
+    // "Agregar equipo" con el código, sin volver a escanear. Esa pantalla lo borra al abrirse.
+    const codigo = location.pathname === '/equipo/agregar' ? null : altaPendiente();
+    if (codigo) return <Navigate to={`/equipo/agregar?c=${codigo}`} replace />;
     return <PantallasConSesion />;
+  }
+
+  // QR de la tarjeta sin sesión: el código se guarda en el dispositivo hasta que entre (ver lib/altaPendiente.ts)
+  if (location.pathname === '/setup' || location.pathname === '/equipo/agregar') {
+    guardarAltaPendiente(new URLSearchParams(location.search).get('c') ?? '');
   }
 
   if (!enAcceso) {

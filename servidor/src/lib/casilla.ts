@@ -13,6 +13,7 @@ import { filas, una } from './db'
 import { ahora, desdeAhora, instanteDeISO, msEntre } from './fecha'
 import { detectarCodigo } from './codigosVerificacion'
 import { leerParametro } from './parametros'
+import { avisar } from './novedades'
 
 const MAXIMO_TEXTO = 100_000
 
@@ -137,6 +138,8 @@ export async function guardarRecibido(ctx: Contexto, e: EventoRecibido, creadoEn
       hallado?.codigo ?? null, hallado?.servicio ?? null, creadoEn ?? null],
   )
   const nuevo = (r.rowCount ?? 0) > 0
+  // El Correo abierto y su contador se enteran al instante (por el webhook o por la sincronización).
+  if (nuevo) avisar('correo')
   const reciente = !creadoEn || msEntre(creadoEn, ahora()) < MINUTOS_AVISO_CODIGO * 60_000
   if (nuevo && hallado && config.avisar && reciente) await avisarCodigo(ctx, casilla, hallado.servicio, hallado.codigo)
   return { nuevo }
@@ -167,7 +170,7 @@ export async function sincronizarCasilla(ctx: Contexto): Promise<{ nuevos: numbe
   return { nuevos }
 }
 
-/** Aviso a Eric (la dirección de avisos de Configuración) con el código, para copiarlo. Nunca frena el webhook. */
+/** Aviso a Eric (la dirección de avisos de Parámetros) con el código, para copiarlo. Nunca frena el webhook. */
 async function avisarCodigo(ctx: Contexto, casilla: string, servicio: string, codigo: string): Promise<void> {
   try {
     const { para } = await leerParametro(ctx.db, 'avisos')
@@ -176,7 +179,7 @@ async function avisarCodigo(ctx: Contexto, casilla: string, servicio: string, co
       asunto: `Código de ${servicio} para ${casilla}: ${codigo}`,
       html: `<p>Llegó un código de verificación de <strong>${escapar(servicio)}</strong> a ${escapar(casilla)}:</p>`
         + `<p style="font-size:28px;font-weight:700;letter-spacing:4px">${escapar(codigo)}</p>`
-        + '<p>También está arriba de todo en la Casilla del superadmin de Centinela: https://clientes.telemet.com.ar/admin</p>',
+        + '<p>También está arriba de todo en Correo, en el superadmin de Centinela: https://clientes.telemet.com.ar/admin/correo</p>',
     })
   } catch (err) {
     ctx.log.warn({ err, servicio }, 'No se pudo avisar el código de verificación')

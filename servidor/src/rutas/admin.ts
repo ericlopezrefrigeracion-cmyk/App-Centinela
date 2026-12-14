@@ -5,7 +5,9 @@ import { Router, type Request } from 'express'
 import { z } from 'zod'
 import type { Contexto } from '../contexto'
 import { autenticar } from '../auth/autenticar'
-import { registrarBitacora } from '../lib/bitacora'
+import { verify } from '@node-rs/argon2'
+import { restablecerAutenticador } from '../auth/autenticador'
+import { leerBitacora, registrarBitacora, RETENCION_BITACORA } from '../lib/bitacora'
 import {
   asuntoBase, asuntoRespuesta, claveHilo, completarContenido, contraparte, direccionDe, htmlDeTexto, type AdjuntoCasilla, type FilaMensaje,
 } from '../lib/casilla'
@@ -20,6 +22,9 @@ import {
   CLAVES_SECRETOS, guardarParametro, guardarSecreto, leerParametro, remitenteDe, SECRETOS, type ClaveSecreto,
 } from '../lib/parametros'
 import { redDe, type FilaRegistro } from '../lib/registros'
+import { crearClienteMP } from '../comercial/mercadopago'
+import { explicarErrorMP } from '../comercial/erroresMP'
+import { esFechaValida, inicioDelDiaBsAs, sumarDiasFecha } from '../lib/fecha'
 
 const ULTIMOS = 500
 const uuid = z.string().uuid('Id inválido')
@@ -34,10 +39,14 @@ export function rutasAdmin(ctx: Contexto): Router {
 
   // ─── Contadores del menú ─────────────────────────────────────────────────────────────────
   r.get('/resumen', async (_req, res) => {
-    const f = await una<{ registros: string; casilla: string }>(db, `SELECT
+    const f = await una<{ registros: string; casilla: string; clientes: string; bajas: string }>(db, `SELECT
       (SELECT count(*) FROM registros WHERE NOT prueba AND atendido_en IS NULL) AS registros,
-      (SELECT count(*) FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL) AS casilla`)
-    res.json({ registrosSinAtender: Number(f?.registros ?? 0), casillaSinLeer: Number(f?.casilla ?? 0) })
+      (SELECT count(*) FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL) AS casilla,
+      (SELECT count(DISTINCT p.cliente_id) FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE c.eliminado_en IS NULL AND NOT c.prueba
+         AND ((p.pagado_en IS NOT NULL AND NOT p.sin_envio AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) OR p.mp_pendiente IS NOT NULL OR p.estado = 'pago_rechazado')) AS clientes,
+      (SELECT count(*) FROM solicitudes_baja WHERE estado = 'error') AS bajas`)
+    // Clientes: los que necesitan algo de Eric (despachar, Mercado Pago pendiente, cobro rechazado). Bajas: con error.
+    res.json({ registrosSinAtender: Number(f?.registros ?? 0), casillaSinLeer: Number(f?.casilla ?? 0), clientesAtender: Number(f?.clientes ?? 0), bajasConError: Number(f?.bajas ?? 0) })
   })
 
   // ─── Registros ───────────────────────────────────────────────────────────────────────────
@@ -240,8 +249,17 @@ export function rutasAdmin(ctx: Contexto): Router {
       if (!correo.verificarClave) throw new AppError(503, 'No se puede verificar la API key en este momento')
       await correo.verificarClave(valor)
     }
+    // Mercado Pago: el access token se verifica antes de guardarlo (GET /users/me); el secreto del webhook no se puede
+    // verificar (lo prueba el primer aviso firmado que llega).
+    if (clave === SECRETOS.mercadoPagoToken) {
+      try {
+        await (ctx.mp ?? crearClienteMP(valor)).cuenta()
+      } catch (e) {
+        throw new AppError(400, `Mercado Pago no aceptó ese access token: ${explicarErrorMP(e)} No se guardó.`)
+      }
+    }
     await guardarSecreto(db, cifrador, clave, valor)
-    await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret })
+    await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret && clave !== SECRETOS.mercadoPagoWebhook })
     if (clave !== SECRETOS.resendApiKey) return void res.json({ ok: true })
     await cargarIntegraciones(ctx)
     ctx.integraciones.ok('resend')
@@ -267,12 +285,15 @@ export function rutasAdmin(ctx: Contexto): Router {
   r.get('/configuracion', async (_req, res) => {
     const [casilla, avisos, medicion, codigos] = await Promise.all([leerParametro(db, 'casilla'), leerParametro(db, 'avisos'), leerParametro(db, 'medicion'), leerParametro(db, 'codigos')])
     const [demo, marca, casos, mensaje] = await Promise.all([leerParametro(db, 'demo'), leerParametro(db, 'marca'), leerParametro(db, 'casos'), leerParametro(db, 'mensaje')])
-    res.json({ casilla, avisos, medicion, codigos, marca, casos, mensaje, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
+    const [comercial, legales, bitacoraConf] = await Promise.all([leerParametro(db, 'comercial'), leerParametro(db, 'legales'), leerParametro(db, 'bitacora')])
+    res.json({ casilla, avisos, medicion, codigos, marca, casos, mensaje, comercial, legales, bitacora: bitacoraConf, demo: { ...demo, claveCargada: !!ctx.config.DEMO_CLAVE } })
   })
 
   const configSchema = z.object({
     casilla: z.array(z.object({ direccion: z.string().trim().toLowerCase().email(), nombre: z.string().trim().min(1).max(80) })).min(1, 'La casilla necesita al menos una dirección').max(10).optional(),
     avisos: z.object({ para: z.string().trim().toLowerCase().email() }).optional(),
+    // Retención de la bitácora (D2): entre 1 y 10 años; el piso de 365 días también lo pone la base.
+    bitacora: z.object({ retencionDias: z.coerce.number().int().min(365, 'La actividad se guarda al menos 365 días').max(3650, 'Como máximo 3.650 días (10 años)') }).optional(),
     // Pedido del 04/12/2026: el nombre y el lema (landing, firma de los emails y app). Lema vacío: no se muestra.
     marca: z.object({
       nombre: z.string().trim().min(1, 'Escribí el nombre').max(60),
@@ -334,28 +355,93 @@ export function rutasAdmin(ctx: Contexto): Router {
         .refine(l => new Set(l.map(e => e.id)).size === l.length, 'Los códigos de los equipos no se pueden repetir'),
     }).optional(),
     medicion: z.object({ ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
+    // Pedido del 08/12/2026 (comercial/precio.ts): precio por equipo, descuento por cantidad, días y el año sin cargo.
+    // Un precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo.
+    comercial: z.object({
+      precioMensual: z.number().positive('El precio tiene que ser mayor que cero').max(10_000_000),
+      meses: z.number().int().min(1).max(12),
+      descuentos: z.array(z.object({ desde: z.number().int().min(2, 'El descuento arranca desde 2 equipos').max(1000), porcentaje: z.number().min(0).max(90) }))
+        .max(10).refine(l => new Set(l.map(d => d.desde)).size === l.length, 'Hay dos descuentos desde la misma cantidad'),
+      maxPorPedido: z.number().int().min(1).max(500),
+      diasGracia: z.number().int().min(1).max(60),
+      diasRecordatorioCorte: z.number().int().min(1).max(30),
+      diasAvisoRenovacion: z.number().int().min(1).max(60),
+      diasCancelarPendienteMP: z.number().int().min(0).max(90),
+      diasArrepentimiento: z.number().int().min(10, 'La ley pide al menos 10 días').max(60),
+      horasEsperaDatosFactura: z.number().int().min(1).max(240),
+      avisosFinSinCargo: z.array(z.number().int().min(1).max(120)).min(1, 'Al menos un aviso antes del fin del año sin cargo').max(6),
+      diasMinimosAviso: z.number().int().min(3, 'Al menos 3 días de aviso').max(60),
+      gratisExistentes: z.object({ desde: z.string().refine(esFechaValida, 'Fecha AAAA-MM-DD'), hasta: z.string().refine(esFechaValida, 'Fecha AAAA-MM-DD') })
+        .refine(g => g.desde < g.hasta, 'El año sin cargo termina después de empezar'),
+    }).optional(),
+    // D9: subir la versión hace que todos vuelvan a aceptar (ventana en la app y en la página de la suscripción).
+    legales: z.object({ version: z.string().refine(esFechaValida, 'La versión es una fecha AAAA-MM-DD') }).optional(),
   })
 
   r.put('/configuracion', async (req, res) => {
     const d = configSchema.parse(req.body)
     if (d.casilla) await guardarParametro(db, 'casilla', d.casilla)
     if (d.avisos) await guardarParametro(db, 'avisos', d.avisos)
+    if (d.bitacora) await guardarParametro(db, 'bitacora', d.bitacora)
     if (d.marca) await guardarParametro(db, 'marca', d.marca)
     if (d.casos) await guardarParametro(db, 'casos', d.casos)
     if (d.mensaje) await guardarParametro(db, 'mensaje', d.mensaje)
     if (d.medicion) await guardarParametro(db, 'medicion', d.medicion)
     if (d.codigos) await guardarParametro(db, 'codigos', d.codigos)
     if (d.demo) await guardarParametro(db, 'demo', d.demo)
+    if (d.comercial) {
+      const antes = await leerParametro(db, 'comercial')
+      await guardarParametro(db, 'comercial', d.comercial)
+      // Si cambia el fin del año sin cargo, se mueve el de los clientes de antes que tenían el de la configuración
+      // (los corregidos a mano en su ficha no se tocan). Los avisos se vuelven a mandar con la fecha nueva.
+      if (antes.gratisExistentes.hasta !== d.comercial.gratisExistentes.hasta) {
+        const r = await db.query("UPDATE clientes SET gratis_hasta = $2, aviso_fin_gratis_dias = NULL WHERE origen = 'existente' AND gratis_hasta = $1",
+          [antes.gratisExistentes.hasta, d.comercial.gratisExistentes.hasta])
+        await bitacora(req, 'sin_cargo_movido', 'parametros', null, { antes: antes.gratisExistentes.hasta, despues: d.comercial.gratisExistentes.hasta, clientes: r.rowCount })
+      }
+    }
+    if (d.legales) await guardarParametro(db, 'legales', d.legales)
     await bitacora(req, 'configuracion_editada', 'parametros', null, { ...d })
     res.json({ ok: true })
   })
 
-  // ─── Actividad (bitácora) ────────────────────────────────────────────────────────────────
-  r.get('/actividad', async (req, res) => {
-    const accion = typeof req.query.accion === 'string' && /^[a-z0-9_]{1,40}$/.test(req.query.accion) ? req.query.accion : null
-    const lista = await filas<{ id: string; en: Date; usuario_id: string | null; accion: string; entidad: string | null; entidad_id: string | null; detalle: unknown; ip: string | null }>(db,
-      `SELECT * FROM bitacora ${accion ? 'WHERE accion = $1' : ''} ORDER BY en DESC LIMIT 300`, accion ? [accion] : [])
-    res.json({ filas: lista.map(f => ({ id: f.id, en: isoDeInstante(f.en), usuario: f.usuario_id, accion: f.accion, entidad: f.entidad, entidadId: f.entidad_id, detalle: f.detalle, ip: f.ip })) })
+  // ─── Bitácora (D2): filtros por fechas (Buenos Aires), qué y texto; de a 100 con "Ver más" ──────────────
+  const fechaOpcional = z.string().trim().optional().transform(v => v || null).refine(v => v === null || esFechaValida(v), 'Fecha AAAA-MM-DD')
+  const filtroBitacora = z.object({
+    desde: fechaOpcional, hasta: fechaOpcional,
+    accion: z.string().trim().regex(/^[a-z0-9_]{0,40}$/, 'Acción inválida').optional().transform(v => v || null),
+    buscar: z.string().trim().max(100).optional().transform(v => v || null),
+    antesDe: z.coerce.number().int().positive().optional(),
+  })
+  r.get('/bitacora', async (req, res) => {
+    const f = filtroBitacora.parse(req.query)
+    const [datos, conf] = await Promise.all([
+      leerBitacora(db, {
+        accion: f.accion, buscar: f.buscar, antesDe: f.antesDe ?? null,
+        desde: f.desde ? inicioDelDiaBsAs(f.desde) : null, hasta: f.hasta ? inicioDelDiaBsAs(sumarDiasFecha(f.hasta, 1)) : null,
+      }),
+      leerParametro(db, 'bitacora'),
+    ])
+    res.json({ ...datos, retencionDias: Math.max(RETENCION_BITACORA.minimo, conf.retencionDias ?? RETENCION_BITACORA.porDefecto) })
+  })
+
+  // ─── Autenticador (D1) ───────────────────────────────────────────────────────────────────
+  // Restablece el Google Authenticator de un superadmin (el propio, para cambiar de celular, u otro), con la contraseña
+  // de quien lo pide. Borra la clave del autenticador y la contraseña y cierra sus sesiones: vuelve a entrar con
+  // "Olvidé mi contraseña" (prueba que tiene el email) y escanea un QR nuevo. Queda en la bitácora.
+  r.post('/autenticador/restablecer', async (req, res) => {
+    const d = z.object({ email: z.string().trim().toLowerCase().email('Email inválido').max(200).optional().or(z.literal('').transform(() => undefined)), contrasena: z.string().min(1, 'Escribí tu contraseña').max(200) }).parse(req.body)
+    const yo = await una<{ id: string; password_hash: string | null }>(db, 'SELECT id, password_hash FROM usuarios WHERE id = $1', [req.usuario!.id])
+    if (!yo?.password_hash || !await verify(yo.password_hash, d.contrasena)) {
+      await bitacora(req, 'autenticador_restablecer_fallido', 'usuario', req.usuario!.id, { motivo: 'contrasena' })
+      throw new AppError(401, 'La contraseña no es correcta.', 'credenciales')
+    }
+    const objetivo = d.email ? await una<{ id: string; rol: string }>(db, 'SELECT id, rol FROM usuarios WHERE email = $1', [d.email]) : { id: yo.id, rol: 'superadmin' }
+    if (!objetivo || objetivo.rol !== 'superadmin') throw new AppError(404, 'No hay un superadmin con ese email.')
+    await restablecerAutenticador(db, { usuarioId: objetivo.id, porUsuarioId: yo.id, origen: 'panel', ip: req.ip })
+    const propio = objetivo.id === yo.id
+    if (propio) ctx.sesiones.limpiar(res)
+    res.json({ ok: true, propio })
   })
 
   return r

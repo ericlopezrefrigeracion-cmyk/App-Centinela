@@ -7,12 +7,15 @@ import { BotonTema } from '../componentes/SelectorTema';
 import { AvisoError, BotonIcono, Desplazable, Spinner, Tocable, tarjeta, useBreakpoint } from '../componentes/ui';
 import { useAuth } from '../contexto/AuthContext';
 import {
-  alCambiarEquipos, colorEstado, infoSenal, labelEstado, ordenarPorUrgencia, posicionEnRango, prepararEquipos, resumenEstados,
+  alCambiarEquipos, avisoSensor, colorEstado, infoSenal, labelEstado, ordenarPorUrgencia, posicionEnRango, prepararEquipos, resumenEstados,
+  temperaturaVisible,
   type Equipo, type EstadoEquipo,
 } from '../lib/equipos';
 import { e, type Estilo } from '../lib/estilo';
 import { formatHora24, formatNumero, formatTemp, haceCuanto } from '../lib/formato';
 import { equipoService } from '../lib/servicios';
+import { ES_DEMO } from '../lib/modo';
+import { URL_SUSCRIPCION } from '../componentes/AvisoSuscripcion';
 import { C, FontSizes, FontWeights, Radius, Spacing } from '../lib/tema';
 
 /** Cada cuánto se actualiza la lista sola mientras la pestaña está visible. */
@@ -24,11 +27,13 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
   const col = colorEstado(equipo.estado);
   const senal = infoSenal(equipo.senal);
   const critico = equipo.estado === 'critico';
-  const posicion = posicionEnRango(equipo.temperatura, equipo.minima, equipo.maxima);
+  const temperatura = temperaturaVisible(equipo);
+  const posicion = posicionEnRango(temperatura, equipo.minima, equipo.maxima);
   const colorTemp = critico ? C.tempCritico
     : equipo.estado === 'atencion' ? C.tempAtencion
-    : equipo.estado === 'desconectado' ? C.textSub
+    : equipo.estado === 'desconectado' || equipo.estado === 'sinLectura' ? C.textSub
     : C.text;
+  const aviso = avisoSensor(equipo);
 
   return (
     <div style={e(s.card, critico && { backgroundColor: C.criticoTarjeta, borderColor: C.criticoBorde })}>
@@ -47,7 +52,7 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
 
       <div style={e(s.filaMedio)}>
         <span style={e(s.tempValue, { color: colorTemp })}>
-          {formatTemp(equipo.temperatura)}
+          {formatTemp(temperatura)}
           <span style={e(s.tempUnidad)}> °C</span>
         </span>
         <div style={e(s.acciones)}>
@@ -55,6 +60,8 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
           <BotonIcono icono="ajustes" etiqueta={`Configurar ${equipo.nombre}`} onPress={() => navigate(`/equipo/configurar/${equipo.id}`)} />
         </div>
       </div>
+
+      {aviso && <span style={e(s.avisoSensor)}>{aviso}</span>}
 
       {/* Posición de la temperatura dentro del rango permitido */}
       <div style={e(s.pista, critico && { backgroundColor: C.criticoPista })} aria-hidden="true">
@@ -64,14 +71,16 @@ function EquipoCard({ equipo, ahora }: { equipo: Equipo; ahora: number }) {
       </div>
 
       <div style={e(s.senalRow)}>
-        <IconoSenal nivel={senal.nivel} color={senal.color} />
+        {senal.nivel === 0
+          ? <Icono nombre="wifiApagado" tamano={16} color={senal.color} />
+          : <IconoSenal nivel={senal.nivel} color={senal.color} />}
         <span style={e(s.senalTexto)}>{senal.texto}</span>
       </div>
     </div>
   );
 }
 
-/** Contador del resumen de arriba (Normal, Atención, Crítico y, si hay, Desconectado). */
+/** Contador del resumen de arriba (Normal, Atención, Crítico y, si hay, Sin lectura y Desconectado). */
 function Contador({ cantidad, estado }: { cantidad: number; estado: EstadoEquipo }) {
   return (
     <div style={e(s.contador)}>
@@ -162,6 +171,7 @@ export default function Equipos() {
   const ordenados = ordenarPorUrgencia(equipos);
   const resumen = resumenEstados(equipos);
   const contadores: EstadoEquipo[] = ['normal', 'atencion', 'critico'];
+  if (resumen.sinLectura > 0) contadores.push('sinLectura');
   if (resumen.desconectado > 0) contadores.push('desconectado');
   const ahora = Date.now();
 
@@ -212,7 +222,7 @@ export default function Equipos() {
         )}
       </Desplazable>
 
-      <Tocable estilo={s.fab} onPress={() => navigate('/equipo/agregar')} opacidadActiva={0.85} etiqueta="Agregar equipo">
+      <Tocable estilo={s.fab} onPress={() => (ES_DEMO ? navigate('/equipo/agregar') : window.location.assign(URL_SUSCRIPCION))} opacidadActiva={0.85} etiqueta="Agregar equipo">
         <Icono nombre="mas" tamano={20} grosor={2.5} />
         <span style={e(s.fabText)}>Agregar</span>
       </Tocable>
@@ -266,6 +276,7 @@ const s: Record<string, Estilo> = {
 
   senalRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -2 },
   senalTexto: { color: C.textSub, fontSize: FontSizes.xs },
+  avisoSensor: { display: 'block', color: C.ambar, fontSize: FontSizes.xs, fontWeight: FontWeights.semibold, marginBottom: 6 },
 
   vacio: { alignItems: 'center', paddingVertical: Spacing.xxl, gap: Spacing.sm },
   vacioIcono: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.card, color: C.textSub, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.sm },

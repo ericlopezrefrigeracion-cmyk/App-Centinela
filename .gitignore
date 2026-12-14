@@ -17,3 +17,7 @@ npm-debug.*
 
 # typescript
 *.tsbuildinfo
+
+# web publicada en el servidor (deploy/publicar-web.sh)
+/publicado/
+/publicar/

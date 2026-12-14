@@ -3,6 +3,330 @@
 Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026-09-21; reescrita con Vite + React +
 TypeScript el 2026-11-19.
 
+
+## Canal de novedades y formularios que no se pisan (12/12/2026, pedido de Eric, ESTANDARES D12 y D13)
+
+El superadmin deja de preguntar cada minuto: **la API avisa qué cambió** y cada pantalla vuelve a pedir lo suyo. (El 66 % de los pedidos de la API eran el superadmin sondeando; el hook además no pausaba con la pestaña oculta.)
+
+- **Qué viaja**: solo el nombre del tema (`registros`, `correo`, `clientes`, `bajas`, `integraciones`, `parametros`, `bitacora`). Nunca datos.
+- **API**: `GET /api/novedades` (Server-Sent Events; `servidor/src/lib/novedadesServidor.ts`, copia de `Proyectos/plantillas/novedades/servidor/` con su huella en el test) con la misma sesión del panel (la cookie de acceso, que el navegador manda sola a `/api`); sin sesión, 401. El stream vuelve a mirar que la cuenta siga activa y **vive como mucho lo que le queda a la cookie de acceso** (15 min): una sesión revocada deja de escuchar en la próxima renovación. `GET /api/novedades/sesion` es lo que el panel pide antes de cada conexión (su cliente de la API renueva la sesión si venció; EventSource no puede). Latido cada 20 s, tope de 5 conexiones por usuario, `novedades.cerrar()` en el apagado, y la pestaña Servidor no lo cuenta como pedido.
+- **Emisión central** (`servidor/src/lib/novedades.ts`): `avisarMutaciones`, antes de las rutas de `/api`, avisa el tema de toda mutación de `/api/admin` y `/api/cliente` que sale bien (`temasDeRuta`; una sección nueva avisa sola su nombre); `registrarBitacora` avisa `bitacora`. A mano: el email recibido (`guardarRecibido`, por webhook o por la sincronización), el registro de la landing y los avisos de Mercado Pago. Lo que cambian las tareas comerciales (cada 10 min) no avisa: lo cubre el respaldo de 5 minutos.
+- **nginx**: `location = /api/novedades` con `proxy_buffering off`, `proxy_read_timeout 75s` y sin gzip. El deploy verifica que sin sesión dé 401.
+- **Panel** (`sitio/`): `lib/novedades.ts` (copia de la plantilla, con huella). `useActualizacion(cargar, cadaMs, temas)` usa la regla común: con el canal conectado no hay reloj corto (respaldo cada 5 min, al reconectar y al volver a la pestaña); si el canal no conecta, vuelve solo al sondeo de cada minuto; **con la pestaña oculta no pide nada** (antes seguía pidiendo) y dos cargas no se pisan. Los contadores del menú (`App.tsx`) pasan por la misma regla. La pestaña Servidor sigue con su minuto.
+- **Formularios (D13)**: `sitio/src/lib/formularioSinPisar.ts` (copia de la plantilla). El panel no tenía ningún formulario que se rearmara con cada actualización (los de la ficha y de Parámetros se arman una vez); queda el guardián `sitio/test/guardianFormularios.test.ts`, que falla si aparece `useEffect(() => setForm(datos), [datos])`, y la carga saltea las actualizaciones automáticas mientras haya un `useFormulario` con cambios.
+- **App de la raíz** (la de Telemet): solo `AvisoSuscripcion` (lo propio de Eric) dejó de pedir con la pestaña oculta. Equipos ya pausaba.
+- Tests: `servidor/test/novedades.test.ts` (sin sesión, vencida, de otro propósito, con firma inválida o de una cuenta desactivada: 401; el stream no vive más que la sesión; qué tema avisa cada ruta) y `novedadesServidor.test.ts`; en `sitio/test/`, `novedades.test.ts`, `formularioSinPisar.test.tsx` y `guardianFormularios.test.ts`.
+
+## Preferencias: el tema y las ayudas salen del menú (12/12/2026, pedido de Eric, ESTANDARES D11, G1 y D8)
+
+- Ocupaban mucho lugar en el pie del menú lateral del superadmin. El pie lleva ahora solo el email "· con doble factor" y Salir. Los dos controles están en un bloque común, **Preferencias** (`sitio/src/componentes/Preferencias.tsx` y `preferencias.css`, copia de `Proyectos/plantillas/menu-lateral/`; variables `--pref-*` en `sitio/src/estilos.css`): un renglón "Tema" (Claro / Auto / Oscuro) y otro "Mostrar las ayudas".
+- **Dónde**: arriba de todo en **Parámetros** (`App.tsx` lo arma y se lo pasa a `paginas/Configuracion.tsx`; se ve también mientras los parámetros cargan o si no se pudieron traer). El panel lo usa solo el superadmin, que siempre ve Parámetros. La app de la raíz no cambió (su tema sigue en Perfil, guardado en el dispositivo).
+- Se guardan igual que antes (`PUT /api/auth/tema` y `/api/auth/ayudas`). `SelectorTema` perdió `compacto` y el interruptor pasó de los colores de la barra oscura a los de las tarjetas. La X de una ayuda avisa que se vuelven a mostrar desde Preferencias.
+- Tests: `sitio/test/Preferencias.test.tsx` (el bloque y la **huella** de los cinco archivos de la plantilla del menú) y `sitio/test/estandarPanel.test.tsx` (el pie sin esos controles y Preferencias una sola vez, en Parámetros).
+
+## Superadmin igual a los demás paneles y ARCA a la vista (10/12/2026)
+
+Dos reclamos de Eric: "el panel superadmin no quedó igual que en los demás proyectos" y "no encuentro dónde cargar el
+certificado de ARCA". Se comparó punto por punto con Al toque y Ticketya (SaaS y facturación) y ClimaDesk (Servidor,
+Integraciones, GuiaAyuda).
+
+**Por qué no aparecía ARCA:** la tarjeta `sitio/src/paginas/FacturacionArca.tsx` existía desde el 08/12 pero
+`Integraciones.tsx` la importaba y **nunca la dibujaba** (el bundle publicado no tenía ni un botón de ARCA; solo el
+semáforo decía "abajo, Facturación de ARCA"). En la base no había ningún secreto `arca_*`: nunca se pudo generar el
+pedido. Ahora se dibuja en Integraciones, después de Mercado Pago, como "ARCA (facturación electrónica)", con un botón
+"Ir a ARCA" en su fila del semáforo y enlace directo `https://clientes.telemet.com.ar/admin/integraciones#arca`.
+Para que no vuelva a pasar: `noUnusedLocals` en los `tsconfig` de `sitio/` y `servidor/` (un import sin usar ya no
+compila) y un test que exige `<FacturacionArca` en Integraciones.
+
+**ARCA:** estado arriba (qué falta, o "lista"; en rojo si el certificado vence en 30 días o menos o ya venció), certificado con
+su vencimiento y días que faltan, punto de venta (si ya se verificó con ARCA) y CUIT; pasos 1-3 del panel; confirmar
+antes de generar otro pedido (reemplaza la clave); el punto de venta se verifica contra ARCA también si se guardó antes
+que el certificado (`puntoVentaVerificado` en los datos del emisor; un certificado nuevo lo vuelve a pedir). La
+GuiaAyuda trae los pasos en la web de ARCA, revisados contra la documentación oficial vigente: "Generación de
+Certificados para Producción" y "¿Cómo asociar el Certificado Digital a un WSN?" (afip.gob.ar/ws), la tabla "Puntos de
+Venta" (arca.gob.ar/facturacion/documentos/puntos-de-venta.pdf, 20/12/2024) y la guía "¿Cómo emito la factura
+electrónica?" (07/05/2026). Centinela solo usa wsfe (no consulta el padrón): el certificado se asocia solo a
+"Facturación Electrónica".
+
+**Auditoría contra la sección D** (antes → ahora):
+
+| # | Antes | Ahora |
+|---|---|---|
+| D1 | Solo el comando de consola para restablecer el autenticador. | También en el panel (Bitácora → Restablecer el Google Authenticator, como Al toque y Ticketya): pide tu contraseña, borra autenticador y contraseña, cierra sus sesiones, queda en la bitácora; una sola función `auth/autenticador.ts` para el panel y la consola. Vuelve con "Olvidé mi contraseña" + QR. |
+| D2 | "Actividad": solo filtro por acción, últimas 300, sin quién. | "Bitácora": desde/hasta (Buenos Aires), qué (con cantidades y "Ingresos, salidas e intentos fallidos"), texto (detalle, IP, email), "Ver más" de a 100, quién, nombres en criollo e intentos fallidos en rojo (`GET /api/admin/bitacora`, `leerBitacora`). |
+| D3 | Cumplía. | Sin cambios. |
+| D4 | La tarjeta de ARCA no se dibujaba. | Se dibuja; "Ir a ARCA" desde el semáforo. Sin Probar/Conectar. |
+| D5 | Cumplía, pero la sección se llamaba "Casilla". | "Correo", como en Al toque, Ticketya y AltoqueAds. |
+| D6 | Cumplía. | Sin cambios (Bitácora sigue con "Act. HH:MM" y refresco). |
+| D7 | Cumplía. | Sin cambios. |
+| D8 | Recuadro gris sin forma de ocultarlo. | Recuadro azul de información con X que oculta todas, interruptor "Mostrar las ayudas" en el pie del menú, guardado en la cuenta (`usuarios.mostrar_ayudas`, migración 014, `PUT /api/auth/ayudas`), como ClimaDesk/Al toque/Ticketya. |
+| D9 | Cumplía. | Sin cambios (Parámetros → Términos y privacidad). |
+| D10 | Cumplía. | Sin cambios. |
+| D11 | Mismo componente, pero el menú era blanco en tema claro, el tema estaba en Configuración, el pie solo tenía un ícono y los nombres y el orden eran otros. | Menú oscuro en los dos temas con la activa en el verde de la marca (como Ticketya), marca con "Superadmin" abajo, pie con tema (Claro/Auto/Oscuro), ayudas, email "con doble factor" y "Salir"; secciones Clientes, Bajas, Registros, Correo, Parámetros, Integraciones, Bitácora, Servidor. Los nombres viejos (`/admin/casilla`, `/configuracion`, `/actividad`) siguen andando y la barra queda con el nuevo. |
+
+Tests: `servidor/test/panelEstandar.test.ts` (bitácora, autenticador, ayudas, ARCA de punta a punta con un certificado
+firmado para la clave del pedido y ARCA falso) y `sitio/test/estandarPanel.test.tsx`.
+
+**Lo que tiene que hacer Eric en ARCA** (también en la ayuda de la tarjeta): crear un punto de venta solo para Centinela
+("Administración de puntos de venta y domicilios" → "A/B/M de puntos de ventas" → "Agregar"; sistema "Factura
+Electrónica - RI IVA - Aplicativo y Webservices", o la de Monotributo - Webservices si fuera monotributista); en el panel
+generar y descargar el pedido; subirlo en "Administración de Certificados Digitales" → "Agregar alias" (alias
+`centinela`) y descargar el .crt; pegarlo en el panel; en "Administrador de Relaciones de Clave Fiscal" → "Nueva
+Relación", servicio "Facturación Electrónica" (wsfe) con el computador fiscal `centinela`; y en el panel, punto de venta
+y datos del emisor → Guardar (se verifica contra ARCA).
+
+## Backup: copia de la plantilla común (09/12/2026, ESTANDARES E6)
+
+El `backup.sh` estaba en tres versiones distintas. Desde hoy la fuente única es `Proyectos/plantillas/backup/` (README y test): `backup/backup.sh` y `backup/backup.test.sh` son copias tal cual y lo propio del proyecto va solo en `backup/backup.conf`. El CI corre `sudo bash backup/backup.test.sh`, que falla si el script no tiene la huella de la plantilla, y prueba con un docker de mentira la retención en Spaces y la prueba desde Spaces. Si se mejora, se mejora en la plantilla y se copia a los 7 el mismo día (ESTANDARES E6).
+- Sin archivos: lo nuevo del script no cambia nada acá. Corrida del 09/12 después del deploy: backup y prueba desde Spaces OK (hash verificado, 20 tablas, 2508 filas). En Spaces, `centinela/`: 3 copias de la base antes, 4 después (se guardan todas).
+
+## Imagen con el lockfile, verificada en el CI (08/12/2026, ESTANDARES B9)
+
+ClimaDesk armaba su imagen sin el `package-lock.json` (con `npm install` y sin los overrides de la raíz). Revisado acá:
+este proyecto **no tenía el problema** (la imagen ya usaba `npm ci` con el lock de `servidor/`). Contra la imagen de producción
+(`plantillas/imagen-con-lock/verificar-imagen-lock.mjs` adentro del contenedor, con el lock del commit desplegado): todos
+los paquetes instalados con la versión del lock (sin overrides). Desde ahora el job de la imagen corre
+`scripts/verificar-imagen-lock.mjs` (copia de la plantilla) contra la imagen que va a bajar el VPS, armada o
+reetiquetada: si un paquete difiere del lock, falta en el lock o no cumple un override, el deploy no corre.
+
+## Landing legible por IA: /llms.txt, robots.txt con los rastreadores de IA y 404 de verdad (08/12/2026, ESTANDARES F18)
+
+Pedido de Eric: "sí a las mejoras en las landings para que sean legibles por IA, que sea un estándar". Módulo común
+`servidor/src/lib/legibleIa.ts` (copia tal cual de `Proyectos/plantillas/legible-ia`, con su test); lo propio de
+Centinela en `servidor/src/lib/legibleCentinela.ts`. Tests: `servidor/test/legibleIa.test.ts` y `legibleCentinela.test.ts`.
+
+- **`/llms.txt`** (`GET /api/llms.txt`, Nginx lo pide ahí): nombre y lema (Configuración → Marca), qué es (el `<title>`
+  de la landing publicada), mensaje central, pilares y preguntas (Mensaje y preguntas, con el mismo `mensajeEfectivo`
+  de la landing y su FAQPage), para quién (Casos de uso: nombre y riesgo), las páginas del `sitemap.xml` publicado con
+  su título, los legales publicados (`legales/*/index.html`, con su descripción) y las redes de Web-redes (las del
+  sameAs). **Sin precio** (no se lee `comercial`; el deploy lo verifica). `text/plain; charset=utf-8`,
+  `Cache-Control: public, max-age=300`. Si la base no responde en 3 s: el mínimo (nombre de entrada `MARCA_INICIAL` y lo
+  publicado); siempre 200. Si la API no responde, Nginx sirve `dist/llms.txt`, el mínimo que arma el build del sitio
+  (nunca contenido viejo).
+- **robots.txt**: ahora lo arma el build del sitio (`sitio/vite.config.ts`, plugin `legible-ia`) con lo publicado en
+  `dist/`; se borró `public/robots.txt` de la app (el deploy copia el del sitio encima; es uno solo). El grupo `*` no
+  cambia (solo `/api/`: host mixto, Google tiene que ver el noindex de lo privado). Grupo de IA (GPTBot, OAI-SearchBot,
+  ChatGPT-User, ClaudeBot, Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User, Google-Extended): `Allow`
+  `/llms.txt`, `/martin` y cada legal; `Disallow: /` (la app, `/admin`, `/suscripcion`, `/demo` y la API quedan afuera).
+  Una landing o un legal nuevo se suma solo (sitemap / carpeta `legales/`).
+- **Nginx**: un archivo inexistente con extensión de archivo (`.txt`, `.xml`, `.json`, `.html`, imágenes, `.php`…)
+  responde 404 en vez del `index.html` con 200; las rutas de la app (sin esas extensiones) siguen yendo a la app.
+  `location = /llms.txt` va a la API antes que esa regla, con el snippet de cabeceras de la landing (C2).
+- **JSON-LD** de /martin revisado en producción: Product (sin precio ni `offers`), Organization con el sameAs de las 4
+  redes y un FAQPage con las mismas 10 preguntas que se ven; nada que corregir.
+- **Deploy**: después del robots, `deploy/verificar-legible-ia.sh` (copia de la plantilla) con el lema leído de
+  `/api/marca` (sin lema, el nombre): `/llms.txt` 200 + text/plain + el lema, `.txt` y `.png` inexistentes 404 y el grupo
+  de IA en robots.txt; además, sin `$` + número en el `/llms.txt` y `Allow: /martin` en robots.
+
+## Prueba de restauración desde Spaces (piloto en Centinela, 08/12/2026)
+
+Pedido de Eric: la prueba mensual restauraba la copia del disco del servidor, así que la copia externa (Spaces) nunca se
+había probado. Ahora, en Centinela (`backup/backup.conf`: `PRUEBA_DESDE=spaces`, `PRUEBA_CRON="0 5 1 * *"`):
+- Cada backup sube al lado su hash (`<archivo>.sha256`).
+- `backup.sh probar` (sin archivo) baja de Spaces el último backup de la base de `centinela/` y su hash, verifica que
+  coincidan, comprueba que se descifre y descomprima entero, lo restaura en un Postgres temporal aparte (contenedor
+  `centinela-prueba-restauracion`, nunca la base real), compara tablas y filas con las del propio backup y borra el
+  contenedor y lo bajado (también si falla).
+- Si Spaces no responde, falta el hash, no coincide o no restaura: deja `ERROR: La prueba de restauración desde Spaces
+  falló: <motivo>` en el registro, avisa por email y el semáforo de la pestaña Servidor se pone en rojo. **Nunca vuelve
+  en silencio a la copia local.** `probar <archivo>` sigue siendo la prueba de una copia puntual (local o bajada).
+- El día y la hora están en el repo (`PRUEBA_CRON`, lo instala `backup.sh instalar` en cada deploy).
+- Panel: "Prueba de restauración" dice si la copia salió de Spaces o del servidor (`pruebaOrigen` del monitor).
+- **Corrida de hoy** (08/12, 21:47–21:51): backup nuevo con su hash subido a Spaces y `probar`: bajó
+  `centinela-20261208-214744.sql.gz.enc` de Spaces, hash verificado, restaurado en el Postgres temporal: 20 tablas y
+  1.615 filas, iguales a las del backup. No quedó ni el contenedor ni lo bajado (la primera corrida dejó la carpeta por
+  un trap que leía una variable local; se corrigió y se volvió a correr bien). El monitor ya muestra la prueba como
+  "con la copia bajada de Spaces". Próxima automática: 01/01/2027, 05:00.
+
+**Para replicarlo en los demás** (de a uno, en este orden, cada uno con su deploy en verde y una corrida manual antes de
+pasar al siguiente):
+1. Copiar `App-Centinela/backup/backup.sh` encima del de cada proyecto (es compatible: sin `PRUEBA_DESDE` hace la prueba
+   de siempre, desde el disco).
+2. En su `backup.conf`: `PRUEBA_DESDE=spaces` y su `PRUEBA_CRON`.
+3. Deploy (corre `backup.sh instalar`), después `backup.sh backup` (la primera copia con hash) y `backup.sh probar`;
+   verificar en el registro la línea `prueba de restauración OK desde Spaces (..., hash verificado)`.
+4. Que su pestaña Servidor lea el origen de la prueba (en Centinela, `pruebaOrigen` en `servidor.json`).
+
+| Orden | Proyecto | Día y hora propuestos (BsAs) | Nota |
+|---|---|---|---|
+| — | Centinela | día 1, 05:00 | Hecho (piloto). |
+| 1 | Ticketya | día 3, 05:00 | |
+| 2 | Mayorista | día 5, 05:00 | |
+| 3 | Al toque | día 7, 05:00 | Spaces en SFO3. |
+| 4 | ClimaDesk | día 9, 05:00 | |
+| 5 | AltoqueAds y Web-redes (mismo VPS) | día 11, 05:00 y 05:30 | Hoy sin Spaces (decisión de Eric): mientras siga así, la prueba queda desde el disco. |
+
+Días distintos para que nunca corran dos a la vez (cada prueba levanta un Postgres temporal); a las 05:00, lejos
+de los backups (03:30), del reinicio de A8 (04:30), de la actualización mensual de A12 (01:30–02:45) y de
+apt-daily-upgrade (06:00–07:00).
+
+## Web publicada de una vez (B6, 08/12/2026)
+
+Decisión de Eric: que la web no se vea nunca a medio actualizar, como en ClimaDesk y Ticketya. Antes el workflow copiaba
+`dist/` con scp encima de lo que se estaba sirviendo. Ahora (`deploy/publicar-web.sh`, adaptado del `publicar-web.sh`
+de ClimaDesk): el CI sube un `web.tgz` a `/opt/centinela/publicar/`; el script lo arma en
+`/opt/centinela/publicado/versiones/<sha>`, verifica que estén todas las páginas (app, `/demo`, `/martin` y su
+plantilla, `/admin`, `/suscripcion`, `/legales/terminos` y `/privacidad`, `robots.txt`), suma los archivos con hash de
+la versión anterior de hasta 30 días (una pestaña abierta con la versión vieja puede pedirlos) y cambia el enlace
+simbólico relativo `publicado/actual` con un rename atómico. Como en Centinela nginx corre en Docker, se monta la
+carpeta de arriba (`./publicado:/var/www/publicado:ro`, `root /var/www/publicado/actual`), igual que ClimaDesk monta
+`/var/www/climadesk`; la API (que sirve `/martin` y `/llms.txt` desde lo publicado) monta lo mismo con
+`SITIO_DIR=/var/www/publicado/actual`. Los dos siguen el enlace en cada pedido: no hace falta reiniciar nada. Si la
+verificación en el dominio falla, el paso siguiente corre `publicar-web.sh volver <sha>` y vuelve la versión anterior.
+Quedan las tres últimas versiones. La primera vez, `desplegar.sh` corre `publicar-web.sh iniciar` (arma la versión
+"inicial" con la `dist/` de antes, así nadie queda sin sitio entre el cambio del compose y la primera publicación); la
+`dist/` vieja, con los restos de Expo, se borra después de la primera publicación.
+
+## Backup a DigitalOcean Spaces (E6, 08/12/2026)
+
+Decisión de Eric: el backup de Centinela sube a Spaces **reusando la clave y el bucket de Ticketya**, con la carpeta
+propia `centinela/` (`backup.sh` sube a `s3://$SPACES_BUCKET/$PROYECTO/`). Las cuatro variables `SPACES_*` se pasaron por
+tubería del `/opt/scripts/ticketya-backup.env` al `/opt/scripts/centinela-backup.env` (600), sin mostrarse ni quedar en
+el repo. `backup/backup.conf`: `DESTINO=spaces` y la retención del estándar (en Spaces, todas las copias de la base; en
+el servidor, las últimas 7, antes 14). Se cifra antes de subir (AES-256, la misma clave de siempre). La prueba de
+restauración mensual (día 1, 05:00) baja la copia de Spaces desde el mismo día (ver "Prueba de restauración desde
+Spaces"); `restaurar <archivo>` baja de Spaces lo que no esté en el disco. La pestaña Servidor
+suma el semáforo "Copia en Spaces" (última subida, en rojo si el último backup no se subió), que lee el monitor del
+registro del backup (`spacesUltimo` en `servidor.json`).
+**Verificado en producción** (08/12, 17:31): backup corrido con el comando del script, subido a
+`ticketya-backups/centinela/centinela-20261208-173040.sql.gz.enc` (34 KB); bajado de nuevo de Spaces, mismo sha256 que la
+copia local; en el bucket quedan solo las carpetas `centinela/` y `ticketya/` (la de Ticketya no se tocó); el monitor ya
+ve `spacesUltimo`. Próxima prueba de restauración automática: 01/01/2027, 05:00 (la manual de hoy salió bien).
+**Ojo (consecuencia de reusar la clave, para que Eric decida)**: la clave es de Ticketya y alcanza todo su bucket, así que desde el servidor de
+Centinela se podrían leer o borrar los backups de Ticketya (y al revés). Lo prolijo (A4) es una clave propia limitada
+a `centinela/` o a un bucket propio: solo la puede crear Eric en DigitalOcean.
+
+## Superadmin contra ESTANDARES.md: Servidor (D3), versión nueva (D7), ayuda en cada pantalla (D8) y tabla de cumplimiento (08/12/2026)
+
+Pedido de Eric: ¿el superadmin de Centinela sigue los estándares? Faltaban D3, D7 y D8; se revisó todo ESTANDARES.md
+contra `servidor/`, `sitio/`, `deploy/` y la config del VPS (la app de la raíz es de Telemet: no se tocó).
+
+- **D3, pestaña Servidor** (`/admin/servidor`, calcada de Ticketya): semáforo de base, API, memoria y swap, CPU, disco,
+  backup diario, prueba de restauración, certificado, actualizaciones, monitor del host, colas y tareas; API encendida,
+  tamaño de la base y latencia; colas (medición a Web-redes y GA4, facturas a ARCA, bajas) y la tabla de tareas con su
+  última vuelta bien y su último error (`ctx.tareas`, todas las de `index.ts` pasan por ahí); gráficos de 1 h a 6 meses y
+  los 5 endpoints más lentos. **Muestras**: una por minuto en `muestras_servidor` (migración 012, 180 días) y lo de cada
+  endpoint en `muestras_rutas` (7 días). Para que no pesen en un VPS de 512 MB: columnas `real`, valores con un decimal y
+  un solo índice (~25 MB a 180 días; el backup comprimido suma unos pocos MB). Los cortes por día y hora pasan por el
+  helper nuevo `servidor/src/lib/fechaSql.ts` (E7). **Host**: `deploy/monitor.sh` (cada 5 min) ya dejaba
+  `/var/lib/centinela-monitor/servidor.json`; ahora suma la swap total y los backups (último, copias, MB, última prueba de
+  restauración y si salió bien, del registro del backup). La API lo lee montado solo lectura (`docker-compose.yml`;
+  `desplegar.sh` crea la carpeta antes de levantar la API). Gráficos en SVG propio (`GraficoLineas.tsx`, sin librería),
+  colores por variables (`--serie-1..3`). El deploy verifica que `/api/admin/servidor` responda 401 sin sesión.
+- **D7**: `sitio/src/componentes/AvisoVersion.tsx`, el mismo criterio que la app (cada 5 min y al volver a la pestaña
+  compara el archivo principal publicado): en `/admin` y en `/suscripcion`, abajo, con "Actualizar".
+- **D8**: `sitio/src/componentes/GuiaAyuda.tsx` (recuadro cerrado con el ícono "i": qué se hace en la pantalla y qué hace
+  cada botón) en Clientes (lista y ficha), Bajas, Registros, Casilla, Integraciones (y Facturación de ARCA),
+  Configuración (y Precio y cobro, Términos), Actividad y Servidor. Va cerrada, así que no hace falta "ocultar las
+  ayudas" guardado en la cuenta. Un test falla si una pantalla de `sitio/src/paginas/` no la tiene (salvo el ingreso).
+- **D2, retención configurable**: Configuración → Actividad (730 días por defecto, entre 365 y 3.650). El piso de 365 lo
+  pone la base (migración 013, `bitacora_retencion_dias()` en el trigger): bajar la retención nunca borra el rastro reciente.
+- **E1**: timeout por pedido de 2 minutos y 20 s para las cabeceras (`index.ts`).
+- **E7 (4)**: guardián de base en `servidor/test/guardian.test.ts`: zona UTC, ningún `timestamp`/`date`/`time` sin zona y
+  ningún corte de fechas en SQL fuera de `fechaSql.ts`.
+- Tests: `servidor/test/monitor.test.ts`, `servidor/test/guardian.test.ts`, `sitio/test/servidor.test.tsx`.
+- **En producción** (deploy de `2752441` + `AvisoVersion`): `/api/admin/servidor` responde 401 sin sesión; la API lee la
+  foto del monitor (SSL 72 días, 1 actualización de seguridad pendiente, swap 199 MB, 5 copias de backup); las muestras
+  se guardan cada minuto (CPU ~12 %, memoria ~56 %) con lo de cada endpoint; ninguna tarea con error; la API usa 25 MiB
+  de 160. Se corrió una vez la prueba de restauración mensual (`backup.sh probar`, la del cron del 1.°) para que el
+  semáforo no quedara en ámbar hasta enero: OK, 11 tablas y 234 filas.
+
+### Tabla de cumplimiento (superadmin y lo propio de Eric)
+
+| # | Estado | Cómo / por qué |
+|---|---|---|
+| A1–A3, A5–A9 | Cumple | `deploy/servidor.sh` en cada deploy (ufw, fail2ban, SSH, swap 2 GB, journal, Docker, unattended-upgrades, hora BsAs); Postgres en UTC. |
+| A4 | Cumple | Clave de deploy y de acceso propias (20/11). |
+| A10 | Cumple (procedimiento) | Se aplica al reemplazar el VPS; el deploy rehace todo y `backup.sh restaurar` vuelve la base. |
+| A11 | Cumple | Todo en su VPS; DNS directo (Cloudflare "DNS only"). |
+| A12 | Cumple | `deploy/actualizacion-mensual.sh`, 1.er lunes 02:00. |
+| B1, B3, B4, B5 | Cumple | Imagen en GHCR; tests con Postgres real y migraciones; fila de deploys; migrar antes de reemplazar, seed idempotente. |
+| B2 | Parcial | Los tres jobs (app, servidor, sitio) corren en paralelo, pero sin filtro por cambios: la imagen se etiqueta con el sha del commit y el deploy la pide; saltear el job dejaría al deploy sin imagen. Pendiente: re-etiquetar la anterior cuando `servidor/` no cambia. |
+| B6 | Cumple | `nginx -t` con vuelta atrás; la web se publica de una vez con `deploy/publicar-web.sh` (versión aparte y cambio de enlace, vuelta atrás si la verificación falla; ver abajo). |
+| B7, B8 | Cumple | Verificación en el dominio (ahora también `/api/admin/servidor`); Dependabot, `npm audit`, Node 26 LTS. |
+| C1–C8 | Cumple | SSL por webroot con dry-run semanal y aviso a 20 días; cabeceras por zona; adjuntos y facturas solo con sesión; webhooks que fallan cerrados; sesiones con refresh rotativo y límite por IP y cuenta; secretos cifrados; `redact`; registro público sin pisar datos. |
+| D1, D2 | Cumple | Google Authenticator y `restablecerAutenticador`; bitácora inmutable, ahora con retención configurable. |
+| D3 | Cumple (nuevo) | Pestaña Servidor. |
+| D4, D5, D6 | Cumple | Integraciones con semáforo y sin Probar/Conectar; casilla idempotente y sincronizada; "Act. HH:MM", Actualizar solo en la computadora, tirar para actualizar. |
+| D7, D8 | Cumple (nuevo) | Aviso de versión nueva; GuiaAyuda en cada pantalla. |
+| D9, D10, D11 | Cumple | Versión de términos con re-aceptación; bajas automáticas con lista y Reintentar; menú lateral común. |
+| E1–E6, E8–E10 | Cumple | AppError/Zod/404/cierre ordenado y ahora timeout; salud con la base y HEALTHCHECK; monitor + vigilancia del Mayorista; alerta de 500; un envío de email con `{error}` y reintentos; `backup.sh` común, cifrado y subido a Spaces (desde el 08/12, ver abajo); pino con redact; comandos de consola; Mercado Pago con idempotencia y ciclo de vida. |
+| E7 | Cumple | Utilidad de fecha con guardián; `timestamptz` en todo; helper SQL y guardián de base nuevos. |
+| F1–F3, F13, F15–F18 | Cumple | Primer contacto por cookie del servidor, atribución en el alta, GA4 sin aviso de cookies y por Measurement Protocol, redes de Web-redes, registros a Web-redes, legible por IA. |
+| F4–F12, F14 | No aplica | Centinela no tiene publicidad paga (F17): ni AltoqueAds ni Google Ads. |
+| G1–G3, G5 | Cumple | Temas por variables con selector guardado por usuario; íconos SVG con guardián; factura A4 escapada; comprobante de ARCA con el módulo común. |
+| G4 | No aplica en el panel | No hay campos de temperatura en el superadmin (sí en la app, que cumple). |
+| G6 | No aplica | No imprime en térmicas. |
+| H1, H2 | Cumple | Solo web; CLAUDE.md y PROGRESO al día. |
+| H3 | No aplica | Nada que retirar (queda de Eric borrar el proyecto EAS huérfano). |
+
+## Lo comercial: suscripción anual por equipo, proxy de Telemet, superadmin de clientes y legales (08/12/2026)
+
+Decisiones de Eric en `docs/superadmin-decisiones.md` (08/12, con dos aclaraciones del mismo día). Migraciones 009 y 010.
+
+- **Precio y cobro** (`servidor/src/comercial/precio.ts`, Configuración → Precio y cobro): $21.000 por mes por equipo,
+  cobrado por año adelantado ($252.000); descuento por cantidad configurable, sin descuento de entrada. Un pedido = una
+  suscripción anual de Mercado Pago (`frequency: 12, frequency_type: months`; la referencia de `/preapproval` acepta
+  days/months sin tope y el prorrateo es solo mensual). Agregar equipos es un pedido nuevo; quitar uno de un pedido de
+  varios rige desde la renovación (monto nuevo con `PUT /preapproval`, botón "Quitar al renovar" en la ficha).
+- **Ciclo de vida E10** (`comercial/pendientesMP.ts`, `suspensionMP.ts`, `bajas.ts`): pendientes canceladas al
+  iniciar otro pedido, al eliminar el cliente y por barrido diario (consola: `node dist/cancelarPendientesMP.js`);
+  suspender pausa, reactivar reanuda, baja cancela; webhook `/api/webhooks/mercadopago` firmado e idempotente que
+  siempre vuelve a consultar el recurso.
+- **Factura** (`comercial/facturas.ts`, copia del módulo de Ticketya + `lib/comprobanteArca` de la plantilla): sale
+  sola con cada cobro, A/B (o C si el emisor es monotributista), concepto servicios con el período del año; espera
+  hasta 48 h el DNI o CUIT del cliente y si no, a consumidor final. Certificado (CSR generado en el servidor), punto de
+  venta y datos del emisor en Integraciones → Facturación de ARCA. La factura se imprime en A4 con QR desde la
+  página de la suscripción y la ficha.
+- **Recorrido del cliente**: "Agregar" en la app → `/suscripcion` (cantidad, total anual, términos, Mercado Pago) →
+  vuelta con el estado del pago → datos de envío y de factura → mail con el seguimiento cuando Eric despacha.
+  `/suscripcion/arrepentimiento`: botón de arrepentimiento público (confirma por email).
+- **Licencias** (`comercial/licencias.ts`): una por equipo pagado, código al azar de 132 bits. Eric carga la serie al
+  despachar; se activa a mano en la ficha; `equipoVinculado()` es el punto de entrada para el aviso
+  `equipo.vinculado` de Telemet (todavía no existe).
+- **Corte por equipo** (`comercial/vigencia.ts`): cada equipo con sus períodos pagos; vencido = sin datos ni avisos;
+  al volver a pagar, solo los períodos pagos (el período nuevo empieza el día del pago). Sin licencia: vigente durante
+  el año sin cargo de su cliente; compartido sin licencia: se ve. Aviso el día del rechazo y recordatorio
+  `diasRecordatorioCorte` días antes, nombrando los equipos (email; WhatsApp queda en la bitácora como no enviado
+  hasta tener Twilio). Punto único de avisos: `servidor/src/avisos/avisos.ts`.
+- **Proxy de Telemet** (`servidor/src/rutas/proxyTelemet.ts`): la app usa `/api/telemet` (`.env.production`,
+  `VITE_API_URL`); el token se reenvía y nunca se loguea; vigencia y filtro por fechas en lecturas, historial,
+  alertas y exportación; escrituras sobre un equipo solo si está vigente; lo desconocido, 404; error nuestro, 503
+  claro. CSP de la app sin `api.telemet.com.ar`. El deploy verifica que el JS use el proxy y que responda 401 sin
+  sesión. Medido el 08/12: API de 16 MiB a 46 MiB (con ARCA, SOAP y el proxy; límite del contenedor 160 MiB);
+  `/app/perfil` directo ~0,3 s y por el proxy ~0,95 s desde la PC de Eric (lo que suma es el salto al VPS; el
+  contenedor reenvía en ~0,4 s).
+- **Año sin cargo** de los clientes que Telemet ya tenía: del 08/12/2026 al 08/12/2027 (configurable). Se decide al
+  primer contacto: fecha de alta del perfil si viene; si no, sin registro nuevo desde el 08/12 y con equipos en
+  Telemet = existente. Se corrige en la ficha. Mail de aviso con las fechas.
+- **Superadmin**: Clientes (métricas arriba, lista con filtros, ficha con datos, pedidos, despacho, licencias, pagos,
+  facturas, bajas, acceso y actividad; suspender, reactivar, eliminar), Bajas (D10), Integraciones (Mercado Pago y
+  ARCA), Configuración (Precio y cobro, Términos). Toda mutación en la bitácora.
+- **Legales** (`sitio/legales/`): términos y privacidad versión 2026-12-08 (comodato, suscripción anual, renovación
+  automática, aviso antes del corte, arrepentimiento, envío). Ventana de aceptación en la app y en `/suscripcion`.
+- **App de la raíz** (la comparte Telemet): `.env.production` (URL del proxy), `componentes/AvisoSuscripcion.tsx`
+  (aviso de equipos vencidos y ventana de términos) montado en `App.tsx`, y el botón Agregar de `Equipos.tsx` lleva
+  a `/suscripcion` (en la demo sigue igual).
+
+**Pendientes de Eric**: access token de producción de Mercado Pago y clave secreta del webhook (Integraciones; en la
+aplicación de Mercado Pago, Webhooks → `https://clientes.telemet.com.ar/api/webhooks/mercadopago`, eventos de Planes
+y suscripciones); facturación de ARCA (generar el CSR, cargar el certificado, crear un punto de venta para Centinela
+y completar los datos del emisor); una compra real de punta a punta con su tarjeta (verificar el cobro anual y la
+fecha del próximo cobro a 12 meses) y su arrepentimiento; Twilio para WhatsApp (credenciales y plantillas UTILITY).
+**Pendientes de Carlos**: los endpoints de `docs/pedido-telemet.md` (lista de clientes con `creado_en`, estado de la
+cuenta, avisos firmados `equipo.vinculado` y `alerta`) y que la API acepte pedidos de la app solo desde el servidor
+de Eric (hoy quien use su token directo contra `api.telemet.com.ar` saltea el proxy).
+**Resuelto el mismo día (pedido del coordinador)**:
+- *Sin Mercado Pago cargado* (hoy): `/suscripcion` pone primero "¿Ya tenés el equipo en la mano? Vincular un equipo"
+  (el camino de siempre, `/equipo/agregar`), un mensaje amable de que todavía no se puede comprar desde ahí y no
+  muestra ningún botón de pago.
+- *Fin del año sin cargo* (migración 011): avisos por email y WhatsApp 30, 7 y 1 días antes (configurable) nombrando
+  los equipos sin licencia (`avisarFinSinCargo`, tarea cada 10 minutos) y aviso en la app; nunca se corta con menos de
+  `diasMinimosAviso` (7) días de aviso: si el primer aviso llega tarde o el cliente aparece después del fin, el sin
+  cargo se estira solo (bitácora `sin_cargo_estirado`). Cambiar la fecha de fin en Configuración mueve la de los
+  clientes que la tenían. Los equipos de antes se suscriben **sin envío** desde `/suscripcion` (pedido con sus ids de
+  Telemet; licencias activas con esa serie; el año pago empieza al terminar el sin cargo; solo datos de factura).
+
 ## Demo: id estable de las alertas simuladas (05/12/2026)
 
 En la cuenta de demostración (`/demo`) el escenario se cuenta desde ahora, así que cada alerta se corre un minuto por
@@ -384,6 +708,42 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
 - **2026-12-03 — Favicon**: el mismo del backoffice (logo de Telemet, `public/favicon.png`, copia idéntica);
   `favicon.ico` se regeneró con esa imagen y se quitó `favicon.svg` (el termómetro). Los íconos para instalar
   la app (manifest y apple-touch-icon) no cambiaron.
+- **2026-12-10 — Alta con el código de la tarjeta** (equipos con firmware 2, onboarding D17 de la API): "Agregar
+  equipo" acepta, en el mismo campo, el código de alta de la tarjeta de la caja (`XXXX-XXXX-XXXX`, base32 de
+  Crockford; `src/lib/codigoAlta.ts` lo reconoce y normaliza como la API) o, como antes, el código del equipo. Con
+  código de alta llama a `POST /app/equipos/alta` (el usuario queda propietario; el código sirve una vez) y, si se
+  cargaron, guarda descripción y ubicación con `/info`; después abre el equipo. El QR de la tarjeta apunta a
+  `/setup?c=<código>`, que lleva a `/equipo/agregar?c=…` con el código ya cargado; sin sesión pasa por el login y
+  vuelve. Los equipos con firmware 2 no se pueden agregar con el código del equipo (la API responde el 409 genérico).
+  El proxy (`/api/telemet`) deja pasar `POST /app/equipos/alta` sin control, como registrar y vincular; la demo la
+  rechaza como las otras altas. Si después del alta la descripción o la ubicación no se pueden guardar (por ejemplo,
+  equipo sin licencia vigente), el alta queda hecha y se avisa que se cargan desde la configuración.
+  Sin sesión, el código del QR se guarda en el dispositivo (`src/lib/altaPendiente.ts`, 24 horas): después de
+  registrarse y verificar el mail (o de entrar), se abre "Agregar equipo" con el código y no hay que volver a
+  escanear. Se borra al abrir esa pantalla o al cerrar sesión.
+- **2026-12-12 — La licencia reconoce al equipo por el código de la etiqueta**: al despachar, Eric carga como serie
+  el código de la etiqueta del equipo (8 hex, `00B20198`), pero Telemet identifica cada equipo por un UUID y trae el
+  código aparte (`equipo.codigo`). La vigencia comparaba solo contra el UUID: el equipo despachado no se reconocía y el
+  cliente veía "---". Ahora la licencia vale por el UUID o por el código (`esDeEquipo` en `comercial/licencias.ts`):
+  el proxy lo toma de la lista de equipos (y lo recuerda 10 minutos junto con el rol, para el detalle, los datos y
+  las alertas) y lo que se guarda de la cuenta (`equipos_telemet`) también trae el código. La primera vez que se
+  empareja por el código, se anota el UUID en `licencias.telemet_equipo_id`: así los avisos, que solo traen el UUID,
+  la encuentran sin esperar a que se refresque la cuenta. Lo mismo en "equipos para suscribir sin envío" (un equipo
+  despachado ya no se ofrece pagar otra vez), en los nombres de los avisos de corte y en el resumen de acceso. Sin
+  migración. El UUID solo se anota si la licencia es del cliente que mira (un código mal cargado no ancla la licencia
+  de otro), y se borra cuando Eric cambia la serie (al editar la licencia o el despacho).
+- **2026-12-13 — Sensor sin lectura**: Telemet ahora avisa cuando el equipo está en línea pero la sonda no mide
+  (5 lecturas seguidas con error): el equipo trae `sensor_error` y `sensor_error_desde`, y hay dos tipos de alerta
+  nuevos, `sensor_error` y `sensor_ok`. La app muestra el estado "Sin lectura" (ámbar; desconectado sigue teniendo
+  prioridad), con su contador si hay alguno, la temperatura en gris (es la última que midió, no la actual) y el aviso
+  "Sensor sin lectura · revisá la sonda" en la tarjeta y, con desde cuándo, en el detalle (`avisoSensor` en
+  `src/lib/equipos.ts`). Las alertas nuevas tienen nombre e ícono propios (`infoTipo`) y color en el PDF. Sin esos
+  campos (servidor anterior) todo queda como antes.
+- **2026-12-13 — Desconectado: sin la temperatura vieja y "Sin señal"**: con el equipo
+  desconectado la tarjeta mostraba la última temperatura como si fuera actual y la señal del último dato. Ahora la
+  temperatura queda "—" (sin barra de rango) y la señal dice "Sin señal", con el ícono de WiFi tachado (`wifiApagado`)
+  en gris (`temperaturaVisible` y `senal: 'sinSenal'` en `src/lib/equipos.ts`). Con la sonda caída ("Sin lectura") no
+  cambia: último valor en gris y la señal real, porque el equipo sigue en línea.
 
 ## Pendientes conocidos
 
@@ -395,13 +755,10 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   (dominio de Eric ya verificado en Resend). Recomendado: seguir así hasta que Centinela tenga marca propia.
 - La prueba de punta a punta con una cuenta real de Telemet no se hizo (crearía una cuenta en la base de Telemet que no
   se puede borrar desde acá): se probó en el CI con un Telemet falso y en producción la cola hasta AltoqueAds.
-- Servidor (D3, pestaña con CPU/memoria/backups) no está en el superadmin: lo cubre el monitor por email.
-- Backups solo en el servidor (DESTINO=local); para subirlos a Spaces hacen falta credenciales.
+- B2 (tests solo de lo que cambió): ver la tabla del 08/12/2026.
 
 
 - Ayudas ocultas y tema valen por dispositivo: pasarían a la cuenta solo si Telemet agrega preferencias a su API.
 
-- En `/opt/centinela/dist` quedan archivos viejos de Expo (`_expo/`, `assets/node_modules`) porque el scp no borra:
-  inofensivos.
 - Sesión en `localStorage`: depende de que Telemet ofrezca cookies httpOnly en su API.
 - De Eric: borrar en expo.dev el proyecto EAS huérfano ("Centinela") que quedó de la migración (no tiene costo).

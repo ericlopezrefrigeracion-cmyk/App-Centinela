@@ -1,19 +1,22 @@
-// Configuración: direcciones de la casilla (agregar, editar y quitar), a quién avisar, medición (el ID de
-// Analytics; el aviso de registros a Web-redes va en el .env del servidor), los casos de uso de la landing (agregar, editar, ordenar y quitar), el mensaje central con sus pilares y
-// preguntas (ídem) y el tema del panel. Nada fijo en el código; cada cambio queda en la actividad.
-import { useEffect, useState } from 'react'
-import { SelectorTema } from '../componentes/SelectorTema'
+// Parámetros (el nombre de esta sección en todos los paneles, ESTANDARES D11): precio y cobro, términos, marca,
+// direcciones de la casilla (agregar, editar y quitar), a quién avisar, medición (el ID de Analytics; el aviso de
+// registros a Web-redes va en el .env del servidor), los casos de uso de la landing (agregar, editar, ordenar y quitar),
+// el mensaje central con sus pilares y preguntas (ídem) y cuánto se guarda la bitácora. El tema del panel va en el pie
+// del menú, como en los demás paneles. Nada fijo en el código; cada cambio queda en la bitácora.
+import { GuiaAyuda } from '../componentes/GuiaAyuda'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Icono } from '../componentes/iconos'
 import { api } from '../lib/api'
 import { textoFirma } from '../../../servidor/src/lib/lema'
 import type { CasoUso, TipoAviso } from '../../../servidor/src/lib/casos'
 import type { MensajeLanding, Pilar, Pregunta } from '../../../servidor/src/lib/mensaje'
-import type { Tema } from '../lib/tema'
+import type { ConfigComercial as ConfigComercialDatos, ConfigLegales } from '../../../servidor/src/comercial/precio'
+import { ConfigComercial } from './ConfigComercial'
 
 interface Servicio { nombre: string; dominios: string[] }
 interface Codigos { avisar: boolean; horas: number; servicios: Servicio[] }
 interface Marca { nombre: string; lema: string }
-interface Config { casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
+interface Config { comercial: ConfigComercialDatos; legales: ConfigLegales; casilla: { direccion: string; nombre: string }[]; avisos: { para: string }; bitacora: { retencionDias: number }; marca: Marca; casos: CasoUso[]; mensaje: MensajeLanding; medicion: { ga4MeasurementId: string }; codigos: Codigos; demo: Demo & { claveCargada?: boolean } }
 type Escenario = 'normal' | 'fuera_de_rango' | 'sin_conexion'
 interface EquipoDemo { id: string; nombre: string; descripcion: string; ubicacion: string; modelo: string; minima: number; maxima: number; setPoint: number; retardo: number; escenario: Escenario; minutosEscenario: number }
 interface Demo { mail: string; nombre: string; apellido: string; telefono: string; equipos: EquipoDemo[] }
@@ -34,7 +37,8 @@ export function dominiosDeTexto(t: string): string[] {
   return t.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean)
 }
 
-export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTema: (t: Tema) => void }) {
+/** `preferencias`: el bloque Preferencias de quien entró (el tema y las ayudas), que arma App.tsx y va arriba de todo. */
+export function Configuracion({ preferencias }: { preferencias?: ReactNode }) {
   const [c, setC] = useState<Config | null>(null)
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
   useEffect(() => { api<Config>('/admin/configuracion').then(setC).catch(e => setMensaje({ tipo: 'error', texto: e.message })) }, [])
@@ -43,17 +47,24 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
     setMensaje(null)
     try { await api('/admin/configuracion', { metodo: 'PUT', cuerpo: parte }); setMensaje({ tipo: 'ok', texto: 'Guardado.' }) } catch (e) { setMensaje({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo guardar' }) }
   }
-  if (!c) return <p className="sub">{mensaje?.texto ?? 'Cargando…'}</p>
+  // Las Preferencias no dependen de los parámetros: se ven también mientras cargan o si no se pudieron traer.
+  if (!c) return <><div className="encabezado"><div><h1>Parámetros</h1></div></div>{preferencias}<p className="sub">{mensaje?.texto ?? 'Cargando…'}</p></>
   const cambiarDireccion = (i: number, campo: 'direccion' | 'nombre', v: string) => setC({ ...c, casilla: c.casilla.map((d, j) => (j === i ? { ...d, [campo]: v } : d)) })
 
   return (
     <>
-      <div className="encabezado"><div><h1>Configuración</h1></div></div>
+      <div className="encabezado"><div><h1>Parámetros</h1></div></div>
+      <GuiaAyuda titulo="Qué se hace en Parámetros" acciones={[
+        { boton: 'Preferencias', hace: 'Arriba de todo: tu tema (Claro, Auto u Oscuro; Auto sigue el del dispositivo) y si se muestran estas ayudas. Son tuyas y se guardan en tu cuenta, sin botón Guardar.' },
+        { boton: 'Guardar (de cada tarjeta)', hace: 'Guarda solo esa tarjeta y queda en la Bitácora. La landing toma los cambios de Marca, Casos de uso y Mensaje enseguida.' },
+        { boton: 'Bitácora', hace: 'Cuántos días se guarda la bitácora (mínimo 365, los pone la base).' },
+        { boton: 'Agregar … / quitar', hace: 'Suman o sacan direcciones de la casilla, servicios de códigos, casos de uso, pilares y preguntas, descuentos por cantidad.' },
+      ]}>
+        <p>Los datos que cambian sin programar: precio y cobro, términos, marca y lema, direcciones de la casilla, a quién avisar, medición, códigos de verificación, la cuenta de demostración, los casos de uso y el mensaje de la landing. El tema (Claro, Auto u Oscuro) y las ayudas están abajo del menú.</p>
+      </GuiaAyuda>
+      {preferencias}
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
-      <section className="tarjeta">
-        <h2>Tema</h2>
-        <SelectorTema actual={tema} alCambiar={t => alCambiarTema(t)} />
-      </section>
+      <ConfigComercial inicial={c.comercial} legales={c.legales} guardar={guardar} />
       <section className="tarjeta">
         <h2>Marca</h2>
         <p className="sub">El lema es el eje de toda la comunicación: va en la landing (título, descripción y portada), en la firma de cada email que sale y en el ingreso y el registro de la app. Vacío: no se muestra en ningún lado. La imagen para compartir de la landing lo tiene escrito: si cambia, hay que rehacerla (docs/PROGRESO.md).</p>
@@ -88,6 +99,13 @@ export function Configuracion({ tema, alCambiarTema }: { tema: Tema; alCambiarTe
         <label htmlFor="avisos">Email que recibe cada registro nuevo y los errores</label>
         <input id="avisos" type="email" value={c.avisos.para} onChange={e => setC({ ...c, avisos: { para: e.target.value } })} />
         <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ avisos: c.avisos })}>Guardar</button></div>
+      </section>
+      <section className="tarjeta">
+        <h2>Bitácora</h2>
+        <p className="sub">Cuántos días se guarda la bitácora del superadmin (D2). Por defecto 730 (2 años); entre 365 y 3.650. Lo más viejo se borra solo una vez por día.</p>
+        <label htmlFor="retencion">Días que se guarda</label>
+        <input id="retencion" inputMode="numeric" value={String(c.bitacora.retencionDias)} onChange={e => setC({ ...c, bitacora: { retencionDias: numeroDeTexto(e.target.value) } })} />
+        <div className="fila" style={{ marginTop: 10 }}><button type="button" className="boton boton-principal" onClick={() => void guardar({ bitacora: c.bitacora })}>Guardar</button></div>
       </section>
       <section className="tarjeta">
         <h2>Medición</h2>

@@ -263,7 +263,7 @@ export function plantillaEmail(marca: string, titulo: string, texto: string, bot
 <div style="max-width:480px;margin:0 auto;padding:32px 20px">
 <p style="font-size:13px;color:#666;margin:0 0 24px">${escapar(marca)}</p>
 <h1 style="font-size:22px;margin:0 0 12px">${escapar(titulo)}</h1>
-<p style="font-size:15px;line-height:1.5;margin:0 0 24px">${escapar(texto)}</p>
+<p style="font-size:15px;line-height:1.5;margin:0 0 24px">${escapar(texto).replace(/\n/g, '<br>')}</p>
 <a href="${escapar(boton.url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-size:15px">${escapar(boton.texto)}</a>
 </div></body></html>`
   return { html, texto: `${titulo}\n\n${texto}\n\n${boton.texto}: ${boton.url}` }

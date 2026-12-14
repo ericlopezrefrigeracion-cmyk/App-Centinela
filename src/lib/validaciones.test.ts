@@ -85,7 +85,7 @@ describe('otros formularios', () => {
   });
 
   it('agregar equipo', () => {
-    expect(validarAgregar({ id: ' ', nombre: '' })).toEqual({ id: 'El ID del equipo es requerido', nombre: 'El nombre es requerido' });
+    expect(validarAgregar({ id: ' ', nombre: '' })).toEqual({ id: 'El código es requerido', nombre: 'El nombre es requerido' });
     expect(validarAgregar({ id: 'EQUIPO_001', nombre: 'Cámara' })).toEqual({});
   });
 

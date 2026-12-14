@@ -38,6 +38,7 @@ export function borrar(clave: string): void {
 }
 
 export function borrarSesion(): void {
+  borrar(`${PREFIJO_SESION}alta_pendiente`); // código de alta del QR (lib/altaPendiente.ts): no pasa a otra cuenta
   borrar(CLAVES.token);
   borrar(CLAVES.refresh);
   borrar(CLAVES.usuario);

@@ -97,9 +97,18 @@ jobs:
       - name: Tests
         run: npm test
 
+  # El backup.sh es la copia tal cual de Proyectos/plantillas/backup (ESTANDARES E6): el test controla que sea igual a
+  # la plantilla (su huella) y prueba la retención en Spaces y la prueba desde Spaces con un docker de mentira.
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: backup.sh igual a la plantilla y sus pruebas
+        run: sudo bash backup/backup.test.sh
+
   # La imagen de la API, en GHCR (ESTANDARES B1): el VPS solo la descarga.
   imagen:
-    needs: [app, servidor, sitio]
+    needs: [app, servidor, sitio, backup]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -123,6 +132,13 @@ jobs:
             ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:latest
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
+      # La imagen que va a bajar el VPS (la armada recién o la reetiquetada) tiene exactamente las versiones del lock y
+      # cumple los overrides de la raíz; si no, el deploy no corre (ESTANDARES.md B9, plantillas/imagen-con-lock).
+      - name: La imagen respeta el lockfile y los overrides
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" --entrypoint node \
+            ghcr.io/ericlopezrefrigeracion-cmyk/centinela-api:${{ github.sha }} \
+            /repo/scripts/verificar-imagen-lock.mjs /repo/servidor /app
 
   deploy:
     needs: [imagen]
@@ -191,15 +207,31 @@ jobs:
               else echo "$SALIDA" | tail -15; echo "✗ La renovación automática del SSL falla"; exit 1; fi
             fi
 
-      - name: Subir dist/ al VPS
+      # La web se publica de una vez (ESTANDARES B6): el paquete entero al servidor, se arma en una carpeta de versión
+      # aparte y se cambia el enlace; nunca se copia encima de lo que se está sirviendo.
+      - name: Empaquetar la web
+        run: tar -czf web.tgz -C dist .
+
+      - name: Subir el paquete de la web al VPS
         uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "dist/*"
-          target: "/opt/centinela/dist"
-          strip_components: 1
+          source: "web.tgz"
+          target: "/opt/centinela/publicar"
+
+      - name: Publicar la web (cambio de enlace)
+        id: publicar
+        uses: appleboy/ssh-action@v1
+        env:
+          VERSION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: VERSION
+          script: bash /opt/centinela/deploy/publicar-web.sh publicar "$VERSION"
 
       - name: Verificar en el dominio
         run: |
@@ -215,6 +247,12 @@ jobs:
           curl -fsS -o /dev/null $B/manifest.json
           # API propia con la base (ESTANDARES E2, B7)
           curl -fsS $B/api/salud | grep -q '"db":true' || { echo "✗ la API no responde con la base"; exit 1; }
+          # Pestaña Servidor del superadmin (D3): existe y sin sesión no se ve.
+          CODIGO=$(curl -s -o /dev/null -w '%{http_code}' $B/api/admin/servidor)
+          [ "$CODIGO" = "401" ] || { echo "✗ /api/admin/servidor respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
+          # Canal de novedades del superadmin (D12): el stream está publicado y sin sesión no abre.
+          CODIGO=$(curl -s -m 15 -o /dev/null -w '%{http_code}' $B/api/novedades)
+          [ "$CODIGO" = "401" ] || { echo "✗ /api/novedades respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
           # Landing pública: indexable, con su versión nueva y sin noindex
           LJS=$(grep -o 'recursos/martin-[^"]*\.js' dist/martin/index.html)
           curl -fsS $B/martin | grep -q "$LJS" || { echo "✗ /martin no sirve la versión nueva"; exit 1; }
@@ -243,6 +281,15 @@ jobs:
           curl -fsS -o /dev/null -D - "$B/martin?gclid=PRUEBA-deploy" | grep -qi '^set-cookie: ak_atrib=[^;]*; Max-Age=7776000; Path=/; SameSite=Lax; Secure' || { echo "✗ /martin no pone la cookie del primer contacto"; exit 1; }
           curl -fsS $B/sitemap.xml | grep -q "$B/martin" || { echo "✗ sitemap sin /martin"; exit 1; }
           curl -fsS $B/robots.txt | grep -q "Disallow: /api/" || { echo "✗ robots.txt"; exit 1; }
+          # Legible por IA (ESTANDARES F18): /llms.txt 200, text/plain y con el lema vigente (Configuración → Marca, leído
+          # de la API; sin lema, el nombre), un .txt y un .png inexistentes con 404 y el grupo de IA en robots.txt.
+          MARCA=$(curl -fsS $B/api/marca)
+          ESPERADO=$(echo "$MARCA" | sed -n 's/.*"lema":"\([^"]*\)".*/\1/p')
+          [ -n "$ESPERADO" ] || ESPERADO=$(echo "$MARCA" | sed -n 's/.*"nombre":"\([^"]*\)".*/\1/p')
+          bash deploy/verificar-legible-ia.sh "$B" "$ESPERADO"
+          # Sin precio en el /llms.txt (la landing no lo muestra) y los rastreadores de IA fuera de lo privado.
+          curl -fsS $B/llms.txt | grep -qE '\$ ?[0-9]' && { echo "✗ /llms.txt muestra un precio"; exit 1; }
+          curl -fsS $B/robots.txt | grep -q '^Allow: /martin$' || { echo "✗ robots.txt no deja leer /martin a la IA"; exit 1; }
           # Privados: noindex por cabecera (app, superadmin y API) y por meta (app y superadmin); cabeceras de seguridad
           for URL in $B/equipo/123 $B/admin/ $B/api/salud; do
             CAB=$(curl -sSI "$URL")
@@ -257,6 +304,28 @@ jobs:
           curl -fsS $B/demo/equipo/DEMO-01 | grep -q "$DJS" || { echo "✗ /demo no sirve la versión nueva"; exit 1; }
           curl -sSI $B/demo/ | grep -qi "x-robots-tag: noindex" || { echo "✗ /demo sin noindex"; exit 1; }
           grep -q 'api.telemet.com.ar' dist/demo/$DJS && { echo "✗ la app de demostración apunta a la API de Telemet"; exit 1; }
+          # La app de clientes le habla a Telemet solo por el proxy (/api/telemet, 08/12/2026), nunca directo.
+          AJS=$(grep -o 'assets/index-[^"]*.js' dist/index.html)
+          grep -q '/api/telemet' dist/$AJS || { echo "✗ la app no usa el proxy /api/telemet"; exit 1; }
+          grep -q 'https://api.telemet.com.ar' dist/$AJS && { echo "✗ la app todavía apunta directo a la API de Telemet"; exit 1; }
+          CODIGO=$(curl -s -o /dev/null -w '%{http_code}' $B/api/telemet/app/equipos)
+          [ "$CODIGO" = "401" ] || { echo "✗ el proxy de Telemet respondió $CODIGO sin sesión (se esperaba 401)"; exit 1; }
           CODIGO=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"mail":"x@x.x","password":"no"}' $B/api/demo/auth/login)
           [ "$CODIGO" = "401" ] || { echo "✗ la API de demostración respondió $CODIGO al ingreso inválido"; exit 1; }
+          # Suscripción y legales (lo comercial): sirven su página.
+          curl -fsS $B/suscripcion | grep -q 'recursos/suscripcion-' || { echo "✗ /suscripcion no sirve su página"; exit 1; }
+          for L in terminos privacidad; do curl -fsS -o /dev/null $B/legales/$L/ || { echo "✗ /legales/$L/ no responde"; exit 1; }; done
           echo "✓ Sitio, landing, superadmin y API responden OK con la versión nueva"
+
+      # Si la verificación falla después de publicar, vuelve la web anterior (el enlace) y el deploy queda en rojo.
+      - name: Volver a la web anterior si la verificación falló
+        if: failure() && steps.publicar.outcome == 'success'
+        uses: appleboy/ssh-action@v1
+        env:
+          VERSION: ${{ github.sha }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: VERSION
+          script: bash /opt/centinela/deploy/publicar-web.sh volver "$VERSION"

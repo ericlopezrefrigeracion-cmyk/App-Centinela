@@ -11,12 +11,20 @@ import { rutasPublicas } from './rutas/publico'
 import { rutasWebhooks } from './rutas/webhooks'
 import { rutasAdmin } from './rutas/admin'
 import { rutasDemoTelemet } from './rutas/demoTelemet'
+import { rutasCliente } from './rutas/cliente'
+import { rutasAdminComercial } from './rutas/adminComercial'
+import { rutasProxyTelemet } from './rutas/proxyTelemet'
 import { manejadorErrores, noEncontrado } from './lib/errores'
 import { crearAlertaErrores } from './lib/alertaErrores'
 import { crearUsosIntegraciones } from './lib/integraciones'
 import { leerParametro } from './lib/parametros'
 import { conFirma } from './lib/firmaCorreo'
 import { crearRedesCentinela } from './lib/redesLanding'
+import { crearContadorPeticiones, crearRegistroTareas } from './lib/monitor'
+import { rutasAdminServidor } from './rutas/adminServidor'
+import { ahora, isoDeInstante } from './lib/fecha'
+import { avisarMutaciones } from './lib/novedades'
+import { rutasNovedades } from './rutas/novedades'
 
 export function crearApp(deps: Deps) {
   const integraciones = crearUsosIntegraciones()
@@ -36,6 +44,10 @@ export function crearApp(deps: Deps) {
     redes: deps.redes ?? crearRedesCentinela({
       url: deps.config.REDES_URL, db: deps.db, fetch: deps.fetch ?? fetch, avisar: motivo => deps.log.warn({ redes: deps.config.REDES_URL }, motivo),
     }),
+    sesionesClientes: new Map(),
+    peticiones: crearContadorPeticiones(),
+    tareas: crearRegistroTareas(deps.log),
+    arranque: isoDeInstante(ahora()),
     sesiones: crearSesiones(deps.db, { jwtSecret: deps.config.JWT_SECRET, produccion: deps.config.NODE_ENV === 'production' }),
   }
 
@@ -53,12 +65,25 @@ export function crearApp(deps: Deps) {
   // El webhook de Resend se verifica sobre el cuerpo tal cual llegó.
   app.use(express.json({ limit: '256kb', verify: (req, _res, buf) => { if ((req as express.Request).url?.startsWith('/api/webhooks/resend')) (req as express.Request).cuerpoCrudo = buf.toString('utf8') } }))
   app.use(cookieParser())
+  // Pedidos y tiempos de cada endpoint para la pestaña Servidor (sin el chequeo de salud).
+  app.use(ctx.peticiones.contar)
+
+  // Canal de novedades (ESTANDARES D12): toda mutación que sale bien avisa su tema al panel abierto.
+  app.use('/api', avisarMutaciones)
 
   const api = express.Router()
+  api.use('/novedades', rutasNovedades(ctx))
   api.use('/', rutasPublicas(ctx))
   api.use('/webhooks', rutasWebhooks(ctx))
   api.use('/auth', rutasAuth(ctx))
   api.use('/admin', rutasAdmin(ctx))
+  // Lo comercial (08/12/2026): el superadmin de clientes y la página /suscripcion del cliente.
+  api.use('/admin', rutasAdminComercial(ctx))
+  // Pestaña Servidor (ESTANDARES D3): foto del momento, muestras por minuto y endpoints lentos.
+  api.use('/admin', rutasAdminServidor(ctx))
+  api.use('/cliente', rutasCliente(ctx))
+  // La app de clientes le habla a Telemet por acá (proxy con la vigencia de cada equipo, 08/12/2026).
+  api.use('/telemet', rutasProxyTelemet(ctx))
   // API simulada de Telemet para la app de demostración (/demo): datos 100 % simulados, nunca la API real.
   api.use('/demo', rutasDemoTelemet(ctx))
   api.use(noEncontrado)

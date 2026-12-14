@@ -1,4 +1,4 @@
-// Selector Claro / Auto / Oscuro (ESTANDARES.md G1): en Configuración. Se guarda en la cuenta y en el navegador.
+// Selector Claro / Auto / Oscuro (ESTANDARES.md G1): en Preferencias (arriba de Parámetros), como en los demás paneles. Se guarda en la cuenta y en el navegador.
 import { api } from '../lib/api'
 import { aplicarTema, type Tema } from '../lib/tema'
 import { Icono } from './iconos'

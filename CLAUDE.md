@@ -12,18 +12,29 @@ Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `
 - `/api`: API propia (`servidor/`, Express + Postgres, imagen en GHCR): registros de la landing con su atribución,
   medición (cada registro se le avisa a Web-redes con sus UTM, y GA4 por Measurement Protocol; cola del módulo
   cliente-altoqueads; desde el 05/12/2026 Centinela no habla con AltoqueAds: no tiene publicidad paga), superadmin con Google
-  Authenticator, casilla de correo (Resend) e integraciones cifradas. A Telemet solo le pregunta `GET /app/perfil`
-  con el token de quien acaba de confirmar (para contar el registro); nunca crea ni cambia nada allá.
-- `/admin`: superadmin (`sitio/`): Registros, Casilla, Integraciones, Configuración y Actividad.
+  Authenticator, casilla de correo (Resend) e integraciones cifradas. Por su cuenta, a Telemet solo le pregunta
+  `GET /app/perfil` y `GET /app/equipos` con el token del cliente (identificarlo); todo lo demás que le llega a Telemet
+  es lo que pide la app, por el proxy.
+- `/admin`: superadmin (`sitio/`): Clientes, Bajas, Registros, Correo, Parámetros, Integraciones (con ARCA), Bitácora y Servidor
+  (nombres, orden y aspecto de los demás paneles desde el 10/12/2026; los de antes redirigen)
+  (D3: muestras por minuto en la base, 180 días; lo del host lo deja `deploy/monitor.sh` en
+  `/var/lib/centinela-monitor/servidor.json`, montado solo lectura). Toda pantalla lleva su `GuiaAyuda` (D8, lo vigila
+  `sitio/test/servidor.test.tsx`) y el aviso de versión nueva va abajo (D7, `AvisoVersion`).
+- Desde el 08/12/2026, lo comercial (`servidor/src/comercial/`): suscripción anual por equipo con Mercado Pago, factura
+  de ARCA, licencias, bajas; `/suscripcion` y `/legales/*` (`sitio/`). Y el **proxy de Telemet** (`/api/telemet`,
+  `servidor/src/rutas/proxyTelemet.ts`): la app le habla a Telemet por ahí (`.env.production`) y ahí se aplica la
+  vigencia de cada equipo (`comercial/vigencia.ts`). El token del cliente se reenvía y nunca se guarda ni se loguea.
+  Decisiones en `docs/superadmin-decisiones.md`.
 La app de la raíz también recibe PRs del equipo de Telemet: lo propio de Eric va en `servidor/` y `sitio/`; en la app
-solo se agregó `src/lib/medicionRegistro.ts` y sus llamadas en Registro, VerificarEmail y main.
+solo se agregó `src/lib/medicionRegistro.ts` (llamadas en Registro, VerificarEmail y main), `.env.production` (URL
+del proxy), `src/componentes/AvisoSuscripcion.tsx` (montado en App) y el destino del botón Agregar de Equipos.
 
 ## Dónde vive
 
 - Producción directa (no hay staging): `https://clientes.telemet.com.ar`, VPS DigitalOcean 137.184.10.166 (512 MB +
   2 GB de swap), carpeta `/opt/centinela`. Clave de acceso `~/.ssh/acceso_centinela` (usuario root, siempre con
   `-o IdentitiesOnly=yes`); el deploy usa su propia clave (secreto `VPS_SSH_KEY`).
-- En el servidor: nginx (sirve `dist/`, pasa `/api` a la API; cabeceras por zona en `nginx/cabeceras*.conf`), certbot
+- En el servidor: nginx (sirve `publicado/actual`, la versión publicada de una vez por `deploy/publicar-web.sh`; pasa `/api` a la API; cabeceras por zona en `nginx/cabeceras*.conf`), certbot
   (renueva por webroot cada 12 h), Postgres y la API. Secretos en `/opt/centinela/.env` (600; los genera
   `deploy/desplegar.sh` la primera vez) o cifrados en Integraciones. Backup diario cifrado (`backup/`) y monitor cada
   5 minutos (`deploy/monitor.sh`). El DNS de `telemet.com.ar` está en Cloudflare: `clientes` va en "DNS only" (con el proxy
@@ -36,8 +47,9 @@ solo se agregó `src/lib/medicionRegistro.ts` y sus llamadas en Registro, Verifi
 Push a `main` → `.github/workflows/deploy.yml`: jobs en paralelo de la app, `servidor/` (tests contra Postgres real) y
 `sitio/`; imagen de la API a GHCR; por SSH, `git reset` en `/opt/centinela`, `deploy/servidor.sh` (estándar A),
 `deploy/desplegar.sh` (secretos, base, migraciones, seed, API, backup y monitor), `nginx -t` con vuelta atrás, `docker compose
-up -d` y recarga de nginx, prueba semanal de renovación del SSL; scp de `dist/` y verificación en el dominio (versión
-nueva, ruta profunda, robots, noindex y cabeceras). Todo push dispara el deploy (también los de documentación). Los
+up -d` y recarga de nginx, prueba semanal de renovación del SSL; la web (un `web.tgz`) se arma en
+`publicado/versiones/<sha>` y se cambia el enlace `publicado/actual` de una vez (B6); verificación en el dominio (versión
+nueva, ruta profunda, robots, noindex, cabeceras, /suscripcion y /legales) y, si falla, vuelve el enlace a la anterior. Todo push dispara el deploy (también los de documentación). Los
 deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispatch`).
 
 ## Fuentes de verdad
@@ -65,7 +77,9 @@ deploys hacen fila (nunca se cancelan); se puede correr a mano (`workflow_dispat
   mismo toque, antes de cualquier `await` (Safari la bloquea si no).
 - **Campos de temperatura**: `inputMode="decimal"` + botón ±, coma a punto; nunca `type="number"`.
 - **Host mixto** (desde 04/12/2026): la app, `/admin` y `/api` llevan `noindex` en la cabecera (y la meta); `/martin`
-  se indexa; `robots.txt` solo bloquea `/api/` (si bloqueara lo privado, Google no vería el noindex). Cabeceras de
+  se indexa; `robots.txt` (lo arma el build del sitio) solo bloquea `/api/` en el grupo `*` (si bloqueara lo privado,
+  Google no vería el noindex) y los rastreadores de IA solo leen lo publicado y `/llms.txt` (ESTANDARES F18,
+  `servidor/src/lib/legibleCentinela.ts`). Cabeceras de
   seguridad (CSP incluida) por zona: `nginx/cabeceras.conf` (app), `-landing`, `-admin` (superadmin y API), con
   `cabeceras-base.conf` común; cada `location` incluye uno.
 - Comentarios de código y textos en castellano rioplatense.

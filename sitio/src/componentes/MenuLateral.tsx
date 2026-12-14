@@ -33,9 +33,9 @@ export interface PropsMenuLateral {
   marca: ReactNode
   /** Versión corta de la marca para el menú achicado (una inicial o el logo). */
   marcaCorta?: ReactNode
-  /** Lo de abajo del menú (tema, usuario, salir); recibe si está achicado para mostrar solo íconos. */
+  /** Lo de abajo del menú: solo el usuario y "Salir" (el tema y las ayudas van en Preferencias); recibe si está achicado para mostrar solo íconos. */
   pie?: (achicado: boolean) => ReactNode
-  /** Lo que va a la derecha en la barra del celular (por ejemplo, el botón del tema). */
+  /** Lo que va a la derecha en la barra del celular (por ejemplo, un aviso o un contador; el tema no: va en Preferencias). */
   barraMovil?: ReactNode
   /** navigate del router: los enlaces se abren sin recargar (con Ctrl o la rueda, en otra pestaña como siempre). */
   navegar?: (a: string) => void

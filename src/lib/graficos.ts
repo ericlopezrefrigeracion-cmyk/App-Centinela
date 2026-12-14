@@ -8,7 +8,7 @@ export interface Dato {
   [campo: string]: any;
 }
 
-/** Más de 15 minutos sin datos entre dos lecturas = período desconectado (línea punteada gris). */
+/** Más de 15 minutos sin datos entre dos lecturas = período sin lecturas, por desconexión o sensor (línea punteada gris). */
 export const GAP_MS = 15 * 60 * 1000;
 
 /** Hora del eje del gráfico: "15:00" (24 h, Buenos Aires). */

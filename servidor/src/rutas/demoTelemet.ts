@@ -137,6 +137,7 @@ export function rutasDemoTelemet(ctx: Contexto): Router {
   const soloLectura = (_req: Request, res: import('express').Response) => { res.status(403).json({ detail: 'En la cuenta de demostración no se pueden agregar, quitar ni compartir equipos.' }) }
   r.post('/app/equipos/vincular', soloLectura)
   r.post('/app/equipos/registrar', soloLectura)
+  r.post('/app/equipos/alta', soloLectura)
   r.delete('/app/equipos/:id', soloLectura)
   r.get('/app/equipos/:id/usuarios', async (req, res) => {
     sesion(req)
