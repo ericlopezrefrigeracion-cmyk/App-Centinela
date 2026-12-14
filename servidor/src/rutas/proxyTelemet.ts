@@ -10,7 +10,7 @@
 // sin control. Lo que no está en la lista no pasa (404): un endpoint nuevo de Telemet no puede saltear el control.
 // Si algo falla de nuestro lado, nunca salen datos sin filtrar: 503 con un error claro.
 // Recursos (VPS de 512 MB): sin caché de datos (cada pedido va a Telemet, como antes), tiempo máximo de 15 s (30 s
-// la exportación) y en memoria solo los roles de los equipos de cada cliente, 10 minutos.
+// la exportación) y en memoria solo los roles (y el código de la etiqueta) de los equipos de cada cliente, 10 minutos.
 import { Router, type Request, type Response } from 'express'
 import type { Contexto } from '../contexto'
 import { AppError } from '../lib/errores'
@@ -21,6 +21,8 @@ import { fechaVisible, idEquipo, rangoVisible, vigencias, type VigenciaEquipo } 
 const MS_TELEMET = 15_000
 const MS_EXPORTAR = 30_000
 const MINUTOS_ROLES = 10
+/** Lo que se recuerda de cada equipo de la cuenta: el rol y el código de la etiqueta (para emparejar la licencia). */
+interface DeEquipo { rol: string | null; codigo: string | null }
 
 /** El mensaje que ve el cliente en el equipo no vigente (la app muestra `detail`). */
 export function motivoEnPalabras(v: VigenciaEquipo): string {
@@ -39,7 +41,7 @@ interface RespuestaTelemet { estado: number; tipo: string | null; disposicion: s
 export function rutasProxyTelemet(ctx: Contexto): Router {
   const r = Router()
   const base = ctx.config.TELEMET_API_URL.replace(/\/$/, '')
-  const roles = new Map<string, { roles: Map<string, string | null>; hasta: number }>()
+  const roles = new Map<string, { roles: Map<string, DeEquipo>; hasta: number }>()
 
   /** Reenvía el pedido a Telemet (o, con soloGet, un GET limpio de esa ruta con el mismo token). */
   async function pedir(req: Request, ruta: string, o: { ms?: number; soloGet?: boolean } = {}): Promise<RespuestaTelemet> {
@@ -77,8 +79,8 @@ export function rutasProxyTelemet(ctx: Contexto): Router {
     return clienteDeSesion(ctx, req.get('authorization')?.replace(/^Bearer\s+/i, ''))
   }
 
-  /** Los roles de los equipos del cliente (dueño o compartido), de lo último que respondió Telemet. */
-  async function rolesDe(req: Request, c: FilaCliente): Promise<Map<string, string | null>> {
+  /** Los roles de los equipos del cliente (dueño o compartido) y sus códigos, de lo último que respondió Telemet. */
+  async function rolesDe(req: Request, c: FilaCliente): Promise<Map<string, DeEquipo>> {
     const enMemoria = roles.get(c.id)
     if (enMemoria && enMemoria.hasta > ahoraMs()) return enMemoria.roles
     const t = await pedir(req, '/app/equipos', { soloGet: true })
@@ -86,12 +88,12 @@ export function rutasProxyTelemet(ctx: Contexto): Router {
     return guardarRoles(c.id, Array.isArray(lista) ? lista : [])
   }
 
-  function guardarRoles(clienteId: string, lista: unknown[]): Map<string, string | null> {
-    const m = new Map<string, string | null>()
+  function guardarRoles(clienteId: string, lista: unknown[]): Map<string, DeEquipo> {
+    const m = new Map<string, DeEquipo>()
     for (const x of lista) {
-      const o = x as { equipo?: { id?: unknown }; rol?: unknown; id?: unknown }
+      const o = x as { equipo?: { id?: unknown; codigo?: unknown }; rol?: unknown; id?: unknown }
       const id = o?.equipo?.id ?? o?.id
-      if (id !== undefined && id !== null) m.set(idEquipo(id), typeof o.rol === 'string' ? o.rol : null)
+      if (id !== undefined && id !== null) m.set(idEquipo(id), { rol: typeof o.rol === 'string' ? o.rol : null, codigo: typeof o?.equipo?.codigo === 'string' ? o.equipo.codigo : null })
     }
     roles.set(clienteId, { roles: m, hasta: ahoraMs() + MINUTOS_ROLES * 60_000 })
     if (roles.size > 2000) for (const [k, v] of roles) if (v.hasta <= ahoraMs()) roles.delete(k)
@@ -99,8 +101,8 @@ export function rutasProxyTelemet(ctx: Contexto): Router {
   }
 
   async function vigenciaDeEquipo(req: Request, c: FilaCliente, equipoId: string): Promise<VigenciaEquipo> {
-    const rol = (await rolesDe(req, c)).get(idEquipo(equipoId)) ?? null
-    return (await vigencias(ctx, c, [{ id: equipoId, rol }])).get(idEquipo(equipoId))!
+    const d = (await rolesDe(req, c)).get(idEquipo(equipoId))
+    return (await vigencias(ctx, c, [{ id: equipoId, rol: d?.rol ?? null, codigo: d?.codigo ?? null }])).get(idEquipo(equipoId))!
   }
 
   /** Corre lo nuestro: un error nuestro nunca deja pasar datos sin filtrar (503 claro); los de la sesión, como son. */
@@ -135,7 +137,10 @@ export function rutasProxyTelemet(ctx: Contexto): Router {
     const lista = jsonDe(t)
     if (t.estado !== 200 || !Array.isArray(lista)) { responder(res, t); return }
     guardarRoles(c.id, lista)
-    const v = await vigencias(ctx, c, lista.map(x => ({ id: String((x as { equipo?: { id?: unknown } })?.equipo?.id ?? ''), rol: (x as { rol?: string })?.rol ?? null })))
+    const v = await vigencias(ctx, c, lista.map(x => {
+      const o = x as { equipo?: { id?: unknown; codigo?: unknown }; rol?: string }
+      return { id: String(o?.equipo?.id ?? ''), rol: o?.rol ?? null, codigo: typeof o?.equipo?.codigo === 'string' ? o.equipo.codigo : null }
+    }))
     responder(res, t, lista.map(x => {
       const o = x as { equipo?: { id?: unknown }; ultimo_dato?: { fecha?: unknown } | null }
       const vi = v.get(idEquipo(o?.equipo?.id))
@@ -202,7 +207,7 @@ export function rutasProxyTelemet(ctx: Contexto): Router {
     if (t.estado !== 200 || !d || !Array.isArray(d.items)) { responder(res, t, t.estado === 200 ? { ...d, items: [], total: 0 } : undefined); return }
     const r2 = await rolesDe(req, c)
     const ids = [...new Set(d.items.map(x => String((x as { equipo_id?: unknown })?.equipo_id ?? '')))]
-    const v = await vigencias(ctx, c, ids.map(id => ({ id, rol: r2.get(idEquipo(id)) ?? null })))
+    const v = await vigencias(ctx, c, ids.map(id => ({ id, rol: r2.get(idEquipo(id))?.rol ?? null, codigo: r2.get(idEquipo(id))?.codigo ?? null })))
     const items = d.items.filter(x => {
       const o = x as { equipo_id?: unknown; fecha?: unknown; inicio?: unknown }
       const vi = v.get(idEquipo(o.equipo_id))

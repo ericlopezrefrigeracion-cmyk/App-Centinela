@@ -3,7 +3,7 @@ import type { NombreIcono } from '../componentes/iconos';
 import { formatFechaHoraCompleta, formatTemp } from './formato';
 import { C } from './tema';
 
-export type TipoAlerta = 'temperatura' | 'desconexion' | 'reconexion';
+export type TipoAlerta = 'temperatura' | 'desconexion' | 'reconexion' | 'sensor_error' | 'sensor_ok';
 
 export interface AlertaApi {
   id: number;
@@ -34,6 +34,9 @@ export function infoTipo(tipo: string | null | undefined): InfoTipo {
     temperatura: { icono: 'termometro', color: C.rojo, fondo: C.rojoFondo, label: 'Temperatura' },
     desconexion: { icono: 'wifiApagado', color: C.gris, fondo: C.grisFondo, label: 'Desconexión' },
     reconexion: { icono: 'wifi', color: C.verde, fondo: C.verdeFondo, label: 'Reconexión' },
+    // El equipo está en línea pero la sonda no mide / volvió a medir.
+    sensor_error: { icono: 'termometro', color: C.ambar, fondo: C.ambarFondo, label: 'Sensor sin lectura' },
+    sensor_ok: { icono: 'checkCirculo', color: C.verde, fondo: C.verdeFondo, label: 'Sensor recuperado' },
   };
   return mapa[normalizarTipo(tipo)] ?? { icono: 'alerta', color: C.ambar, fondo: C.ambarFondo, label: 'Alerta' };
 }

@@ -11,6 +11,7 @@ import { isoDeInstante } from '../lib/fecha'
 import type { FilaCliente } from './clientes'
 import { idEquipo, vigencias, type MotivoVigencia } from './vigencia'
 import { equiposParaSuscribir } from './pedidos'
+import { esDeEquipo } from './licencias'
 import { leerParametro } from '../lib/parametros'
 import { hoyBsAs, sumarDiasFecha } from '../lib/fecha'
 
@@ -44,10 +45,10 @@ export async function resumenAcceso(ctx: Contexto, c: FilaCliente): Promise<Resu
     filas<{ id: string; gracia_hasta: Date }>(ctx.db, "SELECT id, gracia_hasta FROM pedidos WHERE cliente_id = $1 AND estado = 'pago_rechazado' AND gracia_hasta IS NOT NULL", [c.id]),
   ])
   // Los equipos que vio la última vez en Telemet, más los que compró y todavía no aparecen ahí.
-  const equipos = [...c.equipos_telemet.map(e => ({ id: e.id, nombre: e.nombre, rol: e.rol ?? null }))]
-  for (const l of licencias) if (!equipos.some(e => idEquipo(e.id) === idEquipo(l.serie))) equipos.push({ id: l.serie, nombre: null, rol: null })
-  const v = await vigencias(ctx, c, equipos.map(e => ({ id: e.id, rol: e.rol })))
-  const nombre = (serie: string) => equipos.find(e => idEquipo(e.id) === idEquipo(serie))?.nombre ?? serie
+  const equipos = [...c.equipos_telemet.map(e => ({ id: e.id, nombre: e.nombre, rol: e.rol ?? null, codigo: e.codigo ?? null }))]
+  for (const l of licencias) if (!equipos.some(e => esDeEquipo(l.serie, e))) equipos.push({ id: l.serie, nombre: null, rol: null, codigo: null })
+  const v = await vigencias(ctx, c, equipos.map(e => ({ id: e.id, rol: e.rol, codigo: e.codigo })))
+  const nombre = (serie: string) => equipos.find(e => esDeEquipo(serie, e))?.nombre ?? serie
   return {
     suspendida: !!c.suspendido_en,
     vencidos: equipos.flatMap(e => {

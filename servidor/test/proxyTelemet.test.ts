@@ -1,12 +1,14 @@
 // El proxy hacia Telemet (08/12/2026): el corte es por equipo y los datos se filtran por fecha a los períodos pagos.
 // Un cliente con tres equipos: A-1 pago (se ve, solo desde que lo pagó), B-2 vencido (sin datos, sin escrituras) y
-// C-3 compartido por otro sin licencia (se ve). El token del cliente pasa a Telemet y nunca queda en los logs. Si falla
+// C-3 compartido por otro sin licencia (se ve). D-4 recién despachado: Eric cargó en la licencia el código de la
+// etiqueta (00B20198), y Telemet lo identifica por otro id y trae el código aparte. El token del cliente pasa a Telemet y nunca queda en los logs. Si falla
 // algo nuestro, nunca salen datos sin filtrar.
 import { Writable } from 'node:stream'
 import pino from 'pino'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { crearArnes, type Arnes } from './arnes'
+import { despachar, equiposParaSuscribir, nombresDeEquipos } from '../src/comercial/pedidos'
 
 const TOKEN = 'token-del-cliente-NO-DEBE-QUEDAR-EN-LOGS-123'
 const DIA = 24 * 3600_000
@@ -28,6 +30,7 @@ const telemet = (async (url: string | URL | Request, init?: RequestInit) => {
       { equipo: { id: 'A-1', nombre: 'Cámara' }, rol: 'dueño', ultimo_dato: { temp: 3, fecha: hace(60_000) } },
       { equipo: { id: 'B-2', nombre: 'Freezer' }, rol: 'dueño', ultimo_dato: { temp: -18, fecha: hace(60_000) } },
       { equipo: { id: 'C-3', nombre: 'Heladera del vecino' }, rol: 'compartido', ultimo_dato: { temp: 5, fecha: hace(60_000) } },
+      { equipo: { id: 'D-4', codigo: '00b20198', nombre: 'Cámara nueva' }, rol: 'propietario', ultimo_dato: { temp: 2, fecha: hace(60_000) } },
     ])
   }
   const m = /^\/app\/datos\/([^/]+)\/(recientes|historico|exportar)$/.exec(p)
@@ -60,6 +63,10 @@ beforeAll(async () => {
     await a.db.query('INSERT INTO cobros (pedido_id, cliente_id, mp_pago_id, monto, cantidad, periodo_desde, periodo_hasta) VALUES ($1, $2, $3, 252000, 1, $4, $5)', [p, c, `pago-${serie}`, desde, hasta])
     await a.db.query("INSERT INTO licencias (pedido_id, cliente_id, codigo, serie, estado) VALUES ($1, $2, $3, $4, 'activa')", [p, c, `COD${serie}`, serie])
   }
+  // D-4: pagado hace 5 días y despachado con el código de la etiqueta como serie (todavía sin el id de Telemet).
+  const p = (await a.db.query("INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, total, estado, pagado_en) VALUES ($1, 1, 21000, 12, 252000, 'activa', now()) RETURNING id", [c])).rows[0].id
+  await a.db.query("INSERT INTO cobros (pedido_id, cliente_id, mp_pago_id, monto, cantidad, periodo_desde, periodo_hasta) VALUES ($1, $2, 'pago-D-4', 252000, 1, $3, $4)", [p, c, fecha(-5 * DIA), fecha(360 * DIA)])
+  await a.db.query("INSERT INTO licencias (pedido_id, cliente_id, codigo, serie, estado) VALUES ($1, $2, 'CODD4', '00B20198', 'despachada')", [p, c])
 })
 afterAll(async () => { await a.cerrar() })
 
@@ -72,6 +79,17 @@ describe('proxy de Telemet: corte por equipo y filtro por fechas', () => {
     expect(por['B-2'].ultimo_dato).toBeNull()
     expect(por['B-2'].suscripcion).toEqual({ vigente: false, motivo: 'vencido' })
     expect(por['C-3'].suscripcion).toEqual({ vigente: true, motivo: 'compartido' })
+  })
+
+  it('el despachado: la licencia lo reconoce por el código de la etiqueta y se anota su id de Telemet', async () => {
+    const r = await como('get', '/app/equipos').expect(200)
+    const d4 = r.body.find((x: { equipo: { id: string } }) => x.equipo.id === 'D-4')
+    expect(d4.suscripcion).toEqual({ vigente: true, motivo: 'pagado' })
+    expect(d4.ultimo_dato).not.toBeNull()
+    expect((await a.db.query("SELECT telemet_equipo_id FROM licencias WHERE serie = '00B20198'")).rows[0].telemet_equipo_id).toBe('D-4')
+    // El detalle (solo trae el id) también lo ve: sus lecturas de desde que lo pagó, no las de antes.
+    const rec = await como('get', '/app/datos/D-4/recientes').expect(200)
+    expect(rec.body.map((x: { id: number }) => x.id)).toEqual([2])
   })
 
   it('del equipo pago solo se ve lo de sus períodos pagos (lecturas e historial)', async () => {
@@ -136,5 +154,46 @@ describe('proxy de Telemet: corte por equipo y filtro por fechas', () => {
     expect(logs).toContain('/api/telemet/app/equipos')
     expect(logs).not.toContain(TOKEN)
     expect(logs).not.toContain('clave-secreta-de-prueba')
+  })
+})
+
+describe('lo comercial también reconoce al despachado por el código de la etiqueta', () => {
+  it('no se ofrece suscribirlo otra vez sin envío y los avisos lo nombran', async () => {
+    const c = (await a.db.query("SELECT id FROM clientes WHERE mail = 'pro@prueba.com'")).rows[0].id
+    // Lo último visto de la cuenta: el D-4 con su código y otro equipo propio sin licencia (ese sí se puede suscribir).
+    const vistos = [{ id: 'D-4', nombre: 'Cámara nueva', rol: 'propietario', codigo: '00b20198' }, { id: 'E-5', nombre: 'Freezer chico', rol: 'propietario', codigo: '00c30111' }]
+    await a.db.query("UPDATE licencias SET telemet_equipo_id = NULL WHERE serie = '00B20198'")
+    expect(await equiposParaSuscribir(a.ctx, { id: c, equipos_telemet: vistos })).toEqual([{ id: 'E-5', nombre: 'Freezer chico' }])
+    const p = (await a.db.query("SELECT pedido_id AS id FROM licencias WHERE serie = '00B20198'")).rows[0]
+    expect(await nombresDeEquipos(a.ctx, { id: p.id, cantidad: 1 }, { equipos_telemet: vistos })).toBe('Cámara nueva (00B20198)')
+  })
+})
+
+describe('el id de Telemet anotado en la licencia nunca queda pegado a un equipo equivocado', () => {
+  const licenciaD4 = async () => (await a.db.query("SELECT id, pedido_id, cliente_id, telemet_equipo_id FROM licencias WHERE codigo = 'CODD4'")).rows[0]
+  const verD4 = async () => (await como('get', '/app/equipos').expect(200)).body.find((x: { equipo: { id: string } }) => x.equipo.id === 'D-4').suscripcion
+
+  it('con la licencia de otro cliente (cajas cruzadas) se ve como siempre, pero no se anota el id', async () => {
+    const l = await licenciaD4()
+    const otro = (await a.db.query("INSERT INTO clientes (mail, origen, origen_motivo) VALUES ('otro@prueba.com', 'nuevo', 'prueba') RETURNING id")).rows[0].id
+    await a.db.query('UPDATE licencias SET cliente_id = $2, telemet_equipo_id = NULL WHERE id = $1', [l.id, otro])
+    expect(await verD4()).toEqual({ vigente: true, motivo: 'pagado' })
+    expect((await licenciaD4()).telemet_equipo_id).toBeNull()
+    await a.db.query('UPDATE licencias SET cliente_id = $2 WHERE id = $1', [l.id, l.cliente_id])
+  })
+
+  it('si Eric corrige la serie, el id anotado se borra y el equipo deja de emparejar con esa licencia', async () => {
+    expect(await verD4()).toEqual({ vigente: true, motivo: 'pagado' })
+    const l = await licenciaD4()
+    expect(l.telemet_equipo_id).toBe('D-4')
+    const eric = (await a.db.query('SELECT id FROM usuarios LIMIT 1')).rows[0].id
+    const corregir = (serie: string) => despachar(a.ctx, l.pedido_id, { empresa: 'Andreani', seguimiento: 'SEG-123', series: [{ licenciaId: l.id, serie }] }, { usuarioId: eric, ip: null })
+    await corregir('00B20199')
+    expect((await licenciaD4()).telemet_equipo_id).toBeNull()
+    expect(await verD4()).toEqual({ vigente: false, motivo: 'sin_suscripcion' })
+    // Vuelta a la serie buena: empareja otra vez y se vuelve a anotar.
+    await corregir('00B20198')
+    expect(await verD4()).toEqual({ vigente: true, motivo: 'pagado' })
+    expect((await licenciaD4()).telemet_equipo_id).toBe('D-4')
   })
 })

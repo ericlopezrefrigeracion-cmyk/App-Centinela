@@ -21,7 +21,7 @@ import type { DatosEnvio, DatosFiscales, FilaCliente } from './clientes'
 import { exigirMP, clienteMP, volverA } from './cuentaMP'
 import { avisarSuperadmin, enviarAlCliente } from './emails'
 import { completarDatosFactura, facturarCobro } from './facturas'
-import { crearLicencias, serieNormalizada } from './licencias'
+import { crearLicencias, esDeEquipo, serieNormalizada } from './licencias'
 import { esCancelada } from './mercadopago'
 import { cancelarSuscripcionMP } from './pendientesMP'
 import { claveSuspension, sincronizarMP } from './suspensionMP'
@@ -49,7 +49,7 @@ export interface FilaPedido {
 export async function nombresDeEquipos(ctx: Contexto, p: Pick<FilaPedido, 'id' | 'cantidad'>, c: Pick<FilaCliente, 'equipos_telemet'>): Promise<string> {
   const series = (await filas<{ serie: string | null }>(ctx.db, "SELECT serie FROM licencias WHERE pedido_id = $1 AND estado <> 'baja' ORDER BY creado_en", [p.id])).map(l => l.serie)
   const conSerie = series.filter((x): x is string => !!x).map(serie => {
-    const nombre = c.equipos_telemet.find(e => serieNormalizada(e.id) === serie)?.nombre
+    const nombre = c.equipos_telemet.find(e => esDeEquipo(serie, e))?.nombre
     return nombre ? `${nombre} (${serie})` : serie
   })
   const sinSerie = (series.length || p.cantidad) - conSerie.length
@@ -357,7 +357,10 @@ export async function despachar(ctx: Contexto, pedidoId: string, d: z.infer<type
       const otra = await una<{ id: string }>(tx, "SELECT id FROM licencias WHERE serie = $1 AND id <> $2 AND estado <> 'baja'", [s.serie, s.licenciaId])
       if (otra) throw new AppError(409, `La serie ${s.serie} ya está en otra licencia.`)
       const r = await tx.query(
-        "UPDATE licencias SET serie = $3, estado = CASE WHEN estado = 'por_despachar' THEN 'despachada' ELSE estado END WHERE id = $1 AND pedido_id = $2 AND estado <> 'baja'",
+        // Otra serie: el id de Telemet anotado era del equipo anterior (se vuelve a anotar al verse el nuevo).
+        `UPDATE licencias SET serie = $3, estado = CASE WHEN estado = 'por_despachar' THEN 'despachada' ELSE estado END,
+           telemet_equipo_id = CASE WHEN serie IS DISTINCT FROM $3 THEN NULL ELSE telemet_equipo_id END
+         WHERE id = $1 AND pedido_id = $2 AND estado <> 'baja'`,
         [s.licenciaId, p.id, s.serie])
       if (!r.rowCount) throw new AppError(404, 'Esa licencia no es de este pedido.')
     }
@@ -392,9 +395,12 @@ export async function avisarDespacho(ctx: Contexto, pedidoId: string): Promise<v
 export async function equiposParaSuscribir(ctx: Contexto, c: Pick<FilaCliente, 'id' | 'equipos_telemet'>): Promise<{ id: string; nombre: string | null }[]> {
   const ocupados = new Set((await filas<{ id: string }>(ctx.db,
     `SELECT upper(serie) AS id FROM licencias WHERE estado <> 'baja' AND serie IS NOT NULL
+     UNION SELECT upper(telemet_equipo_id) FROM licencias WHERE estado <> 'baja' AND telemet_equipo_id IS NOT NULL
      UNION SELECT upper(jsonb_array_elements_text(equipos_existentes)) FROM pedidos WHERE cliente_id = $1 AND estado = 'pendiente_pago' AND equipos_existentes IS NOT NULL`,
     [c.id])).map(x => x.id))
-  return c.equipos_telemet.filter(e => e.rol !== 'compartido' && !ocupados.has(serieNormalizada(e.id))).map(e => ({ id: e.id, nombre: e.nombre }))
+  // Ocupado si ya tiene licencia por su id o por el código de la etiqueta (uno despachado no se ofrece pagar otra vez).
+  const ocupado = (e: { id: string; codigo?: string | null }) => ocupados.has(serieNormalizada(e.id)) || (!!e.codigo && ocupados.has(serieNormalizada(e.codigo)))
+  return c.equipos_telemet.filter(e => e.rol !== 'compartido' && !ocupado(e)).map(e => ({ id: e.id, nombre: e.nombre }))
 }
 
 /**

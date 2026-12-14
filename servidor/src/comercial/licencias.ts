@@ -32,6 +32,17 @@ export const codigoParaMostrar = (c: string) => c.match(/.{1,4}/g)!.join('-')
 /** Normaliza una serie escrita a mano (mayúsculas, sin espacios). */
 export const serieNormalizada = (s: string) => s.trim().toUpperCase().replace(/\s+/g, '')
 
+/**
+ * Si la serie de una licencia es la de este equipo. Al despachar, Eric escribe el código de la etiqueta (8 hex, el
+ * chip); Telemet identifica al equipo por su UUID y trae el código aparte. Vale cualquiera de los dos (y el UUID, para
+ * los equipos de antes suscriptos sin envío, que se guardan con su id).
+ */
+export function esDeEquipo(serie: string | null | undefined, e: { id: string; codigo?: string | null }): boolean {
+  if (!serie) return false
+  const s = serieNormalizada(serie)
+  return s === serieNormalizada(e.id) || (!!e.codigo && s === serieNormalizada(e.codigo))
+}
+
 export interface FilaLicencia {
   id: string; pedido_id: string; cliente_id: string; codigo: string; serie: string | null
   estado: 'por_despachar' | 'despachada' | 'activa' | 'baja'; activada_en: Date | null; activada_por: 'manual' | 'telemet' | null

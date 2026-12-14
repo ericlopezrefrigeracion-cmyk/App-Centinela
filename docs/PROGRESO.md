@@ -721,6 +721,29 @@ Tests: `servidor/test/lema.test.ts`, `sitio/test/landing.test.ts`.
   Sin sesión, el código del QR se guarda en el dispositivo (`src/lib/altaPendiente.ts`, 24 horas): después de
   registrarse y verificar el mail (o de entrar), se abre "Agregar equipo" con el código y no hay que volver a
   escanear. Se borra al abrir esa pantalla o al cerrar sesión.
+- **2026-12-12 — La licencia reconoce al equipo por el código de la etiqueta**: al despachar, Eric carga como serie
+  el código de la etiqueta del equipo (8 hex, `00B20198`), pero Telemet identifica cada equipo por un UUID y trae el
+  código aparte (`equipo.codigo`). La vigencia comparaba solo contra el UUID: el equipo despachado no se reconocía y el
+  cliente veía "---". Ahora la licencia vale por el UUID o por el código (`esDeEquipo` en `comercial/licencias.ts`):
+  el proxy lo toma de la lista de equipos (y lo recuerda 10 minutos junto con el rol, para el detalle, los datos y
+  las alertas) y lo que se guarda de la cuenta (`equipos_telemet`) también trae el código. La primera vez que se
+  empareja por el código, se anota el UUID en `licencias.telemet_equipo_id`: así los avisos, que solo traen el UUID,
+  la encuentran sin esperar a que se refresque la cuenta. Lo mismo en "equipos para suscribir sin envío" (un equipo
+  despachado ya no se ofrece pagar otra vez), en los nombres de los avisos de corte y en el resumen de acceso. Sin
+  migración. El UUID solo se anota si la licencia es del cliente que mira (un código mal cargado no ancla la licencia
+  de otro), y se borra cuando Eric cambia la serie (al editar la licencia o el despacho).
+- **2026-12-13 — Sensor sin lectura**: Telemet ahora avisa cuando el equipo está en línea pero la sonda no mide
+  (5 lecturas seguidas con error): el equipo trae `sensor_error` y `sensor_error_desde`, y hay dos tipos de alerta
+  nuevos, `sensor_error` y `sensor_ok`. La app muestra el estado "Sin lectura" (ámbar; desconectado sigue teniendo
+  prioridad), con su contador si hay alguno, la temperatura en gris (es la última que midió, no la actual) y el aviso
+  "Sensor sin lectura · revisá la sonda" en la tarjeta y, con desde cuándo, en el detalle (`avisoSensor` en
+  `src/lib/equipos.ts`). Las alertas nuevas tienen nombre e ícono propios (`infoTipo`) y color en el PDF. Sin esos
+  campos (servidor anterior) todo queda como antes.
+- **2026-12-13 — Desconectado: sin la temperatura vieja y "Sin señal"**: con el equipo
+  desconectado la tarjeta mostraba la última temperatura como si fuera actual y la señal del último dato. Ahora la
+  temperatura queda "—" (sin barra de rango) y la señal dice "Sin señal", con el ícono de WiFi tachado (`wifiApagado`)
+  en gris (`temperaturaVisible` y `senal: 'sinSenal'` en `src/lib/equipos.ts`). Con la sonda caída ("Sin lectura") no
+  cambia: último valor en gris y la señal real, porque el equipo sigue en línea.
 
 ## Pendientes conocidos
 

@@ -28,10 +28,10 @@ describe('orden de las tarjetas por urgencia', () => {
 describe('resumen de estados', () => {
   it('cuenta cada estado', () => {
     const lista = [eq('a', 'normal'), eq('b', 'normal'), eq('c', 'critico'), eq('d', 'desconectado')];
-    expect(resumenEstados(lista)).toEqual({ normal: 2, atencion: 0, critico: 1, desconectado: 1 });
+    expect(resumenEstados(lista)).toEqual({ normal: 2, atencion: 0, critico: 1, sinLectura: 0, desconectado: 1 });
   });
   it('sin equipos todo en cero', () => {
-    expect(resumenEstados([])).toEqual({ normal: 0, atencion: 0, critico: 0, desconectado: 0 });
+    expect(resumenEstados([])).toEqual({ normal: 0, atencion: 0, critico: 0, sinLectura: 0, desconectado: 0 });
   });
 });
 
@@ -101,6 +101,12 @@ describe('alertas', () => {
     expect(infoTipo('reconexion').color).toBe('var(--c-verde)');
     expect(infoTipo('RECONEXION').color).toBe('var(--c-verde)');
     expect(infoTipo('temperatura').color).toBe('var(--c-rojo)');
+  });
+  it('las alertas del sensor tienen nombre propio: la falla en ámbar y la recuperación en verde', () => {
+    expect(infoTipo('sensor_error').label).toBe('Sensor sin lectura');
+    expect(infoTipo('sensor_error').color).toBe('var(--c-ambar)');
+    expect(infoTipo('sensor_ok').label).toBe('Sensor recuperado');
+    expect(infoTipo('sensor_ok').color).toBe('var(--c-verde)');
   });
   it('normaliza mayúsculas y tildes del tipo', () => {
     expect(normalizarTipo('Reconexión')).toBe('reconexion');
