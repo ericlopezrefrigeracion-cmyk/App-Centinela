@@ -3,12 +3,13 @@
 //   - Alertas de los equipos (temperatura, sin conexión…): si ese equipo no está vigente (vencido por falta de pago,
 //     de baja, sin suscripción o con la cuenta suspendida; comercial/vigencia.ts), no sale ninguna, por ningún canal.
 //     El corte es por equipo: los demás equipos del cliente siguen avisando. Una cuenta que todavía no conocemos (nunca
-//     abrió la app desde que existe el proxy) no se bloquea. El módulo de alertas (cuando llegue el aviso firmado `alerta` de Telemet,
-//     docs/pedido-telemet.md 3.3) tiene que mandar todo con enviarAviso(tipo 'alerta_equipo').
+//     abrió la app desde que existe el proxy) no se bloquea. Las alertas llegan como avisos firmados de Telemet
+//     (avisos/telemet.ts, desde el 15/12/2026) y salen todas por enviarAviso(tipo 'alerta_equipo').
 //   - Avisos de la cuenta (cobro rechazado, aviso de corte, corte, renovación): salen siempre, también a una cuenta
 //     cortada, porque son los que le dicen cómo volver.
-// WhatsApp: todavía no hay integración de Twilio en Centinela (credenciales, número y plantillas aprobadas por Meta).
-// Hasta tenerla, el canal responde "sin_canal" y queda en la bitácora que no salió; el email sale igual.
+// WhatsApp (15/12/2026): el canal es Twilio con plantillas UTILITY aprobadas por Meta (avisos/twilio.ts). Un aviso sin
+// plantilla (los de la cuenta, por ahora) o con la plantilla todavía sin aprobar responde "sin_canal" y queda en la
+// bitácora; el email sale igual.
 import type { Contexto } from '../contexto'
 import { registrarBitacora } from '../lib/bitacora'
 import { clientePorMail, vigenciaDe } from '../comercial/vigencia'
@@ -16,15 +17,20 @@ import { enviarAlCliente, type EmailCliente } from '../comercial/emails'
 
 export type Canal = 'email' | 'whatsapp'
 export type TipoAvisoCliente = 'alerta_equipo' | 'cuenta'
-export type ResultadoCanal = 'enviado' | 'bloqueado' | 'sin_canal' | 'sin_destino' | 'error'
+/** limite: se llegó al tope de destinatarios por día de Meta (avisos/twilio.ts). */
+export type ResultadoCanal = 'enviado' | 'bloqueado' | 'sin_canal' | 'sin_destino' | 'error' | 'limite'
 
-/** El canal de WhatsApp, cuando exista (Twilio con plantillas UTILITY). Los tests pasan uno falso. */
-export interface CanalWhatsApp { enviar(telefono: string, e: EmailCliente): Promise<void> }
+/** El canal de WhatsApp (Twilio con plantillas UTILITY, avisos/twilio.ts). Los tests pasan uno falso. */
+export interface CanalWhatsApp { enviar(telefono: string, a: Aviso): Promise<ResultadoCanal> }
 
 export interface Aviso extends EmailCliente {
   tipo: TipoAvisoCliente
   mail: string | null
+  /** Otros destinatarios del email (las alertas van a todos los que manda Telemet). */
+  copias?: string[]
   telefono?: string | null
+  /** La plantilla de WhatsApp y sus variables (sin esto, el WhatsApp queda "sin_canal"). */
+  whatsapp?: { plantilla: string; variables: Record<string, string>; eventoId?: string | null }
   telemetUsuarioId?: string | null
   /** Alertas de equipo: el equipo (id de Telemet). */
   equipoId?: string | null
@@ -47,14 +53,21 @@ export async function enviarAviso(ctx: Contexto, a: Aviso, whatsapp: CanalWhatsA
   for (const canal of a.canales) {
     try {
       if (canal === 'email') {
-        if (!a.mail) continue
-        await enviarAlCliente(ctx, a.mail, a)
+        const para = [...new Set([a.mail, ...(a.copias ?? [])].filter((m): m is string => !!m).map(m => m.trim().toLowerCase()))]
+        if (!para.length) continue
+        // A cada destinatario por separado (nadie ve el mail de los demás); alcanza con que salga uno.
+        let salio = 0
+        let ultimoError: unknown = null
+        for (const m of para) {
+          try { await enviarAlCliente(ctx, m, a); salio++ } catch (err) { ultimoError = err }
+        }
+        if (!salio && ultimoError) throw ultimoError
+        if (ultimoError) ctx.log.warn({ err: ultimoError }, 'No salió el email de una alerta a uno de los destinatarios')
         r.email = 'enviado'
       } else {
         if (!a.telefono) continue
         if (!whatsapp) { r.whatsapp = 'sin_canal'; continue }
-        await whatsapp.enviar(a.telefono, a)
-        r.whatsapp = 'enviado'
+        r.whatsapp = await whatsapp.enviar(a.telefono, a)
       }
     } catch (err) {
       r[canal] = 'error'

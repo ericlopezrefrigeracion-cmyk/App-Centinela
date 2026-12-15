@@ -128,3 +128,35 @@ export function formatearPesos(monto: number): string {
   const resto = centavos % 100
   return `${monto < 0 ? '−' : ''}$ ${enteros}${resto ? `,${String(resto).padStart(2, '0')}` : ''}`
 }
+
+// ─── Para los avisos de las alertas (15/12/2026): temperatura, momento y duración en palabras ────────────────────
+
+/** "9,4" o "−18" (un decimal como mucho, coma decimal y signo menos; sin ",0"). */
+export function formatearDecimal(n: number): string {
+  const r = Math.round(Math.abs(n) * 10) / 10
+  const t = (Number.isInteger(r) ? String(r) : r.toFixed(1)).replace('.', ',')
+  return `${n < 0 && r !== 0 ? '−' : ''}${t}`
+}
+
+/** "15/12/2026 a las 14:05" en hora de Buenos Aires. */
+export function formatearMomento(instante: Date): string {
+  const [dia, hora] = formatearFechaHora(instante).split(' ')
+  return `${dia} a las ${hora}`
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+/** Una duración en palabras: "menos de un minuto", "45 minutos", "2 horas y 5 minutos", "3 días y 1 hora". */
+export function formatearDuracion(ms: number): string {
+  const minutos = Math.round(Math.max(0, ms) / 60_000)
+  if (minutos < 1) return 'menos de un minuto'
+  if (minutos < 60) return plural(minutos, 'minuto', 'minutos')
+  const horas = Math.floor(minutos / 60)
+  if (horas < 24) {
+    const resto = minutos % 60
+    return plural(horas, 'hora', 'horas') + (resto ? ` y ${plural(resto, 'minuto', 'minutos')}` : '')
+  }
+  const dias = Math.floor(horas / 24)
+  const restoHoras = horas % 24
+  return plural(dias, 'día', 'días') + (restoHoras ? ` y ${plural(restoHoras, 'hora', 'horas')}` : '')
+}

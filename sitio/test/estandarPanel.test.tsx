@@ -15,10 +15,10 @@ const fuente = (archivo: string) => readFileSync(join(import.meta.dirname, '..',
 
 describe('menú (D11): nombres y orden de los demás paneles', () => {
   it('lo del negocio arriba y al final Correo, Parámetros, Integraciones, Bitácora y Servidor', () => {
-    expect([...SECCIONES]).toEqual(['clientes', 'bajas', 'registros', 'correo', 'parametros', 'integraciones', 'bitacora', 'servidor'])
+    expect([...SECCIONES]).toEqual(['clientes', 'bajas', 'avisos', 'registros', 'correo', 'parametros', 'integraciones', 'bitacora', 'servidor'])
     const app = fuente('App.tsx')
     const textos = [...app.matchAll(/texto: '([^']+)'/g)].map(m => m[1])
-    expect(textos).toEqual(['Clientes', 'Bajas', 'Registros', 'Correo', 'Parámetros', 'Integraciones', 'Bitácora', 'Servidor'])
+    expect(textos).toEqual(['Clientes', 'Bajas', 'Avisos', 'Registros', 'Correo', 'Parámetros', 'Integraciones', 'Bitácora', 'Servidor'])
   })
   it('usa el componente común y lleva en el pie solo el usuario y Salir, sin el tema ni las ayudas', () => {
     const app = fuente('App.tsx')

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { showAlert } from '../componentes/AlertProvider';
 import { Icono } from '../componentes/iconos';
+import { WhatsAppEquipo } from '../componentes/WhatsAppEquipo';
 import { Boton, Desplazable, Spinner, tarjeta, useAnchoVentana } from '../componentes/ui';
 import { detalleAlerta, infoTipo } from '../lib/alertas';
 import { avisoSensor, mismoId, type EquipoApi } from '../lib/equipos';
@@ -228,6 +229,9 @@ export default function EquipoDetalle({ id }: { id: string }) {
           })
         )}
       </div>
+
+      {/* Lo propio de Eric (15/12/2026): número de WhatsApp de las alertas, solo para el propietario. */}
+      <WhatsAppEquipo equipoId={id} />
 
       <Boton icono="documento" onPress={handleDescargarPDF} cargando={descargando}>Descargar reporte PDF</Boton>
 

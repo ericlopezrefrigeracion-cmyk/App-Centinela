@@ -156,13 +156,34 @@ contar el registro completo sin depender del navegador del cliente.
 | `alerta_id`, `equipo_id`, `serie`, `nombre_equipo` | Qué equipo |
 | `usuario_id` | Del dueño |
 | `destinatarios` | `usuario_id` y `mail` de cada uno que la tiene que recibir |
-| `tipo` | `temperatura_alta`, `temperatura_baja`, `sin_conexion`, `reconectado`, `normalizada` |
+| `tipo` | `temperatura_alta`, `temperatura_baja`, `temperatura_critica`, `normalizada`, `sin_conexion`, `reconectado`, `sensor_sin_lectura`, `sensor_normalizado` |
 | `valor`, `minimo`, `maximo`, `unidad` | `unidad` en `°C` |
 | `inicio` | Cuándo empezó |
 | `fin` | Si ya terminó |
 
 Con esto, Eric manda el WhatsApp (un número por equipo) con el enlace a la vista de la última hora y registra cuándo
 se vio. Telemet no manda WhatsApp.
+
+**Hecho (15/12/2026).** Telemet ya lo manda (apagado con `INTEGRACION_WEBHOOK_ACTIVO` hasta que Eric le avise) y el
+receptor está en producción (`servidor/src/avisos/telemet.ts`). Lo que quedó acordado con el informe de Telemet:
+
+- Un aviso por alerta registrada, más uno cuando escala a crítica (una vez por episodio). Si el equipo tiene
+  `alertas_cliente=false`, Telemet no manda; la vigencia la decide Centinela.
+- `alerta_id` (entero o null; en `temperatura_critica` es el de la alerta que abrió el episodio, no sirve para dedupe),
+  `equipo_id` (UUID de Telemet, el de `GET /app/equipos`), `serie` (8 hex en minúsculas), `usuario_id` (mail del dueño o
+  null), `destinatarios` (`usuario_id` y `mail`, los dos el mail), `valor` en °C solo en los tipos de temperatura,
+  `minimo` y `maximo` pueden ser null, `inicio` y `fin` en ISO UTC o null.
+- Tipos (valor / inicio / fin): `temperatura_alta` y `temperatura_baja` (temperatura, ahora, null);
+  **`temperatura_critica`** (nuevo: sigue fuera de rango pasado el retardo; última temperatura, cuando salió de rango,
+  null); `normalizada` (temperatura, cuando salió, ahora); `sin_conexion` (null, último dato, null); `reconectado` (null,
+  último dato antes del corte, ahora); **`sensor_sin_lectura`** (nuevo: conectado pero el sensor no mide; null, desde
+  cuándo, null); **`sensor_normalizado`** (nuevo; null, desde cuándo no medía, ahora). El cierre de un episodio trae el
+  mismo `inicio` que su apertura.
+- Reintentos: todo lo que no sea 2xx se reintenta con el mismo id y cuerpo (30 s, 1, 2, 4 min… hasta 1 h entre
+  intentos) y se descarta a las 24 h; timeout de 10 s, sin redirecciones. Puede llegar duplicado y desordenado.
+- Un tipo de aviso o de alerta que Centinela no conoce se responde 2xx y queda en la bitácora.
+- Telemet no manda WhatsApp: lo manda Centinela por Twilio, al número que el propietario carga en el detalle del equipo.
+  La primera versión sale sin el enlace a las lecturas.
 
 **`cuenta.estado`**: el estado se cambió desde el lado de Telemet, por ejemplo desde su `/admin`.
 

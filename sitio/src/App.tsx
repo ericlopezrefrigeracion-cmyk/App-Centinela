@@ -1,5 +1,5 @@
 // Superadmin de Centinela (solo Eric): ingreso con Google Authenticator y, adentro, el menú lateral común (ESTANDARES.md
-// D11, plantillas/menu-lateral) con los nombres, el orden y el aspecto de los demás paneles: Clientes, Bajas,
+// D11, plantillas/menu-lateral) con los nombres, el orden y el aspecto de los demás paneles: Clientes, Bajas, Avisos,
 // Registros, Correo, Parámetros, Integraciones (ARCA incluida), Bitácora y Servidor (D3). Abajo del menú, solo el
 // usuario y Salir: el tema y las ayudas (D8) están en Preferencias, arriba de todo en Parámetros. Abajo de la pantalla,
 // el aviso de versión nueva (D7).
@@ -19,6 +19,7 @@ import { Ingresar, Restablecer } from './paginas/Ingresar'
 import { Registros } from './paginas/Registros'
 import { Clientes } from './paginas/Clientes'
 import { Bajas } from './paginas/Bajas'
+import { Avisos } from './paginas/Avisos'
 import { Casilla } from './paginas/Casilla'
 import { Integraciones } from './paginas/Integraciones'
 import { Configuracion } from './paginas/Configuracion'
@@ -31,6 +32,8 @@ export interface Usuario { id: string; nombre: string; email: string; tema: stri
 export const MENU: { id: Seccion; texto: string; icono: NombreIcono }[] = [
   { id: 'clientes', texto: 'Clientes', icono: 'grupo' },
   { id: 'bajas', texto: 'Bajas', icono: 'personaMenos' },
+  // Alertas de los equipos (15/12/2026): lo que manda Telemet y lo que salió por email y WhatsApp.
+  { id: 'avisos', texto: 'Avisos', icono: 'alerta' },
   { id: 'registros', texto: 'Registros', icono: 'persona' },
   { id: 'correo', texto: 'Correo', icono: 'correo' },
   { id: 'parametros', texto: 'Parámetros', icono: 'ajustes' },
@@ -124,6 +127,7 @@ export function App() {
       <main className="contenido">
         {seccion === 'clientes' && <Clientes key={idDeRuta(ruta) ?? 'lista'} id={idDeRuta(ruta)} alCambiar={cargarContadores} />}
         {seccion === 'bajas' && <Bajas alCambiar={cargarContadores} />}
+        {seccion === 'avisos' && <Avisos />}
         {seccion === 'registros' && <Registros alCambiar={cargarContadores} />}
         {seccion === 'correo' && <Casilla alCambiar={cargarContadores} />}
         {/* Preferencias (D11, G1 y D8): el tema del panel (Claro / Auto / Oscuro) y las ayudas, guardados en la cuenta. */}

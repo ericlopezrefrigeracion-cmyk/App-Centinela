@@ -4,6 +4,58 @@ Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026
 TypeScript el 2026-11-19.
 
 
+## Alertas de los equipos por WhatsApp y email (15/12/2026, decisiones de Eric)
+
+Telemet (Carlos) ya manda cada alerta de un equipo como un aviso firmado (contrato en `docs/pedido-telemet.md` 3.3). Del
+lado de Centinela:
+
+- **Receptor** `POST /api/webhooks/telemet` (`rutas/webhooks.ts`, `avisos/telemet.ts`): firma HMAC-SHA256 sobre el
+  cuerpo crudo (`app.ts` lo guarda para Resend y Telemet), con el secreto actual o el anterior; ventana de 5 minutos;
+  faltan cabeceras o el formato no es el del contrato → 400; hora o firma → 401; sin secreto cargado → 503. Cada aviso
+  se guarda en `eventos_telemet` (migración 016) con `INSERT … ON CONFLICT (id) DO NOTHING`: un reintento o duplicado no
+  entra dos veces. 200 apenas se guarda y el aviso al cliente sale en segundo plano (`enSegundoPlano`; si la API se
+  reinicia en el medio, la tarea "Avisos de Telemet pendientes" lo retoma). Tipo de aviso o de alerta desconocido (los
+  otros eventos del contrato: `cuenta.alta`, `equipo.vinculado`…) → 200 y a la bitácora, sin mandar nada.
+- **Secreto**: en Integraciones ("Avisos de Telemet: secreto del webhook"), cifrado; no se puede verificar al guardarlo
+  (lo dice la ayuda). Al reemplazarlo, el anterior se guarda solo y vale 7 días más (rotación sin perder avisos).
+- **Qué sale**: un solo `enviarAviso` por aviso (`tipo: 'alerta_equipo'`, que ya bloquea los equipos no vigentes):
+  email a todos los destinatarios que manda Telemet (cada uno por separado) y WhatsApp al número del equipo. Una cuenta
+  que todavía no abrió Centinela no se bloquea (regla de `avisos.ts`) y queda anotada.
+- **Política de avisos viejos** (Eric): si `ocurrido_en` tiene más de 30 minutos, se guarda y sale el email pero no el
+  WhatsApp; y una apertura (temperatura alta/baja/crítica, sin conexión, sensor sin lectura) no se manda si ya llegó el
+  cierre del mismo episodio (mismo equipo y mismo `inicio`, ±60 s).
+- **Textos** (`avisos/textos.ts`): los de la tabla del informe de Telemet, ajustados a las reglas de Meta para UTILITY
+  (una plantilla por tipo con datos concretos, nunca empezar ni terminar con variable, palabras fijas suficientes, sin
+  promoción). Hora de Buenos Aires ("13/12/2026 a las 15:00"), coma decimal y signo menos y duración = fin − inicio en
+  palabras (`lib/fecha.ts`). El email lleva el mismo texto. Primera versión sin el enlace a las lecturas (decidido).
+- **WhatsApp por Twilio** (`avisos/twilio.ts`, documentación oficial de Messages, Content y Senders API v2 leída hoy):
+  Account SID, Auth Token y número remitente se cargan juntos en Integraciones y se verifican contra Twilio (la cuenta
+  responde y el número es un remitente de WhatsApp de esa cuenta); si no, no se guardan. Lo derivado se configura solo
+  al guardar, al arrancar y cada hora (D4): las 9 plantillas (8 tipos de alerta + la confirmación) se crean por nombre
+  sin duplicar, se mandan a aprobación como UTILITY y se anota su estado (se ve en Integraciones; si Meta pasa una a
+  MARKETING, deja de usarse); el webhook entrante del número se apunta a `/api/webhooks/twilio/entrante` **solo si está
+  vacío** (si tiene el de otro sistema no se toca y se avisa). Mientras una plantilla no está aprobada, ese WhatsApp
+  queda "sin_canal" en la bitácora y el email sale igual. Errores de Twilio a la bitácora, sin reintentar. Tope de Meta:
+  250 destinatarios distintos en 24 horas (`LIMITE_DESTINATARIOS_DIA`; pasado eso, "limite"). El estado de cada mensaje
+  llega a `/api/webhooks/twilio/estado` (firma de Twilio): no entregado → bitácora con el código de Meta.
+- **Respuestas al número** (decisión de Eric: número propio de Centinela, aparte del de ClimaDesk): quedan en
+  `whatsapp_recibidos` y se leen en Avisos, sin bot. "BAJA" (o STOP) borra el número de sus equipos y se le confirma.
+- **Número por equipo** (`whatsapp_equipos`, E.164 validado): lo carga solo el propietario (Telemet lo confirma con el
+  token: rol `propietario` en `GET /app/equipos`) desde el detalle del equipo en la app (`src/componentes/WhatsAppEquipo.tsx`,
+  montado solo en `EquipoDetalle`). Al cargarlo sale la confirmación (opt-in, plantilla UTILITY); si la plantilla todavía
+  no está aprobada queda pendiente y sale sola cuando Meta la aprueba.
+- **Superadmin**: sección **Avisos** (después de Bajas) con los avisos recibidos por equipo y qué salió por email y
+  WhatsApp, cada WhatsApp con su estado y las respuestas, con su GuiaAyuda; los números de un cliente en su ficha
+  ("WhatsApp de las alertas"); tarjetas en Integraciones con el semáforo.
+- Tests: `servidor/test/avisosTelemet.test.ts` (vector de firma del informe, ejemplo de firma de la documentación de
+  Twilio, dedupe, vigencia, tipos desconocidos, secreto anterior, política de avisos viejos y episodios, plantillas
+  idempotentes, webhook ajeno, límite, BAJA, número por equipo) y `src/componentes/WhatsAppEquipo.test.tsx`.
+
+**Falta (de Eric)**: conseguir el número de WhatsApp de Centinela en Twilio y darlo de alta en Meta con el nombre
+visible "Centinela"; cargar Twilio y el secreto de Telemet en Integraciones; avisarle a Carlos que active el envío
+(`INTEGRACION_WEBHOOK_URL`, `_SECRETO` y `INTEGRACION_WEBHOOK_ACTIVO`). Después: probar con un equipo de prueba
+(desenchufar → sin conexión; enchufar → reconectado) y mirar Avisos. **Después**: el enlace a las lecturas.
+
 ## Una suscripción anual de Mercado Pago por equipo (15/12/2026, decisión de Eric)
 
 Antes: una suscripción (preapproval) por pedido, por la cantidad de equipos del pedido. Ahora: **una por equipo**, para

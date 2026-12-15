@@ -15,7 +15,7 @@ Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `
   Authenticator, casilla de correo (Resend) e integraciones cifradas. Por su cuenta, a Telemet solo le pregunta
   `GET /app/perfil` y `GET /app/equipos` con el token del cliente (identificarlo); todo lo demás que le llega a Telemet
   es lo que pide la app, por el proxy.
-- `/admin`: superadmin (`sitio/`): Clientes, Bajas, Registros, Correo, Parámetros, Integraciones (con ARCA), Bitácora y Servidor
+- `/admin`: superadmin (`sitio/`): Clientes, Bajas, Avisos, Registros, Correo, Parámetros, Integraciones (con ARCA), Bitácora y Servidor
   (nombres, orden y aspecto de los demás paneles desde el 10/12/2026; los de antes redirigen)
   (D3: muestras por minuto en la base, 180 días; lo del host lo deja `deploy/monitor.sh` en
   `/var/lib/centinela-monitor/servidor.json`, montado solo lectura). Toda pantalla lleva su `GuiaAyuda` (D8, lo vigila
@@ -26,9 +26,15 @@ Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `
   `servidor/src/rutas/proxyTelemet.ts`): la app le habla a Telemet por ahí (`.env.production`) y ahí se aplica la
   vigencia de cada equipo (`comercial/vigencia.ts`). El token del cliente se reenvía y nunca se guarda ni se loguea.
   Decisiones en `docs/superadmin-decisiones.md`.
+- Desde el 15/12/2026, las **alertas de los equipos** (`servidor/src/avisos/`): Telemet manda cada alerta firmada a
+  `POST /api/webhooks/telemet` (`telemet.ts`, dedupe en `eventos_telemet`) y Centinela la manda por email (a todos los
+  destinatarios) y por WhatsApp con Twilio (`twilio.ts`: plantillas UTILITY creadas y mandadas a aprobar solas, una por
+  tipo, `textos.ts`), todo por `enviarAviso` (`avisos.ts`), que bloquea los equipos no vigentes. El número es propio de
+  Centinela (no el de ClimaDesk); el webhook entrante del número se apunta solo si está vacío. Detalle en PROGRESO.
 La app de la raíz también recibe PRs del equipo de Telemet: lo propio de Eric va en `servidor/` y `sitio/`; en la app
 solo se agregó `src/lib/medicionRegistro.ts` (llamadas en Registro, VerificarEmail y main), `.env.production` (URL
-del proxy), `src/componentes/AvisoSuscripcion.tsx` (montado en App) y el destino del botón Agregar de Equipos.
+del proxy), `src/componentes/AvisoSuscripcion.tsx` (montado en App), `src/componentes/WhatsAppEquipo.tsx` (montado solo
+en EquipoDetalle: número de WhatsApp de las alertas, desde el 15/12/2026) y el destino del botón Agregar de Equipos.
 
 ## Dónde vive
 

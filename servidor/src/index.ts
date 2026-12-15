@@ -18,6 +18,8 @@ import { latidoMedicion, limpiarMedicion, procesarMedicion } from './lib/medicio
 import { leerParametro, remitenteDe } from './lib/parametros'
 import { barridoDiarioMP, tareasComerciales } from './comercial/tareas'
 import { novedades } from './lib/novedades'
+import { mantenerWhatsApp } from './avisos/twilio'
+import { procesarPendientesTelemet } from './avisos/telemet'
 
 const config = leerConfig()
 const log = pino({
@@ -62,6 +64,11 @@ tareas.definir('Casilla (Resend)', 60)
 tareas.correr('Casilla (Resend)', () => mantenerCasilla(ctx, { motivo: 'arranque' }))
 setInterval(() => tareas.correr('Casilla (Resend)', () => mantenerCasilla(ctx, { motivo: 'cada_hora' })), 60 * 60_000).unref()
 
+// WhatsApp (15/12/2026, D4): plantillas, su aprobación, el webhook entrante del número y las confirmaciones pendientes,
+// al arrancar y cada hora (sin credenciales de Twilio no hace nada). Y los avisos de Telemet que quedaron sin procesar
+// si la API se reinició justo después de guardarlos.
+cada('WhatsApp (Twilio)', 60, () => mantenerWhatsApp(ctx, 'cada_hora'), 0)
+cada('Avisos de Telemet pendientes', 5, () => procesarPendientesTelemet(ctx), 1)
 cada('Cola de medición (Web-redes y GA4)', 1, () => procesarMedicion(ctx))
 cada('Latido a Web-redes', 60, () => latidoMedicion(ctx), 2)
 cada('Tareas comerciales', 10, () => tareasComerciales(ctx), 3)

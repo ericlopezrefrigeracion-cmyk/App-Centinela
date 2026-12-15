@@ -19,7 +19,7 @@ import { isoDeInstante } from '../lib/fecha'
 import { cargarIntegraciones, estadoIntegraciones } from '../lib/integraciones'
 import { mantenerCasilla } from '../lib/conexionCasilla'
 import {
-  CLAVES_SECRETOS, guardarParametro, guardarSecreto, leerParametro, remitenteDe, SECRETOS, type ClaveSecreto,
+  CLAVES_SECRETOS, guardarParametro, guardarSecreto, leerParametro, leerSecreto, remitenteDe, SECRETOS, type ClaveSecreto,
 } from '../lib/parametros'
 import { redDe, type FilaRegistro } from '../lib/registros'
 import { crearClienteMP } from '../comercial/mercadopago'
@@ -245,6 +245,15 @@ export function rutasAdmin(ctx: Contexto): Router {
     const clave = z.enum(CLAVES_SECRETOS as [ClaveSecreto, ...ClaveSecreto[]]).parse(req.params.clave)
     const { valor } = secretoSchema.parse(req.body)
     if (clave === SECRETOS.resendWebhook) throw new AppError(400, 'El secreto del webhook se configura solo al guardar la API key de Resend')
+    // Twilio se carga junto y verificado (PUT /integraciones/twilio); el secreto anterior de Telemet lo guarda solo la rotación.
+    if ([SECRETOS.twilioAccountSid, SECRETOS.twilioAuthToken, SECRETOS.twilioRemitente].includes(clave as never)) throw new AppError(400, 'Las credenciales de Twilio se cargan juntas en la tarjeta de WhatsApp')
+    if (clave === SECRETOS.telemetWebhookAnterior) throw new AppError(400, 'El secreto anterior se guarda solo al reemplazar el de Telemet')
+    // Secreto de los avisos de Telemet (no se puede verificar: lo prueba el primer aviso firmado). Al reemplazarlo, el
+    // anterior sigue valiendo 7 días, así Telemet puede cambiarlo de su lado sin que se pierda ningún aviso.
+    if (clave === SECRETOS.telemetWebhook) {
+      const anterior = await leerSecreto(db, cifrador, SECRETOS.telemetWebhook).catch(() => null)
+      if (anterior && anterior !== valor) await guardarSecreto(db, cifrador, SECRETOS.telemetWebhookAnterior, anterior)
+    }
     if (clave === SECRETOS.resendApiKey) {
       if (!valor.startsWith('re_')) throw new AppError(400, 'La API key de Resend empieza con re_')
       if (!correo.verificarClave) throw new AppError(503, 'No se puede verificar la API key en este momento')
@@ -260,7 +269,7 @@ export function rutasAdmin(ctx: Contexto): Router {
       }
     }
     await guardarSecreto(db, cifrador, clave, valor)
-    await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret && clave !== SECRETOS.mercadoPagoWebhook })
+    await bitacora(req, 'integracion_cargada', 'integracion', clave, { verificada: clave !== SECRETOS.ga4ApiSecret && clave !== SECRETOS.mercadoPagoWebhook && clave !== SECRETOS.telemetWebhook })
     if (clave !== SECRETOS.resendApiKey) return void res.json({ ok: true })
     await cargarIntegraciones(ctx)
     ctx.integraciones.ok('resend')

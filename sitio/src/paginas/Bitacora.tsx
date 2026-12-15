@@ -20,6 +20,14 @@ export const NOMBRES_ACCION: Record<string, string> = {
   tema_cambiado: 'Cambió el tema', ayudas_cambiadas: 'Mostró u ocultó las ayudas', configuracion_editada: 'Cambió los parámetros',
   integracion_cargada: 'Cargó una clave de Integraciones', facturacion_csr_generado: 'Generó el pedido de certificado de ARCA',
   facturacion_certificado_cargado: 'Cargó el certificado de ARCA', facturacion_datos: 'Guardó los datos del emisor (ARCA)',
+  // Alertas de los equipos por WhatsApp y email (15/12/2026).
+  telemet_aviso_desconocido: 'Aviso de Telemet de un tipo desconocido', telemet_alerta_desconocida: 'Alerta de Telemet de un tipo desconocido',
+  telemet_cuenta_desconocida: 'Alerta de una cuenta que todavía no abrió Centinela', aviso_bloqueado: 'Alerta bloqueada (equipo no vigente)',
+  whatsapp_sin_canal: 'WhatsApp sin canal (plantilla sin aprobar o Twilio sin cargar)', whatsapp_error: 'Twilio rechazó un WhatsApp',
+  whatsapp_limite: 'WhatsApp frenado por el tope diario', whatsapp_no_entregado: 'Un WhatsApp no se entregó', whatsapp_recibido: 'Respondieron al WhatsApp',
+  whatsapp_baja: 'Pidieron la baja del WhatsApp', whatsapp_plantilla: 'Cambió el estado de una plantilla de WhatsApp',
+  whatsapp_webhook_configurado: 'Se apuntaron las respuestas del WhatsApp a Centinela', whatsapp_equipo_cargado: 'El cliente cargó el WhatsApp de un equipo',
+  whatsapp_equipo_quitado: 'El cliente quitó el WhatsApp de un equipo', whatsapp_reintentado: 'Reintentó la configuración de WhatsApp',
 }
 const FALLIDOS = new Set(['ingreso_fallido', '2fa_fallido', 'autenticador_restablecer_fallido'])
 

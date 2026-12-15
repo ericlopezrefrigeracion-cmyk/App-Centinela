@@ -25,6 +25,7 @@ import { rutasAdminServidor } from './rutas/adminServidor'
 import { ahora, isoDeInstante } from './lib/fecha'
 import { avisarMutaciones } from './lib/novedades'
 import { rutasNovedades } from './rutas/novedades'
+import { rutasAdminAvisos, rutasClienteWhatsApp } from './rutas/avisos'
 
 export function crearApp(deps: Deps) {
   const integraciones = crearUsosIntegraciones()
@@ -62,8 +63,9 @@ export function crearApp(deps: Deps) {
       autoLogging: { ignore: req => req.url === '/api/salud' },
     }))
   }
-  // El webhook de Resend se verifica sobre el cuerpo tal cual llegó.
-  app.use(express.json({ limit: '256kb', verify: (req, _res, buf) => { if ((req as express.Request).url?.startsWith('/api/webhooks/resend')) (req as express.Request).cuerpoCrudo = buf.toString('utf8') } }))
+  // Los webhooks de Resend y de Telemet se verifican sobre el cuerpo tal cual llegó (nunca re-serializado).
+  const CON_CUERPO_CRUDO = ['/api/webhooks/resend', '/api/webhooks/telemet']
+  app.use(express.json({ limit: '256kb', verify: (req, _res, buf) => { if (CON_CUERPO_CRUDO.some(p => (req as express.Request).url?.startsWith(p))) (req as express.Request).cuerpoCrudo = buf.toString('utf8') } }))
   app.use(cookieParser())
   // Pedidos y tiempos de cada endpoint para la pestaña Servidor (sin el chequeo de salud).
   app.use(ctx.peticiones.contar)
@@ -76,12 +78,16 @@ export function crearApp(deps: Deps) {
   api.use('/', rutasPublicas(ctx))
   api.use('/webhooks', rutasWebhooks(ctx))
   api.use('/auth', rutasAuth(ctx))
+  // Alertas de Telemet por WhatsApp y email (15/12/2026): antes que rutasAdmin, que tiene PUT /integraciones/:clave.
+  api.use('/admin', rutasAdminAvisos(ctx))
   api.use('/admin', rutasAdmin(ctx))
   // Lo comercial (08/12/2026): el superadmin de clientes y la página /suscripcion del cliente.
   api.use('/admin', rutasAdminComercial(ctx))
   // Pestaña Servidor (ESTANDARES D3): foto del momento, muestras por minuto y endpoints lentos.
   api.use('/admin', rutasAdminServidor(ctx))
   api.use('/cliente', rutasCliente(ctx))
+  // El número de WhatsApp de cada equipo (lo carga el propietario desde el detalle del equipo en la app).
+  api.use('/cliente', rutasClienteWhatsApp(ctx))
   // La app de clientes le habla a Telemet por acá (proxy con la vigencia de cada equipo, 08/12/2026).
   api.use('/telemet', rutasProxyTelemet(ctx))
   // API simulada de Telemet para la app de demostración (/demo): datos 100 % simulados, nunca la API real.

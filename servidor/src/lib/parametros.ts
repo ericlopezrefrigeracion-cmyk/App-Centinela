@@ -18,6 +18,14 @@ export const SECRETOS = {
   // (se verifica al guardarlo con GET /users/me) y la clave secreta del webhook (no se puede verificar: la usa la firma).
   mercadoPagoToken: 'mercadopago_access_token',
   mercadoPagoWebhook: 'mercadopago_webhook_secret',
+  // Alertas de los equipos (15/12/2026): el secreto compartido con Telemet para la firma de sus avisos (no se puede
+  // verificar al guardarlo) y el anterior, que el panel guarda solo al reemplazarlo y vale 7 días (rotación sin cortes).
+  telemetWebhook: 'telemet_webhook_secret',
+  telemetWebhookAnterior: 'telemet_webhook_secret_anterior',
+  // WhatsApp por Twilio: se cargan los tres juntos (PUT /admin/integraciones/twilio) y se verifican contra Twilio.
+  twilioAccountSid: 'twilio_account_sid',
+  twilioAuthToken: 'twilio_auth_token',
+  twilioRemitente: 'twilio_remitente_whatsapp',
 } as const
 export type ClaveSecreto = (typeof SECRETOS)[keyof typeof SECRETOS]
 export const CLAVES_SECRETOS = Object.values(SECRETOS) as ClaveSecreto[]

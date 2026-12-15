@@ -3,7 +3,7 @@
 // final, Correo, Parámetros, Integraciones, Bitácora y Servidor.
 import { useEffect, useState } from 'react'
 
-export const SECCIONES = ['clientes', 'bajas', 'registros', 'correo', 'parametros', 'integraciones', 'bitacora', 'servidor'] as const
+export const SECCIONES = ['clientes', 'bajas', 'avisos', 'registros', 'correo', 'parametros', 'integraciones', 'bitacora', 'servidor'] as const
 export type Seccion = (typeof SECCIONES)[number]
 
 /** Los nombres de antes (hasta el 10/12/2026): un enlace viejo o un favorito siguen llevando a la sección. */

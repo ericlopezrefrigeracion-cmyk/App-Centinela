@@ -11,6 +11,7 @@ import { api } from '../lib/api'
 import { fechaCalendario, fechaHora, pesos } from '../lib/fecha'
 import { navegar } from '../lib/navegacion'
 import { imprimirFactura, type FacturaVista } from '../suscripcion/factura'
+import { WhatsAppDelCliente } from './Avisos'
 
 type EstadoCliente = 'eliminado' | 'suspendido' | 'cortado' | 'pago_rechazado' | 'al_dia' | 'pago_en_curso' | 'sin_cargo' | 'baja' | 'sin_pedidos'
 export const TEXTO_ESTADO: Record<EstadoCliente, [string, string]> = {
@@ -241,6 +242,9 @@ function Ficha({ id, alCambiar }: { id: string; alCambiar: () => void }) {
           </>
         )}
       </section>
+
+      {/* El WhatsApp de las alertas de sus equipos (15/12/2026, paginas/Avisos.tsx). */}
+      <WhatsAppDelCliente clienteId={c.id} />
 
       <section className="tarjeta">
         <h2>Pedidos y equipos</h2>

@@ -2,9 +2,12 @@
 // la casilla, el aviso de registros a Web-redes, GA4, la API de Telemet y la MASTER_KEY, esta solo como estado). Nunca se devuelve un
 // valor. Semáforo: Funciona / Con error / Falta cargar / Cargada, sin uso todavía (como Ticketya).
 import type { Contexto } from '../contexto'
-import { una } from './db'
-import { ahora, isoDeInstante, isoDeMs } from './fecha'
+import { filas, una } from './db'
+import { ahora, isoDeInstante, isoDeMs, sumarTiempo } from './fecha'
 import { leerParametro, leerSecreto, secretosCargados, SECRETOS, SECRETOS_ARCA } from './parametros'
+import { DIAS_SECRETO_ANTERIOR } from '../avisos/telemet'
+import { plantillaUsable, webhookEntranteActual } from '../avisos/twilio'
+import { PLANTILLAS } from '../avisos/textos'
 
 export type Semaforo = 'falta' | 'ok' | 'error' | 'sin_uso'
 
@@ -113,6 +116,47 @@ export async function estadoIntegraciones(ctx: Contexto) {
       ...est(conLoDeLaBase(mem('arca'), { ok: iso(ultimaFactura?.creado_en) }), cargados.has(SECRETOS_ARCA.certificado) && cargados.has(SECRETOS_ARCA.datos)),
       certificado: cuando(SECRETOS_ARCA.certificado),
     },
+    // Alertas de los equipos (15/12/2026): los avisos firmados de Telemet y el WhatsApp por Twilio.
+    ...(await estadoAvisos(ctx, cargados, est)),
     claveMaestra: { ...est(conLoDeLaBase(VACIO, idaYVuelta && ilegibles === 0 ? { ok: isoDeInstante(ahora()) } : { error: isoDeInstante(ahora()), motivo: `no descifra ${ilegibles} secretos` }), true), secretos: cargados.size, ilegibles },
+  }
+}
+
+/** Las dos tarjetas de las alertas: los avisos de Telemet (secreto actual y anterior) y WhatsApp (Twilio y plantillas). */
+async function estadoAvisos(ctx: Contexto, cargados: Map<string, Date>, est: (u: UsoIntegracion, c: boolean) => { uso: UsoIntegracion; estado: Semaforo }) {
+  const { db, config } = ctx
+  const isoD = (d: Date | null | undefined) => (d ? isoDeInstante(d) : null)
+  const [ultimoAviso, ultimoWa, ultimoWaError, plantillas, numeros] = await Promise.all([
+    una<{ recibido_en: Date }>(db, 'SELECT recibido_en FROM eventos_telemet ORDER BY recibido_en DESC LIMIT 1'),
+    una<{ creado_en: Date }>(db, "SELECT creado_en FROM whatsapp_envios WHERE twilio_sid IS NOT NULL AND estado NOT IN ('failed', 'undelivered') ORDER BY creado_en DESC LIMIT 1"),
+    una<{ creado_en: Date; error: string | null; estado: string }>(db, "SELECT creado_en, error, estado FROM whatsapp_envios WHERE estado IN ('error', 'failed', 'undelivered') ORDER BY creado_en DESC LIMIT 1"),
+    filas<{ clave: string; nombre: string; estado: string; categoria: string | null; motivo: string | null; account_sid: string }>(db, 'SELECT clave, nombre, estado, categoria, motivo, account_sid FROM plantillas_whatsapp'),
+    una<{ n: number }>(db, 'SELECT count(*)::int AS n FROM whatsapp_equipos'),
+  ])
+  const anterior = cargados.get(SECRETOS.telemetWebhookAnterior)
+  const anteriorHasta = anterior ? sumarTiempo(anterior, { dias: DIAS_SECRETO_ANTERIOR }) : null
+  const twilioCargado = cargados.has(SECRETOS.twilioAccountSid) && cargados.has(SECRETOS.twilioAuthToken) && cargados.has(SECRETOS.twilioRemitente)
+  const remitente = twilioCargado ? await leerSecreto(db, ctx.cifrador, SECRETOS.twilioRemitente).catch(() => null) : null
+  const plantillasMem = ctx.integraciones.leer('whatsapp_plantillas')
+  const envio = conLoDeLaBase(ctx.integraciones.leer('whatsapp'), { ok: isoD(ultimoWa?.creado_en), error: isoD(ultimoWaError?.creado_en), motivo: ultimoWaError ? (ultimoWaError.error ?? ultimoWaError.estado) : null })
+  // El semáforo de WhatsApp junta los envíos y la configuración (plantillas y webhook): el error más nuevo manda.
+  const whatsapp = plantillasMem.ultimoError && (!envio.ultimoError || plantillasMem.ultimoError > envio.ultimoError)
+    ? { ...envio, ultimoError: plantillasMem.ultimoError, error: plantillasMem.error } : envio
+  return {
+    telemetAvisos: {
+      ...est(conLoDeLaBase(ctx.integraciones.leer('telemet_avisos'), { ok: isoD(ultimoAviso?.recibido_en) }), cargados.has(SECRETOS.telemetWebhook)),
+      secreto: isoD(cargados.get(SECRETOS.telemetWebhook)),
+      anteriorHasta: anteriorHasta && anteriorHasta > ahora() ? isoDeInstante(anteriorHasta) : null,
+      urlWebhook: `${config.APP_URL}/api/webhooks/telemet`, ultimoAviso: isoD(ultimoAviso?.recibido_en),
+    },
+    whatsapp: {
+      ...est(whatsapp, twilioCargado),
+      remitente, actualizado: isoD(cargados.get(SECRETOS.twilioAccountSid)), numeros: numeros?.n ?? 0,
+      webhookEntrante: webhookEntranteActual(),
+      plantillas: PLANTILLAS.map(p => {
+        const f = plantillas.find(x => x.clave === p.clave && x.nombre === p.nombre)
+        return { clave: p.clave, nombre: p.nombre, estado: f?.estado ?? 'sin_crear', categoria: f?.categoria ?? null, motivo: f?.motivo ?? null, usable: !!f && plantillaUsable(f) }
+      }),
+    },
   }
 }
