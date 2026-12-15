@@ -1,7 +1,7 @@
 // Mercado Pago (copia de Ticketya, lib/mercadopago.ts, 08/12/2026): Suscripciones (preapproval) para la suscripción
 // anual de Centinela con débito automático cada `frecuenciaMeses` meses (12). La referencia vigente de POST /preapproval
 // acepta frequency_type "days" o "months" y no pone tope a frequency: la anual es frequency 12, frequency_type months.
-// Sin preferencias: cada pedido de equipos es su propia suscripción (Mercado Pago no prorratea las anuales).
+// Sin preferencias: cada equipo es su propia suscripción (decisión del 15/12/2026), con su propio checkout.
 // Los avisos llegan por webhook firmado; nunca se confía en el cuerpo: se consulta el recurso.
 // Todo POST lleva X-Idempotency-Key estable derivada del objeto (ESTANDARES E10): un reintento nunca cobra, crea ni
 // devuelve dos veces. Los rechazos se traducen para el panel en comercial/erroresMP.ts.
@@ -75,8 +75,6 @@ export interface ClienteMP {
    */
   buscarPendientes(): Promise<PendienteMP[]>
   obtenerPagoAutorizado(id: string): Promise<PagoAutorizadoMP>
-  /** Cambia el monto desde el próximo cobro (quitar un equipo de un pedido de varios); clave: la de idempotencia. */
-  actualizarMonto(id: string, monto: number, moneda: string, clave: string): Promise<void>
   cancelar(id: string): Promise<void>
   /** Pausa el cobro (suspensión del superadmin); clave: la X-Idempotency-Key (claveCambioEstadoMP). */
   pausar(id: string, clave: string): Promise<void>
@@ -188,9 +186,6 @@ export function crearClienteMP(accessToken: string, opciones: { esperasMs?: numb
         monto: typeof r.transaction_amount === 'number' ? r.transaction_amount : null,
       }
     },
-    async actualizarMonto(id, monto, moneda, clave) {
-      await conReintentos(() => pedir('PUT', `/preapproval/${encodeURIComponent(id)}`, { auto_recurring: { transaction_amount: monto, currency_id: moneda } }, clave))
-    },
     async cancelar(id) {
       // Se manda la grafía documentada ("canceled"). Si Mercado Pago la rechazara (400), va la que devuelve su API
       // ("cancelled"), con la que se canceló en producción hasta el 04/12/2026. Cancelar es definitivo: clave fija.
@@ -257,10 +252,10 @@ export function claveReembolso(pagoId: string): string {
 }
 
 /**
- * Clave de idempotencia de una suscripción nueva: la referencia (el pedido) y una huella del intento y de lo que
- * se pide (monto, moneda, email, motivo). El mismo pedido repetido (doble toque, reintento) da la misma clave y Mercado
- * Pago devuelve la misma suscripción; otra cantidad de equipos, otro email o un intento nuevo (otro día, después de una
- * baja) dan otra. Hasta 61 caracteres con una referencia UUID.
+ * Clave de idempotencia de una suscripción nueva: la referencia (la suscripción del equipo) y una huella del intento y
+ * de lo que se pide (monto, moneda, email, motivo). El mismo equipo repetido (doble toque, reintento) da la misma clave
+ * y Mercado Pago devuelve la misma suscripción; otro monto, otro email o un intento nuevo dan otra. Hasta 61 caracteres
+ * con una referencia UUID.
  */
 export function claveSuscripcion(referencia: string, intento: string, cuerpo: unknown): string {
   const huella = createHash('sha256').update(`${intento}

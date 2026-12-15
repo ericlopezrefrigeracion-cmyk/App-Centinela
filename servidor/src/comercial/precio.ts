@@ -3,9 +3,9 @@
 // el superadmin (Configuración → Precio y cobro); acá solo están los valores de entrada y las cuentas, puras.
 
 export interface DescuentoCantidad {
-  /** Desde cuántos equipos en el mismo pedido. */
+  /** Desde cuántos equipos comprados juntos (en el mismo pedido). */
   desde: number
-  /** Porcentaje de descuento sobre el total del pedido (0 a 90). */
+  /** Porcentaje de descuento sobre el precio de cada equipo del pedido (0 a 90). */
   porcentaje: number
 }
 
@@ -15,7 +15,7 @@ export interface ConfigComercial {
   /** Meses que se cobran por adelantado y cada cuánto se renueva la suscripción (12: anual). */
   meses: number
   descuentos: DescuentoCantidad[]
-  /** Tope de equipos en un solo pedido (más, se habla con Eric). */
+  /** Tope de equipos en un solo pedido (más, se habla con Eric). Cada equipo se paga en su propio checkout. */
   maxPorPedido: number
   /** Días entre un cobro rechazado y el corte de avisos y acceso (se avisa el mismo día del rechazo). */
   diasGracia: number
@@ -23,7 +23,10 @@ export interface ConfigComercial {
   diasRecordatorioCorte: number
   /** Días antes de la renovación anual en que se avisa por email. */
   diasAvisoRenovacion: number
-  /** Días que se espera a que alguien termine el checkout antes de cancelar su suscripción pendiente (E10, 6). */
+  /**
+   * Días que se espera a que alguien termine el checkout antes de cancelar su suscripción pendiente (E10, 6). También
+   * los equipos de un pedido que nunca se empezaron a pagar: pasado ese plazo, quedan abandonados.
+   */
   diasCancelarPendienteMP: number
   /** Plazo legal del arrepentimiento (Ley 24.240, art. 34): días corridos desde el pago o la entrega, lo último. */
   diasArrepentimiento: number
@@ -61,7 +64,8 @@ export const COMERCIAL_INICIAL: ConfigComercial = {
   gratisExistentes: { desde: '2026-12-08', hasta: '2027-12-08' },
 }
 
-export const LEGALES_INICIAL: ConfigLegales = { version: '2026-12-08' }
+// 15/12/2026: una suscripción por equipo (migración 015 sube la versión guardada: todos vuelven a aceptar).
+export const LEGALES_INICIAL: ConfigLegales = { version: '2026-12-15' }
 
 const centavos = (n: number) => Math.round(n * 100) / 100
 
@@ -80,18 +84,27 @@ export interface TotalPedido {
   subtotal: number
   descuentoPct: number
   descuento: number
-  /** Lo que se cobra hoy y en cada renovación. */
+  /**
+   * Lo que se cobra por cada equipo, hoy y en cada renovación: cada equipo es su propia suscripción (decisión del
+   * 15/12/2026) y lleva el descuento que corresponde a la cantidad del pedido, fijado al comprar.
+   */
+  porEquipo: number
+  /** La suma de las suscripciones del pedido (cantidad × porEquipo). */
   total: number
 }
 
-/** El total de un pedido: cantidad × precio del período, menos el descuento por cantidad, redondeado al centavo. */
+/**
+ * El total de un pedido: el precio del período de cada equipo, menos el descuento por cantidad, redondeado al centavo
+ * por equipo (así la suma de las suscripciones es justo el total que se muestra).
+ */
 export function totalPedido(cantidad: number, c: Pick<ConfigComercial, 'precioMensual' | 'meses' | 'descuentos'>): TotalPedido {
   if (!Number.isInteger(cantidad) || cantidad < 1) throw new Error('La cantidad tiene que ser un entero positivo')
   const precioPeriodo = centavos(c.precioMensual * c.meses)
   const subtotal = centavos(precioPeriodo * cantidad)
   const descuentoPct = descuentoPara(cantidad, c.descuentos)
-  const descuento = centavos(subtotal * descuentoPct / 100)
-  return { cantidad, precioPeriodo, subtotal, descuentoPct, descuento, total: centavos(subtotal - descuento) }
+  const porEquipo = centavos(precioPeriodo - centavos(precioPeriodo * descuentoPct / 100))
+  const total = centavos(porEquipo * cantidad)
+  return { cantidad, precioPeriodo, subtotal, descuentoPct, descuento: centavos(subtotal - total), porEquipo, total }
 }
 
 /**

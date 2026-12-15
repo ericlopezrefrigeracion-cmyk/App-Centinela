@@ -1,9 +1,10 @@
 // La vigencia de cada equipo (decisiones de Eric del 08/12/2026: el corte es por equipo, porque el pago es por equipo).
 // Cada equipo tiene sus períodos pagos, su vencimiento y su estado:
 //   - Con licencia (lo compró por la página de la suscripción y Eric cargó su serie al despacharlo): sus períodos son
-//     los cobros sin devolver de su pedido. Con la suscripción activa o con un cobro rechazado todavía en gracia, el
-//     último período sigue abierto (el cobro siguiente puede llegar unas horas después). Cortado por falta de pago o
-//     dado de baja: solo los períodos cobrados.
+//     los cobros sin devolver de su suscripción (una por equipo desde el 15/12/2026). Con la suscripción activa o con
+//     un cobro rechazado todavía en gracia, el último período sigue abierto (el cobro siguiente puede llegar unas horas
+//     después). Cortado por falta de pago o dado de baja: solo los períodos cobrados. Suspendido aparte por el
+//     superadmin: no vigente mientras dure (los demás equipos siguen igual).
 //   - Sin licencia (lo tenía antes de Centinela): visible si su cliente tiene el año sin cargo vigente (todo lo de antes
 //     de esa fecha). Compartido por otro (rol "compartido"), sin licencia: se ve (el que paga es el dueño, y hoy Telemet
 //     no dice quién es; docs/superadmin-decisiones.md).
@@ -20,19 +21,21 @@ import { esDeEquipo, serieNormalizada } from './licencias'
 /** Un período en milisegundos, [desde, hasta). */
 export interface Periodo { desde: number; hasta: number }
 
-export type MotivoVigencia = 'pagado' | 'gracia' | 'sin_cargo' | 'compartido' | 'vencido' | 'baja' | 'sin_suscripcion' | 'suspendida'
+export type MotivoVigencia = 'pagado' | 'gracia' | 'sin_cargo' | 'compartido' | 'vencido' | 'baja' | 'sin_suscripcion' | 'suspendida' | 'equipo_suspendido'
 
 export interface VigenciaEquipo {
   vigente: boolean
   motivo: MotivoVigencia
   /** Los períodos en que se ven sus datos (ya sin los de la cuenta suspendida). */
   periodos: Periodo[]
-  pedidoId: string | null
+  suscripcionId: string | null
 }
 
 export interface DatosLicencia {
-  pedidoId: string
-  pedidoEstado: string
+  suscripcionId: string
+  suscripcionEstado: string
+  /** Suspendido aparte por el superadmin (solo este equipo). */
+  suspendida?: boolean
   /** Fechas de calendario "AAAA-MM-DD" de los cobros sin devolver. */
   cobros: { desde: string; hasta: string }[]
   /** Un equipo que el cliente ya tenía, suscripto sin envío: además se ve todo lo de su año sin cargo. */
@@ -66,20 +69,21 @@ export function vigenciaDeEquipo(d: {
 }): VigenciaEquipo {
   let periodos: Periodo[]
   let motivo: MotivoVigencia
-  const pedidoId = d.licencia?.pedidoId ?? null
+  const suscripcionId = d.licencia?.suscripcionId ?? null
   if (d.licencia) {
     periodos = d.licencia.cobros
       .map(c => ({ desde: inicioDelDiaBsAs(c.desde).getTime(), hasta: inicioDelDiaBsAs(sumarDiasFecha(c.hasta, 1)).getTime() }))
       .sort((a, b) => a.desde - b.desde)
-    const abierta = ['activa', 'pago_rechazado', 'suspendida'].includes(d.licencia.pedidoEstado)
+    const abierta = ['activa', 'pago_rechazado', 'suspendida'].includes(d.licencia.suscripcionEstado)
     if (abierta && periodos.length) periodos[periodos.length - 1] = { ...periodos[periodos.length - 1]!, hasta: Infinity }
     // Equipo de antes suscripto sin envío: su año sin cargo (y lo anterior) sigue a la vista y vigente hasta que empieza
     // el período pago.
     if (d.licencia.sinEnvio && d.gratisHasta) periodos.unshift({ desde: -Infinity, hasta: inicioDelDiaBsAs(d.gratisHasta).getTime() })
     // Cortado por falta de pago: no vigente aunque un período cobrado llegue hasta hoy (lo que manda es el corte).
-    const enCurso = d.licencia.pedidoEstado !== 'cortada' && periodos.some(p => d.ahoraMs >= p.desde && d.ahoraMs < p.hasta)
-    motivo = !enCurso ? (['cancelada', 'abandonado'].includes(d.licencia.pedidoEstado) ? 'baja' : 'vencido')
-      : d.licencia.pedidoEstado === 'pago_rechazado' ? 'gracia' : 'pagado'
+    const enCurso = d.licencia.suscripcionEstado !== 'cortada' && periodos.some(p => d.ahoraMs >= p.desde && d.ahoraMs < p.hasta)
+    motivo = !enCurso ? (['cancelada', 'abandonada'].includes(d.licencia.suscripcionEstado) ? 'baja' : 'vencido')
+      : d.licencia.suspendida ? 'equipo_suspendido'
+        : d.licencia.suscripcionEstado === 'pago_rechazado' ? 'gracia' : 'pagado'
   } else if (d.gratisHasta) {
     periodos = [{ desde: -Infinity, hasta: inicioDelDiaBsAs(d.gratisHasta).getTime() }]
     motivo = d.ahoraMs < periodos[0]!.hasta ? 'sin_cargo' : 'vencido'
@@ -91,9 +95,9 @@ export function vigenciaDeEquipo(d: {
     motivo = 'sin_suscripcion'
   }
   periodos = restar(periodos, d.ocultosCuenta)
-  if (d.suspendida) return { vigente: false, motivo: 'suspendida', periodos, pedidoId }
+  if (d.suspendida) return { vigente: false, motivo: 'suspendida', periodos, suscripcionId }
   const vigente = ['pagado', 'gracia', 'sin_cargo', 'compartido'].includes(motivo)
-  return { vigente, motivo, periodos, pedidoId }
+  return { vigente, motivo, periodos, suscripcionId }
 }
 
 /**
@@ -132,14 +136,15 @@ export async function vigencias(ctx: Contexto, c: FilaCliente, equiposPedidos: {
   const ids = [...new Set(equipos.map(e => idEquipo(e.id)))]
   const claves = [...new Set([...ids, ...equipos.flatMap(e => e.codigo ? [idEquipo(e.codigo)] : [])])]
   const [licencias, cambios] = await Promise.all([
-    ids.length ? filas<{ id: string; cliente_id: string; serie: string | null; telemet_equipo_id: string | null; pedido_id: string; estado: string; sin_envio: boolean }>(ctx.db,
-      `SELECT l.id, l.cliente_id, l.serie, l.telemet_equipo_id, l.pedido_id, p.estado, p.sin_envio FROM licencias l JOIN pedidos p ON p.id = l.pedido_id
+    ids.length ? filas<{ id: string; cliente_id: string; serie: string | null; telemet_equipo_id: string | null; suscripcion_id: string; estado: string; suspendida: boolean; sin_envio: boolean }>(ctx.db,
+      `SELECT l.id, l.cliente_id, l.serie, l.telemet_equipo_id, l.suscripcion_id, s.estado, s.suspendida_en IS NOT NULL AS suspendida, p.sin_envio
+       FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id JOIN pedidos p ON p.id = s.pedido_id
        WHERE l.estado <> 'baja' AND (upper(l.serie) = ANY($1::text[]) OR upper(l.telemet_equipo_id) = ANY($1::text[]))`, [claves]) : Promise.resolve([]),
     filas<{ estado: 'activo' | 'suspendido'; creado_en: Date }>(ctx.db, 'SELECT estado, creado_en FROM cambios_telemet WHERE cliente_id = $1 ORDER BY creado_en', [c.id]),
   ])
-  const pedidoIds = [...new Set(licencias.map(l => l.pedido_id))]
-  const cobros = pedidoIds.length ? await filas<{ pedido_id: string; periodo_desde: string; periodo_hasta: string }>(ctx.db,
-    'SELECT pedido_id, periodo_desde, periodo_hasta FROM cobros WHERE pedido_id = ANY($1::uuid[]) AND devuelto_en IS NULL', [pedidoIds]) : []
+  const suscripcionIds = [...new Set(licencias.map(l => l.suscripcion_id))]
+  const cobros = suscripcionIds.length ? await filas<{ suscripcion_id: string; periodo_desde: string; periodo_hasta: string }>(ctx.db,
+    'SELECT suscripcion_id, periodo_desde, periodo_hasta FROM cobros WHERE suscripcion_id = ANY($1::uuid[]) AND devuelto_en IS NULL', [suscripcionIds]) : []
   const ocultosCuenta = intervalosCortados(cambios.map(x => ({ estado: x.estado, en: x.creado_en })))
     .map(i => ({ desde: Date.parse(i.desde), hasta: i.hasta ? Date.parse(i.hasta) : Infinity }))
   const ahoraMs = ahora().getTime()
@@ -157,7 +162,10 @@ export async function vigencias(ctx: Contexto, c: FilaCliente, equiposPedidos: {
         .catch(err => ctx.log.warn({ err, licencia: l.id }, 'No se pudo anotar el id de Telemet en la licencia'))
     }
     out.set(id, vigenciaDeEquipo({
-      licencia: l ? { pedidoId: l.pedido_id, pedidoEstado: l.estado, sinEnvio: l.sin_envio, cobros: cobros.filter(x => x.pedido_id === l.pedido_id).map(x => ({ desde: x.periodo_desde, hasta: x.periodo_hasta })) } : null,
+      licencia: l ? {
+        suscripcionId: l.suscripcion_id, suscripcionEstado: l.estado, suspendida: l.suspendida, sinEnvio: l.sin_envio,
+        cobros: cobros.filter(x => x.suscripcion_id === l.suscripcion_id).map(x => ({ desde: x.periodo_desde, hasta: x.periodo_hasta })),
+      } : null,
       gratisHasta: c.gratis_hasta, rol: e.rol, suspendida: !!c.suspendido_en, ocultosCuenta, ahoraMs,
     }))
   }

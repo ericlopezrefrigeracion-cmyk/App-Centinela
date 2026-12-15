@@ -114,7 +114,7 @@ No se espera a Telemet.
    - del equipo vencido no ve datos y no le salen avisos;
    - al volver a pagarlo, ve solo los datos de los períodos pagos (el período nuevo empieza el día del pago);
    - los avisos previos al corte nombran el equipo (nombre en la app y serie).
-   - **Mercado Pago:** una suscripción por pedido, por la cantidad de equipos de ese pedido (la doc de preapproval no
+   - **Mercado Pago** (reemplazado el 15/12/2026 por una suscripción por equipo, ver al final): una suscripción por pedido, por la cantidad de equipos de ese pedido (la doc de preapproval no
      prorratea las anuales y una suscripción por equipo multiplicaría checkouts y cobros). El estado y el corte se
      manejan por equipo: todos los equipos de un pedido comparten su cobro, así que un rechazo afecta a esos equipos
      y no a los de otros pedidos. **Agregar** equipos es siempre un pedido nuevo (su propia suscripción anual).
@@ -143,3 +143,35 @@ No se espera a Telemet.
 - El fin del año sin cargo no corta a nadie sin aviso: avisos 30, 7 y 1 días antes (email y WhatsApp) con los equipos;
   al menos 7 días de aviso siempre (se estira solo); los equipos de antes se suscriben sin envío y su año pago empieza
   cuando termina el sin cargo.
+
+## Decisión de Eric del 15/12/2026: una suscripción anual de Mercado Pago por equipo
+
+Reemplaza "una suscripción por pedido" y "Quitar al renovar" (08/12/2026). Para controlar los pagos de cada equipo por
+separado:
+
+1. **Cada equipo con su propio preapproval**: se cobra, se pausa, se cancela y se da de baja solo, sin tocar los demás.
+   La vigencia ya era por equipo (`comercial/vigencia.ts`); cambió el cobro.
+2. **Descuento por cantidad**: se calcula al comprar según cuántos equipos lleva el cliente y queda en el monto de cada
+   suscripción (también en las renovaciones).
+3. **Quitar un equipo** es cancelar su suscripción (baja de ese equipo: sigue hasta el fin de su año pago).
+4. **Factura de ARCA**: una por cada cobro de cada equipo.
+
+**Cómo compra varios equipos (investigado el 15/12/2026 en la documentación oficial vigente de Mercado Pago
+Argentina):**
+- Suscripción sin plan con pago pendiente: cada `POST /preapproval` devuelve su propio `init_point`; solo el pagador
+  la autoriza (un `PUT` con `authorized` con las credenciales del vendedor da error); no se documenta juntar varias en un
+  checkout. developers: subscriptions/integration-configuration/subscription-no-associated-plan/pending-payments.
+- Suscripción sin plan con pago autorizado: `card_token_id` generado con CardForm de MercadoPago.js; "es válido por 7
+  días y puede usarse una sola vez", con código de seguridad (sin él se rechaza). No está documentado generar varios
+  tokens con una sola carga del formulario. developers: subscriptions/integration-configuration/card-token,
+  …/authorized-payments, reference/subscriptions/_preapproval/post, checkout-api-payments/…/integrate-via-core-methods.
+- `POST /preapproval` no acepta `card_id` ni cliente guardado; el token sin código de seguridad se rechaza.
+
+Opciones que se le presentaron: (A) un checkout por equipo, documentado; (B) un formulario de tarjeta y N suscripciones
+autorizadas, solo con confirmación escrita de Mercado Pago; (C) seguir con una por pedido. **Eric eligió A.**
+
+**Cómo quedó** (detalle en `docs/PROGRESO.md`, 15/12/2026): el pedido crea una suscripción por equipo y abre el
+checkout del primero; los demás se pagan desde `/suscripcion` ("Equipo X de N", botón Pagar en cada uno, se retoma si
+corta a la mitad con el mismo checkout); los que nunca se pagan quedan abandonados por el ciclo E10 (barrido diario,
+`diasCancelarPendienteMP`). En la ficha: estado, pagos, suspender, reactivar y dar de baja por equipo. Términos versión
+2026-12-15 con re-aceptación.

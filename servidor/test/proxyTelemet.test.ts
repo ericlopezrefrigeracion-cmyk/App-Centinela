@@ -8,7 +8,8 @@ import pino from 'pino'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { crearArnes, type Arnes } from './arnes'
-import { despachar, equiposParaSuscribir, nombresDeEquipos } from '../src/comercial/pedidos'
+import { despachar, equiposParaSuscribir } from '../src/comercial/pedidos'
+import { nombreDeEquipo } from '../src/comercial/suscripciones'
 
 const TOKEN = 'token-del-cliente-NO-DEBE-QUEDAR-EN-LOGS-123'
 const DIA = 24 * 3600_000
@@ -58,15 +59,20 @@ beforeAll(async () => {
   a = await crearArnes({ fetch: telemet, env: { NODE_ENV: 'development' }, deps: { log: pino({ level: 'debug' }, destino) } })
   const c = (await a.db.query("INSERT INTO clientes (mail, origen, origen_motivo) VALUES ('pro@prueba.com', 'nuevo', 'prueba') RETURNING id")).rows[0].id
   // A-1: pagado desde hace 30 días (lo de antes no se ve). B-2: su año terminó hace 36 días y se cortó por falta de pago.
+  // Un pedido por equipo y una suscripción por equipo (desde el 15/12/2026).
+  const equipo = async (estado: string) => {
+    const p = (await a.db.query('INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, total) VALUES ($1, 1, 21000, 12, 252000) RETURNING id', [c])).rows[0].id
+    return (await a.db.query('INSERT INTO suscripciones (pedido_id, cliente_id, numero, monto, estado, pagado_en) VALUES ($1, $2, 1, 252000, $3, now()) RETURNING id', [p, c, estado])).rows[0].id as string
+  }
   for (const [serie, estado, desde, hasta] of [['A-1', 'activa', fecha(-30 * DIA), fecha(330 * DIA)], ['B-2', 'cortada', fecha(-400 * DIA), fecha(-36 * DIA)]] as const) {
-    const p = (await a.db.query('INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, total, estado, pagado_en) VALUES ($1, 1, 21000, 12, 252000, $2, now()) RETURNING id', [c, estado])).rows[0].id
-    await a.db.query('INSERT INTO cobros (pedido_id, cliente_id, mp_pago_id, monto, cantidad, periodo_desde, periodo_hasta) VALUES ($1, $2, $3, 252000, 1, $4, $5)', [p, c, `pago-${serie}`, desde, hasta])
-    await a.db.query("INSERT INTO licencias (pedido_id, cliente_id, codigo, serie, estado) VALUES ($1, $2, $3, $4, 'activa')", [p, c, `COD${serie}`, serie])
+    const s = await equipo(estado)
+    await a.db.query('INSERT INTO cobros (suscripcion_id, cliente_id, mp_pago_id, monto, periodo_desde, periodo_hasta) VALUES ($1, $2, $3, 252000, $4, $5)', [s, c, `pago-${serie}`, desde, hasta])
+    await a.db.query("INSERT INTO licencias (suscripcion_id, cliente_id, codigo, serie, estado) VALUES ($1, $2, $3, $4, 'activa')", [s, c, `COD${serie}`, serie])
   }
   // D-4: pagado hace 5 días y despachado con el código de la etiqueta como serie (todavía sin el id de Telemet).
-  const p = (await a.db.query("INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, total, estado, pagado_en) VALUES ($1, 1, 21000, 12, 252000, 'activa', now()) RETURNING id", [c])).rows[0].id
-  await a.db.query("INSERT INTO cobros (pedido_id, cliente_id, mp_pago_id, monto, cantidad, periodo_desde, periodo_hasta) VALUES ($1, $2, 'pago-D-4', 252000, 1, $3, $4)", [p, c, fecha(-5 * DIA), fecha(360 * DIA)])
-  await a.db.query("INSERT INTO licencias (pedido_id, cliente_id, codigo, serie, estado) VALUES ($1, $2, 'CODD4', '00B20198', 'despachada')", [p, c])
+  const s = await equipo('activa')
+  await a.db.query("INSERT INTO cobros (suscripcion_id, cliente_id, mp_pago_id, monto, periodo_desde, periodo_hasta) VALUES ($1, $2, 'pago-D-4', 252000, $3, $4)", [s, c, fecha(-5 * DIA), fecha(360 * DIA)])
+  await a.db.query("INSERT INTO licencias (suscripcion_id, cliente_id, codigo, serie, estado) VALUES ($1, $2, 'CODD4', '00B20198', 'despachada')", [s, c])
 })
 afterAll(async () => { await a.cerrar() })
 
@@ -164,13 +170,13 @@ describe('lo comercial también reconoce al despachado por el código de la etiq
     const vistos = [{ id: 'D-4', nombre: 'Cámara nueva', rol: 'propietario', codigo: '00b20198' }, { id: 'E-5', nombre: 'Freezer chico', rol: 'propietario', codigo: '00c30111' }]
     await a.db.query("UPDATE licencias SET telemet_equipo_id = NULL WHERE serie = '00B20198'")
     expect(await equiposParaSuscribir(a.ctx, { id: c, equipos_telemet: vistos })).toEqual([{ id: 'E-5', nombre: 'Freezer chico' }])
-    const p = (await a.db.query("SELECT pedido_id AS id FROM licencias WHERE serie = '00B20198'")).rows[0]
-    expect(await nombresDeEquipos(a.ctx, { id: p.id, cantidad: 1 }, { equipos_telemet: vistos })).toBe('Cámara nueva (00B20198)')
+    const s = (await a.db.query("SELECT s.id, s.numero, s.pedido_id, s.equipo_existente FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id WHERE l.serie = '00B20198'")).rows[0]
+    expect(await nombreDeEquipo(a.ctx, s, { equipos_telemet: vistos })).toBe('Cámara nueva (00B20198)')
   })
 })
 
 describe('el id de Telemet anotado en la licencia nunca queda pegado a un equipo equivocado', () => {
-  const licenciaD4 = async () => (await a.db.query("SELECT id, pedido_id, cliente_id, telemet_equipo_id FROM licencias WHERE codigo = 'CODD4'")).rows[0]
+  const licenciaD4 = async () => (await a.db.query("SELECT l.id, s.pedido_id, l.cliente_id, l.telemet_equipo_id FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id WHERE l.codigo = 'CODD4'")).rows[0]
   const verD4 = async () => (await como('get', '/app/equipos').expect(200)).body.find((x: { equipo: { id: string } }) => x.equipo.id === 'D-4').suscripcion
 
   it('con la licencia de otro cliente (cajas cruzadas) se ve como siempre, pero no se anota el id', async () => {

@@ -11,7 +11,8 @@ import { navegar } from '../lib/navegacion'
 interface Baja {
   id: string; mail: string; clienteId: string | null; tipo: 'arrepentimiento' | 'baja'; motivo: string | null; comentario: string | null
   estado: 'por_confirmar' | 'pendiente' | 'procesando' | 'procesada' | 'error' | 'sin_cuenta' | 'descartada'; intentos: number; error: string | null
-  resultado: { pedidos: { cantidad: number; accion: 'arrepentimiento' | 'baja'; devuelto: number; hasta: string | null; despachado: boolean }[] } | null
+  // Un renglón por equipo (cada equipo es su propia suscripción desde el 15/12/2026).
+  resultado: { equipos?: { equipo: string; accion: 'arrepentimiento' | 'baja'; devuelto: number; hasta: string | null; despachado: boolean }[] } | null
   emailEnviado: boolean; fecha: string; procesada: string | null
 }
 const ESTADO: Record<Baja['estado'], [string, string]> = {
@@ -53,14 +54,14 @@ export function Bajas({ alCambiar }: { alCambiar: () => void }) {
           <table className="tabla">
             <thead><tr><th>Fecha</th><th>Quién</th><th>Qué pasó</th><th>Reintegro</th><th>Email</th></tr></thead>
             <tbody>{lista.map(b => {
-              const devuelto = b.resultado?.pedidos.reduce((s, p) => s + p.devuelto, 0) ?? 0
+              const devuelto = b.resultado?.equipos?.reduce((s, p) => s + p.devuelto, 0) ?? 0
               return (
                 <tr key={b.id}>
                   <td>{fechaHora(b.fecha)}</td>
                   <td>{b.clienteId ? <a href={`/admin/clientes/${b.clienteId}`} onClick={e => { e.preventDefault(); navegar(`/admin/clientes/${b.clienteId}`) }}>{b.mail}</a> : b.mail}</td>
                   <td>
                     <strong>{b.tipo === 'arrepentimiento' ? 'Arrepentimiento' : 'Baja'}</strong> <span className={`etiqueta ${ESTADO[b.estado][1]}`}>{ESTADO[b.estado][0]}</span>
-                    {b.resultado?.pedidos.map((p, i) => <p key={i} className="sub chico" style={{ margin: '4px 0 0' }}>{p.cantidad} {p.cantidad === 1 ? 'equipo' : 'equipos'}: {p.accion === 'arrepentimiento' ? 'cancelado y devuelto' : `cancelado, sigue hasta el ${fechaCalendario(p.hasta)}`}{p.despachado ? ' · el equipo vuelve' : ''}</p>)}
+                    {b.resultado?.equipos?.map((p, i) => <p key={i} className="sub chico" style={{ margin: '4px 0 0' }}>{p.equipo}: {p.accion === 'arrepentimiento' ? 'cancelado y devuelto' : `cancelado, sigue hasta el ${fechaCalendario(p.hasta)}`}{p.despachado ? ' · el equipo vuelve' : ''}</p>)}
                     {(b.motivo || b.comentario) && <p className="sub chico" style={{ margin: '4px 0 0' }}>{[b.motivo, b.comentario].filter(Boolean).join(' · ')}</p>}
                     {b.error && <p className="aviso aviso-error chico" style={{ margin: '6px 0 0' }}>{b.error} ({b.intentos} intentos) <button type="button" className="boton" disabled={ocupado} onClick={() => void reintentar(b)}>Reintentar</button></p>}
                   </td>

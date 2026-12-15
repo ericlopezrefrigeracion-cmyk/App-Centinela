@@ -125,6 +125,7 @@ describe('qué tema avisa cada mutación', () => {
     expect(temasDeRuta('/api/admin/casilla/enviar')).toEqual(['correo'])
     expect(temasDeRuta('/api/admin/clientes/1/suspender')).toEqual(['clientes'])
     expect(temasDeRuta('/api/admin/pedidos/1/despacho')).toEqual(['clientes'])
+    expect(temasDeRuta('/api/admin/suscripciones/1/suspender')).toEqual(['clientes'])
     expect(temasDeRuta('/api/admin/licencias/1/activar')).toEqual(['clientes'])
     expect(temasDeRuta('/api/admin/bajas/1/reintentar')).toEqual(['bajas', 'clientes'])
     expect(temasDeRuta('/api/admin/integraciones/resend')).toEqual(['integraciones'])

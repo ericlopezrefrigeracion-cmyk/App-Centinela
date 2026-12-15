@@ -24,6 +24,8 @@ const TEMAS_ADMIN: Record<string, string[]> = {
   casilla: ['correo'],
   clientes: ['clientes'],
   pedidos: ['clientes'],
+  // La suscripción de cada equipo (desde el 15/12/2026): suspender, reactivar, baja y reintentar con Mercado Pago.
+  suscripciones: ['clientes'],
   licencias: ['clientes'],
   facturas: ['clientes'],
   comercial: ['clientes'],

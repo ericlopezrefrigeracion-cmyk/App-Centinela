@@ -23,8 +23,8 @@ try {
   }
   const r = await barrerPendientesMP(ctx, { aplicar })
   console.log(`Revisadas: ${r.revisadas}. Candidatas de Centinela: ${r.candidatas.length}.`)
-  for (const c of r.candidatas) console.log(`${c.id}  ${c.motivo}  pedido ${c.pedidoId ?? '-'}  ${c.creada ?? '?'}  ${c.monto ?? '?'}`)
-  if (aplicar) console.log(`Canceladas: ${r.canceladas}. Sin cambio: ${r.sinCambio}. Errores: ${r.errores.length}.`)
+  for (const c of r.candidatas) console.log(`${c.id}  ${c.motivo}  equipo ${c.suscripcionId ?? '-'}  ${c.creada ?? '?'}  ${c.monto ?? '?'}`)
+  if (aplicar) console.log(`Canceladas: ${r.canceladas}. Sin cambio: ${r.sinCambio}. Equipos sin checkout abandonados: ${r.abandonadosSinCheckout}. Errores: ${r.errores.length}.`)
   else if (r.candidatas.length) console.log('Para cancelarlas: --aplicar')
   for (const e of r.errores) console.error(`${e.id}: ${e.error}`)
 } finally {

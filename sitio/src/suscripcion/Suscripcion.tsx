@@ -1,7 +1,9 @@
 // Mi suscripción (decisiones de Eric del 08/12/2026). El botón "Agregar" de la app trae acá: cantidad de equipos,
-// total anual y pago con Mercado Pago (suscripción anual, como las cajas de Ticketya). Después, los datos de envío y
-// de factura. Y el estado de cada pedido (pago, despacho con el seguimiento, licencias), las facturas, el
-// arrepentimiento y la baja. Todo lo decide el servidor (/api/cliente); la sesión es la de la app (mismo dominio).
+// precio por equipo y total anual, y el pago con Mercado Pago. Desde el 15/12/2026 cada equipo es su propia suscripción
+// anual con su propio checkout: el pedido abre el del primero y los demás se pagan desde la lista del pedido ("Equipo 2
+// de 3", botón Pagar en cada uno); si el cliente corta a la mitad, lo retoma desde acá. Después, los datos de envío y
+// de factura. Y el estado de cada equipo (pago, renovación, despacho con el seguimiento, licencia), las facturas, el
+// arrepentimiento y la baja de cada uno. Todo lo decide el servidor (/api/cliente); la sesión es la de la app.
 import { useCallback, useEffect, useState } from 'react'
 import { fechaCalendario, fechaHora, pesos } from '../lib/fecha'
 import { totalPedido, type DescuentoCantidad } from '../../../servidor/src/comercial/precio'
@@ -10,15 +12,21 @@ import { imprimirFactura, type FacturaVista } from './factura'
 
 interface Envio { nombre: string; telefono: string; direccion: string; localidad: string; provincia: string; codigoPostal: string; aclaracion: string | null }
 interface Fiscal { nombre: string; docTipo: 'DNI' | 'CUIT'; docNro: string; condicionIva: string }
+interface EquipoPedido {
+  id: string; numero: number; monto: number; estado: string; suspendida: boolean; nombre: string | null; serie: string | null
+  pagadoEn: string | null; proximoCobro: string | null; graciaHasta: string | null
+  licencia: { codigo: string; serie: string | null; estado: string } | null; puedePagar: boolean
+  arrepentimiento: { abierto: boolean; hasta: string | null } | null; puedeBaja: boolean
+}
 interface Pedido {
-  id: string; cantidad: number; total: number; descuentoPct: number; estado: string; creadoEn: string; sinEnvio: boolean; pagadoEn: string | null; proximoCobro: string | null
-  graciaHasta: string | null; envio: Envio | null; despacho: { empresa: string | null; seguimiento: string | null; en: string } | null; entregadoEn: string | null
-  licencias: { codigo: string; serie: string | null; estado: string }[]; arrepentimiento: { abierto: boolean; hasta: string | null } | null; puedeBaja: boolean
+  id: string; cantidad: number; total: number; descuentoPct: number; creadoEn: string; sinEnvio: boolean; meses: number; pagados: number; porPagar: number
+  envio: Envio | null; despacho: { empresa: string | null; seguimiento: string | null; en: string } | null; entregadoEn: string | null
+  equipos: EquipoPedido[]
 }
 interface Estado {
   cliente: { nombre: string | null; mail: string; origen: string; gratisHasta: string | null; suspendido: boolean; fiscal: Fiscal | null; envio: Envio | null }
   terminos: { version: string; pendiente: boolean }
-  acceso: { suspendida: boolean; vencidos: { id: string; nombre: string | null }[]; porCortar: { corteEl: string; equipos: string[] }[]; finSinCargo: { fecha: string; equipos: string[] } | null }
+  acceso: { suspendida: boolean; vencidos: { id: string; nombre: string | null; motivo: string }[]; porCortar: { corteEl: string; equipos: string[] }[]; finSinCargo: { fecha: string; equipos: string[] } | null }
   precio: { precioMensual: number; meses: number; precioPeriodo: number; descuentos: DescuentoCantidad[]; maxPorPedido: number; diasArrepentimiento: number }
   pagoDisponible: boolean
   equiposParaSuscribir: { id: string; nombre: string | null }[]
@@ -26,9 +34,16 @@ interface Estado {
   facturas: FacturaVista[]
 }
 
-const ESTADO_PEDIDO: Record<string, [string, string]> = {
-  pendiente_pago: ['Esperando el pago', 'e-sin_uso'], activa: ['Activa', 'e-ok'], pago_rechazado: ['Cobro rechazado', 'e-falta'],
+const ESTADO_EQUIPO: Record<string, [string, string]> = {
+  pendiente_pago: ['Falta pagar', 'e-falta'], activa: ['Activa', 'e-ok'], pago_rechazado: ['Cobro rechazado', 'e-falta'],
   cortada: ['Vencida por falta de pago', 'e-error'], suspendida: ['Suspendida', 'e-error'], cancelada: ['Dada de baja', 'e-sin_uso'],
+  abandonada: ['Sin pagar (cerrado)', 'e-sin_uso'],
+}
+
+/** Ir al checkout de Mercado Pago de un equipo (el primero lo abre el pedido; los demás, este botón). */
+async function irAPagar(suscripcionId: string): Promise<void> {
+  const r = await pedirCliente<{ initPoint: string }>(`/suscripciones/${suscripcionId}/pagar`, { metodo: 'POST' })
+  window.location.assign(r.initPoint)
 }
 
 export function Suscripcion() {
@@ -52,13 +67,13 @@ export function Suscripcion() {
   if (error) return <Marco><p className="aviso aviso-error" role="alert">{error.texto} {error.sesion && <a href="/">Abrir la app</a>}</p></Marco>
   if (!e) return <Marco><p className="sub">Cargando…</p></Marco>
   const pedidoNuevo = pedidoVuelta ? e.pedidos.find(p => p.id === pedidoVuelta) : null
+  const equipoVuelta = pedidoNuevo?.equipos.find(x => x.id === new URLSearchParams(window.location.search).get('equipo')) ?? null
+  const siguiente = pedidoNuevo?.equipos.find(x => x.puedePagar) ?? null
 
   return (
     <Marco>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
-      {pedidoNuevo && (pedidoNuevo.pagadoEn || pedidoNuevo.estado === 'activa'
-        ? <p className="aviso aviso-ok" role="status">¡Listo! Tu suscripción por {pedidoNuevo.cantidad === 1 ? '1 equipo' : `${pedidoNuevo.cantidad} equipos`} está activa. {pedidoNuevo.envio ? '' : 'Ahora cargá los datos de envío para que te lo mandemos.'}</p>
-        : <p className="aviso aviso-info" role="status">Todavía no vemos el pago. Si lo terminaste, puede tardar unos minutos: te avisamos por email.</p>)}
+      {pedidoNuevo && <AvisoVuelta p={pedidoNuevo} equipo={equipoVuelta} siguiente={siguiente} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
       <AvisoAcceso e={e} />
       {e.cliente.gratisHasta && <p className="aviso aviso-info">Los equipos que ya tenías siguen sin cargo hasta el {fechaCalendario(e.cliente.gratisHasta)}.</p>}
       {e.terminos.pendiente && !e.pedidos.length && <TerminosNuevos version={e.terminos.version} alAceptar={cargar} />}
@@ -71,7 +86,7 @@ export function Suscripcion() {
       {!e.pagoDisponible && <p className="aviso aviso-info">Todavía no se pueden comprar ni suscribir equipos desde acá: estamos terminando de configurar el cobro. Si querés un equipo, respondé cualquier email de Centinela y te ayudamos.</p>}
       {e.pagoDisponible && e.equiposParaSuscribir.length > 0 && <SuscribirExistentes e={e} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
       {e.pagoDisponible && <AgregarEquipos e={e} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
-      {e.pedidos.some(p => p.sinEnvio && p.pagadoEn) && !e.cliente.fiscal && <FormFactura alGuardar={async t => { setMensaje({ tipo: 'ok', texto: t }); await cargar() }} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
+      {e.pedidos.some(p => p.sinEnvio && p.pagados > 0) && !e.cliente.fiscal && <FormFactura alGuardar={async t => { setMensaje({ tipo: 'ok', texto: t }); await cargar() }} alError={t => setMensaje({ tipo: 'error', texto: t })} />}
       {e.pedidos.length > 0 && <h2 style={{ marginTop: 20 }}>Mis pedidos</h2>}
       {e.pedidos.map(p => <PedidoCliente key={p.id} p={p} e={e} alCambiar={async (t) => { setMensaje({ tipo: 'ok', texto: t }); await cargar() }} alError={t => setMensaje({ tipo: 'error', texto: t })} />)}
       {e.facturas.length > 0 && (
@@ -103,9 +118,12 @@ function Marco({ children }: { children: React.ReactNode }) {
 function AvisoAcceso({ e }: { e: Estado }) {
   const a = e.acceso
   if (a.suspendida) return <p className="aviso aviso-error">Tu cuenta está suspendida: respondé el email que te mandamos o escribinos.</p>
+  const suspendidos = a.vencidos.filter(v => v.motivo === 'equipo_suspendido')
+  const vencidos = a.vencidos.filter(v => v.motivo !== 'equipo_suspendido')
   return (
     <>
-      {a.vencidos.length > 0 && <p className="aviso aviso-error">La suscripción de {a.vencidos.map(v => v.nombre ?? v.id).join(', ')} está vencida: no se ven sus datos ni llegan sus avisos. Si el cobro fue rechazado, revisá el medio de pago en Mercado Pago (lo vuelve a intentar solo); si querés volver a contratar, hacé un pedido nuevo abajo.</p>}
+      {vencidos.length > 0 && <p className="aviso aviso-error">La suscripción de {vencidos.map(v => v.nombre ?? v.id).join(', ')} está vencida: no se ven sus datos ni llegan sus avisos. Si el cobro fue rechazado, revisá el medio de pago en Mercado Pago (lo vuelve a intentar solo); si querés volver a contratar, hacé un pedido nuevo abajo.</p>}
+      {suspendidos.length > 0 && <p className="aviso aviso-error">Suspendimos la suscripción de {suspendidos.map(v => v.nombre ?? v.id).join(', ')}: no se ven sus datos ni llegan sus avisos. Respondé el email que te mandamos o escribinos.</p>}
       {a.finSinCargo && <p className="aviso aviso-error">El {fechaCalendario(a.finSinCargo.fecha)} termina el año sin cargo de {a.finSinCargo.equipos.join(', ')}. Suscribilos abajo para que sigan avisando: es sin envío y el año pago empieza cuando termina el sin cargo.</p>}
       {a.porCortar.map((p, i) => <p key={i} className="aviso aviso-error">No pudimos cobrar la suscripción de {p.equipos.join(', ') || 'tus equipos'}: si no se regulariza, el {fechaHora(p.corteEl).slice(0, 10)} se cortan sus avisos y sus datos. Revisá el medio de pago en Mercado Pago.</p>)}
     </>
@@ -146,7 +164,7 @@ function AgregarEquipos({ e, alError }: { e: Estado; alError: (t: string) => voi
   return (
     <section className="tarjeta" aria-labelledby="t-agregar">
       <h2 id="t-agregar">Agregar equipos</h2>
-      <p className="sub">{pesos(e.precio.precioMensual)} por mes por equipo, {anual ? 'cobrado por año adelantado' : `cobrado cada ${e.precio.meses} meses`}. El equipo va en comodato y el envío es gratis a todo el país. La suscripción se renueva sola {anual ? 'cada año' : ''} y te avisamos antes.</p>
+      <p className="sub">{pesos(e.precio.precioMensual)} por mes por equipo, {anual ? 'cobrado por año adelantado' : `cobrado cada ${e.precio.meses} meses`}. El equipo va en comodato y el envío es gratis a todo el país. Cada equipo tiene su propia suscripción, que se renueva sola {anual ? 'cada año' : ''} (te avisamos antes) y se puede dar de baja sin tocar las demás.</p>
       {e.precio.descuentos.length > 0 && <p className="sub chico">Descuentos: {e.precio.descuentos.map(d => `desde ${d.desde} equipos, ${d.porcentaje} %`).join(' · ')}.</p>}
       <div className="cantidad" role="group" aria-label="Cantidad de equipos">
         <button type="button" className="boton boton-icono" aria-label="Uno menos" disabled={cantidad <= 1} onClick={() => setCantidad(cantidad - 1)}>−</button>
@@ -156,55 +174,93 @@ function AgregarEquipos({ e, alError }: { e: Estado; alError: (t: string) => voi
       </div>
       <p style={{ marginTop: 12 }}>Total {anual ? 'por año' : `cada ${e.precio.meses} meses`}: <span className="total-grande">{pesos(t.total)}</span>
         {t.descuento > 0 && <span className="sub chico"> ({pesos(t.subtotal)} − {t.descuentoPct} %)</span>}</p>
+      {cantidad > 1 && <p className="sub chico">Son {cantidad} suscripciones de {pesos(t.porEquipo)} {anual ? 'por año' : `cada ${e.precio.meses} meses`}{t.descuentoPct ? `, con el ${t.descuentoPct} % por cantidad` : ''}. Mercado Pago te pide autorizar cada una: ahora pagás la primera y después las demás, desde esta página (si cortás a la mitad, seguís cuando quieras).</p>}
       <details>
         <summary className="sub chico">¿Pagás con otra cuenta de Mercado Pago?</summary>
         <label htmlFor="mp-mail">Email de esa cuenta de Mercado Pago</label>
         <input id="mp-mail" type="email" value={otroMail} onChange={x => setOtroMail(x.target.value)} placeholder={e.cliente.mail} />
       </details>
       <label className="check"><input type="checkbox" checked={acepto} onChange={x => setAcepto(x.target.checked)} /> <span>Acepto los <a href="/legales/terminos" target="_blank" rel="noopener">términos</a> (comodato, renovación automática, aviso antes del corte, arrepentimiento en {e.precio.diasArrepentimiento} días) y la <a href="/legales/privacidad" target="_blank" rel="noopener">privacidad</a>.</span></label>
-      <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={!acepto || ocupado || !e.pagoDisponible} onClick={() => void pagar()}>{ocupado ? 'Yendo a Mercado Pago…' : 'Pagar con Mercado Pago'}</button>
+      <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={!acepto || ocupado || !e.pagoDisponible} onClick={() => void pagar()}>{ocupado ? 'Yendo a Mercado Pago…' : cantidad > 1 ? 'Pagar el primer equipo con Mercado Pago' : 'Pagar con Mercado Pago'}</button>
     </section>
+  )
+}
+
+/** Volviendo de Mercado Pago: si se vio el pago de ese equipo y, si quedan, el botón para pagar el que sigue. */
+function AvisoVuelta({ p, equipo, siguiente, alError }: { p: Pedido; equipo: EquipoPedido | null; siguiente: EquipoPedido | null; alError: (t: string) => void }) {
+  const [ocupado, setOcupado] = useState(false)
+  const pago = equipo ? !!equipo.pagadoEn || equipo.estado === 'activa' : p.pagados > 0
+  const cual = equipo && p.cantidad > 1 ? ` del equipo ${equipo.numero} de ${p.cantidad}` : ''
+  return (
+    <div className={`aviso ${pago ? 'aviso-ok' : 'aviso-info'}`} role="status">
+      {pago ? <>¡Listo! La suscripción{cual} está activa.</> : <>Todavía no vemos el pago{cual}. Si lo terminaste, puede tardar unos minutos: te avisamos por email.</>}
+      {siguiente ? (
+        <>{' '}Te {p.porPagar === 1 ? 'falta pagar 1 equipo' : `faltan pagar ${p.porPagar} equipos`} de este pedido.{' '}
+          <button type="button" className="boton boton-principal" disabled={ocupado} onClick={() => { setOcupado(true); void irAPagar(siguiente.id).catch(x => { alError(x instanceof Error ? x.message : 'No se pudo iniciar el pago'); setOcupado(false) }) }}>
+            {ocupado ? 'Yendo a Mercado Pago…' : `Pagar el equipo ${siguiente.numero} de ${p.cantidad}`}</button></>
+      ) : pago && !p.sinEnvio && !p.envio ? ' Ahora cargá los datos de envío para que te lo mandemos.' : null}
+    </div>
   )
 }
 
 function PedidoCliente({ p, e, alCambiar, alError }: { p: Pedido; e: Estado; alCambiar: (t: string) => Promise<void>; alError: (t: string) => void }) {
   const [editando, setEditando] = useState(false)
   const [ocupado, setOcupado] = useState(false)
-  const estado = ESTADO_PEDIDO[p.estado] ?? [p.estado, 'e-sin_uso']
-  const pagado = !!p.pagadoEn
-  async function baja(tipo: 'arrepentimiento' | 'baja') {
+  const pagado = p.pagados > 0
+  const anual = p.meses === 12
+  async function baja(x: EquipoPedido, tipo: 'arrepentimiento' | 'baja') {
+    const cual = p.cantidad > 1 ? `del equipo ${x.numero} de ${p.cantidad}` : 'de este equipo'
     const texto = tipo === 'arrepentimiento'
-      ? '¿Te arrepentís de esta suscripción? La cancelamos y te devolvemos todo lo pagado. Si el equipo ya salió, coordinamos su devolución sin cargo.'
-      : '¿Dar de baja esta suscripción? No se cobra más; el servicio sigue hasta el fin del año pago y después el equipo se devuelve (comodato).'
+      ? `¿Te arrepentís de la suscripción ${cual}? La cancelamos y te devolvemos lo pagado. Si el equipo ya salió, coordinamos su devolución sin cargo. Tus otros equipos siguen igual.`
+      : x.estado === 'pendiente_pago'
+        ? `¿Sacar ${p.cantidad > 1 ? `el equipo ${x.numero} de ${p.cantidad}` : 'este equipo'} del pedido? No se cobra nada.`
+        : `¿Dar de baja la suscripción ${cual}? No se cobra más; el servicio sigue hasta el fin del año pago y después el equipo se devuelve (comodato). Tus otros equipos siguen igual.`
     if (!window.confirm(texto)) return
     setOcupado(true)
     try {
-      const r = await pedirCliente<{ estado: string }>('/baja', { metodo: 'POST', cuerpo: { tipo, pedidoId: p.id } })
+      const r = await pedirCliente<{ estado: string }>('/baja', { metodo: 'POST', cuerpo: { tipo, suscripcionId: x.id } })
       await alCambiar(r.estado === 'procesada' ? 'Hecho. Te mandamos un email con todo lo que se hizo.' : 'Lo recibimos: se completa solo en unos minutos y te llega un email.')
-    } catch (x) { alError(x instanceof Error ? x.message : 'No se pudo') } finally { setOcupado(false) }
+    } catch (y) { alError(y instanceof Error ? y.message : 'No se pudo') } finally { setOcupado(false) }
+  }
+  async function pagar(x: EquipoPedido) {
+    setOcupado(true)
+    try { await irAPagar(x.id) } catch (y) { alError(y instanceof Error ? y.message : 'No se pudo iniciar el pago'); setOcupado(false) }
   }
   return (
     <section className="tarjeta">
       <div className="fila" style={{ justifyContent: 'space-between' }}>
-        <strong>{p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`}{p.sinEnvio ? ' que ya tenías' : ''} · {pesos(p.total)} por año</strong>
-        <span className={`etiqueta ${estado[1]}`}>{estado[0]}</span>
+        <strong>{p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`}{p.sinEnvio ? ' que ya tenías' : ''}{p.descuentoPct ? ` · ${p.descuentoPct} % por cantidad` : ''}</strong>
+        {p.cantidad > 1 && <span className={`etiqueta ${p.porPagar ? 'e-falta' : 'e-ok'}`}>Pagaste {p.pagados} de {p.cantidad}</span>}
       </div>
-      <p className="sub chico">Pedido el {fechaHora(p.creadoEn)}{p.pagadoEn ? ` · pagado el ${fechaHora(p.pagadoEn)}` : ''}{p.proximoCobro && p.estado === 'activa' ? ` · se renueva el ${fechaCalendario(p.proximoCobro)}` : ''}</p>
+      <p className="sub chico">Pedido el {fechaHora(p.creadoEn)}. Cada equipo tiene su propia suscripción: se paga, se renueva y se da de baja por separado.</p>
+      <ul className="lista-simple">{p.equipos.map(x => {
+        const estado = ESTADO_EQUIPO[x.estado] ?? [x.estado, 'e-sin_uso']
+        const nombre = x.nombre ? `${x.nombre}${x.serie ? ` (${x.serie})` : ''}` : x.serie
+        return (
+          <li key={x.id} className="pedido">
+            <div className="fila" style={{ justifyContent: 'space-between' }}>
+              <span><strong>Equipo {x.numero} de {p.cantidad}</strong>{nombre ? ` · ${nombre}` : ''} · {pesos(x.monto)} {anual ? 'por año' : `cada ${p.meses} meses`}</span>
+              <span className={`etiqueta ${estado[1]}`}>{estado[0]}</span>
+            </div>
+            <p className="sub chico" style={{ margin: '4px 0' }}>
+              {x.pagadoEn ? `Pagado el ${fechaHora(x.pagadoEn)}` : 'Todavía sin pagar'}
+              {x.proximoCobro && x.estado === 'activa' ? ` · se renueva el ${fechaCalendario(x.proximoCobro)}` : ''}
+              {x.graciaHasta && x.estado === 'pago_rechazado' ? ` · si no se cobra, se corta el ${fechaCalendario(x.graciaHasta)}` : ''}
+              {x.licencia ? ` · licencia ${x.licencia.codigo}` : ''}
+            </p>
+            <div className="fila">
+              {x.puedePagar && <button type="button" className="boton boton-principal" disabled={ocupado || !e.pagoDisponible} onClick={() => void pagar(x)}>Pagar con Mercado Pago</button>}
+              {x.arrepentimiento?.abierto && <button type="button" className="boton" disabled={ocupado} onClick={() => void baja(x, 'arrepentimiento')}>Me arrepiento{x.arrepentimiento.hasta ? ` (hasta el ${fechaCalendario(x.arrepentimiento.hasta)})` : ''}</button>}
+              {x.puedeBaja && <button type="button" className="boton boton-peligro" disabled={ocupado} onClick={() => void baja(x, 'baja')}>{x.estado === 'pendiente_pago' ? 'No lo voy a pagar' : 'Dar de baja'}</button>}
+            </div>
+          </li>
+        )
+      })}</ul>
       {p.despacho ? <p>Salió por <strong>{p.despacho.empresa}</strong>, seguimiento <strong>{p.despacho.seguimiento}</strong>{p.entregadoEn ? ' · entregado' : ''}.</p>
-        : pagado && p.envio ? <p className="sub">Ya tenemos los datos de envío: te avisamos por email cuando salga.</p> : null}
+        : pagado && p.envio && !p.sinEnvio ? <p className="sub">Ya tenemos los datos de envío: te avisamos por email cuando salga.</p> : null}
       {p.sinEnvio ? <p className="sub chico">Sin envío: son los equipos que ya tenías.</p> : pagado && (!p.envio || editando) && !p.despacho
         ? <FormEnvio p={p} e={e} alGuardar={async t => { setEditando(false); await alCambiar(t) }} alError={alError} />
         : p.envio && !p.despacho ? <p className="chico">Envío a: {p.envio.nombre}, {p.envio.direccion}, {p.envio.localidad}, {p.envio.provincia} ({p.envio.codigoPostal}). <button type="button" className="boton" onClick={() => setEditando(true)}>Corregir</button></p> : null}
-      {p.licencias.length > 0 && (
-        <details>
-          <summary className="sub chico">Licencias ({p.licencias.length})</summary>
-          <ul className="lista-simple">{p.licencias.map(l => <li key={l.codigo} className="chico"><span className="codigo-licencia">{l.codigo}</span>{l.serie ? ` · equipo ${l.serie}` : ''} · {l.estado === 'activa' ? 'activo' : l.estado === 'despachada' ? 'despachado' : l.estado === 'baja' ? 'de baja' : 'por despachar'}</li>)}</ul>
-        </details>
-      )}
-      <div className="fila" style={{ marginTop: 8 }}>
-        {p.arrepentimiento?.abierto && <button type="button" className="boton" disabled={ocupado} onClick={() => void baja('arrepentimiento')}>Me arrepiento{p.arrepentimiento.hasta ? ` (hasta el ${fechaCalendario(p.arrepentimiento.hasta)})` : ''}</button>}
-        {p.puedeBaja && <button type="button" className="boton boton-peligro" disabled={ocupado} onClick={() => void baja('baja')}>Dar de baja</button>}
-      </div>
     </section>
   )
 }
@@ -278,8 +334,9 @@ function SuscribirExistentes({ e, alError }: { e: Estado; alError: (t: string) =
         <label key={x.id} className="check"><input type="checkbox" checked={elegidos.includes(x.id)} onChange={c => setElegidos(c.target.checked ? [...elegidos, x.id] : elegidos.filter(y => y !== x.id))} /> {x.nombre ? `${x.nombre} (${x.id})` : x.id}</label>
       ))}
       {t && <p>Total por año: <span className="total-grande">{pesos(t.total)}</span>{t.descuento > 0 && <span className="sub chico"> ({pesos(t.subtotal)} − {t.descuentoPct} %)</span>}</p>}
+      {t && t.cantidad > 1 && <p className="sub chico">Son {t.cantidad} suscripciones de {pesos(t.porEquipo)} por año, una por equipo: ahora pagás la primera y después las demás, desde esta página.</p>}
       <label className="check"><input type="checkbox" checked={acepto} onChange={x => setAcepto(x.target.checked)} /> <span>Acepto los <a href="/legales/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/legales/privacidad" target="_blank" rel="noopener">privacidad</a>.</span></label>
-      <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={!acepto || ocupado || !elegidos.length} onClick={() => void pagar()}>{ocupado ? 'Yendo a Mercado Pago…' : 'Pagar con Mercado Pago'}</button>
+      <button type="button" className="boton boton-principal" style={{ marginTop: 10 }} disabled={!acepto || ocupado || !elegidos.length} onClick={() => void pagar()}>{ocupado ? 'Yendo a Mercado Pago…' : elegidos.length > 1 ? 'Pagar el primero con Mercado Pago' : 'Pagar con Mercado Pago'}</button>
     </section>
   )
 }

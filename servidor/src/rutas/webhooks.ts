@@ -6,7 +6,7 @@ import type { Contexto } from '../contexto'
 import { guardarRecibido, verificarWebhookResend } from '../lib/casilla'
 import { leerSecreto, SECRETOS } from '../lib/parametros'
 import { ErrorMP, firmaWebhookValida } from '../comercial/mercadopago'
-import { aplicarEventoMP } from '../comercial/pedidos'
+import { aplicarEventoMP } from '../comercial/suscripciones'
 import { avisar } from '../lib/novedades'
 
 export function rutasWebhooks(ctx: Contexto): Router {

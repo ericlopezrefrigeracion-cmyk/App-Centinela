@@ -17,8 +17,8 @@ export async function exigirMP(ctx: Contexto): Promise<ClienteMP> {
   return mp
 }
 
-/** La dirección a la que vuelve el checkout: la página de la suscripción, con el pedido. */
-export function volverA(ctx: Contexto, pedidoId: string): string {
-  return `${ctx.config.APP_URL}/suscripcion?pedido=${pedidoId}`
+/** La dirección a la que vuelve el checkout: la página de la suscripción, con el pedido y el equipo que se pagó. */
+export function volverA(ctx: Contexto, pedidoId: string, suscripcionId: string): string {
+  return `${ctx.config.APP_URL}/suscripcion?pedido=${pedidoId}&equipo=${suscripcionId}`
 }
 

@@ -1,6 +1,7 @@
 // Aviso de la suscripción arriba de las pantallas (decisiones de Eric del 08/12/2026). Todo lo decide el servidor de
 // Centinela (GET /api/cliente/acceso con el token de la sesión); la app solo lo muestra:
-//   - cuenta suspendida, equipos vencidos (con el botón para pagar) o cobros por cortar (con la fecha);
+//   - cuenta suspendida, equipos vencidos (con el botón para pagar), equipos suspendidos aparte por el superadmin o
+//     cobros por cortar (con la fecha). Cada equipo tiene su propia suscripción (desde el 15/12/2026);
 //   - la ventana de los términos nuevos (D9): hay que aceptarlos para seguir.
 // El corte de los datos lo aplica el proxy del servidor (/api/telemet): acá no se filtra nada. Si el servidor de
 // Centinela no responde, no se muestra el aviso (los datos igual pasan por el proxy, que corta si corresponde).
@@ -43,8 +44,11 @@ export function AvisoSuscripcion() {
 
   if (!r) return null;
   const nombres = (l: string[]) => l.join(', ');
+  const suspendidos = r.vencidos.filter((v) => v.motivo === 'equipo_suspendido');
+  const vencidos = r.vencidos.filter((v) => v.motivo !== 'equipo_suspendido');
   const texto = r.suspendida ? 'Tu cuenta está suspendida: escribinos para resolverlo.'
-    : r.vencidos.length ? `La suscripción de ${nombres(r.vencidos.map((v) => v.nombre ?? v.id))} está vencida: no se ven sus datos ni llegan sus avisos.`
+    : vencidos.length ? `La suscripción de ${nombres(vencidos.map((v) => v.nombre ?? v.id))} está vencida: no se ven sus datos ni llegan sus avisos.`
+    : suspendidos.length ? `Suspendimos la suscripción de ${nombres(suspendidos.map((v) => v.nombre ?? v.id))}: no se ven sus datos ni llegan sus avisos. Escribinos para resolverlo.`
       : r.porCortar.length ? `No pudimos cobrar la suscripción de ${nombres(r.porCortar.flatMap((p) => p.equipos)) || 'tus equipos'}: el ${formatFecha(r.porCortar[0]!.corteEl)} se cortan sus avisos y sus datos.`
         : r.finSinCargo ? `El ${formatFecha(`${r.finSinCargo.fecha}T12:00:00-03:00`)} termina el año sin cargo de ${nombres(r.finSinCargo.equipos)}: suscribilos para que sigan avisando (sin envío).`
           : null;
@@ -65,7 +69,7 @@ export function AvisoSuscripcion() {
       {texto && (
         <div role="status" style={{ backgroundColor: r.suspendida || r.vencidos.length ? C.rojoFondo : C.ambarFondo, color: C.text, padding: Spacing.md, display: 'flex', flexWrap: 'wrap', gap: Spacing.sm, alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: FontSizes.md, flex: '1 1 240px' }}>{texto}</span>
-          <Boton variante="primario" onPress={() => window.location.assign(URL_SUSCRIPCION)}>{r.suspendida ? 'Ver mi suscripción' : r.vencidos.length || r.porCortar.length ? 'Pagar' : 'Suscribir'}</Boton>
+          <Boton variante="primario" onPress={() => window.location.assign(URL_SUSCRIPCION)}>{r.suspendida || (!vencidos.length && suspendidos.length) ? 'Ver mi suscripción' : vencidos.length || r.porCortar.length ? 'Pagar' : 'Suscribir'}</Boton>
         </div>
       )}
       {r.terminos && (
@@ -73,7 +77,7 @@ export function AvisoSuscripcion() {
           <div style={{ backgroundColor: C.card, color: C.text, borderRadius: Radius.lg, padding: Spacing.lg, maxWidth: 480, width: '100%', display: 'flex', flexDirection: 'column', gap: Spacing.md }}>
             <span id="t-terminos" style={{ fontSize: FontSizes.lg, fontWeight: FontWeights.bold }}>Actualizamos los términos</span>
             <span style={{ fontSize: FontSizes.md, color: C.textSub }}>
-              Sumamos la suscripción anual, el equipo en comodato, la renovación automática, el aviso antes del corte, el arrepentimiento y el envío.
+              Ahora cada equipo tiene su propia suscripción anual: se paga, se renueva y se da de baja por separado, sin tocar los demás. Siguen la renovación automática con aviso, el equipo en comodato, el aviso antes del corte, el arrepentimiento y el envío.
               Leé los <a href="/legales/terminos" target="_blank" rel="noopener" style={{ color: C.primary }}>términos</a> y la <a href="/legales/privacidad" target="_blank" rel="noopener" style={{ color: C.primary }}>privacidad</a>.
             </span>
             <Boton variante="primario" cargando={aceptando} onPress={() => void aceptar()}>Acepto</Boton>

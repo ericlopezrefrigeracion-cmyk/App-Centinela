@@ -4,6 +4,55 @@ Primer commit: 2026-03-20 (app Expo / React Native para Android). Web desde 2026
 TypeScript el 2026-11-19.
 
 
+## Una suscripción anual de Mercado Pago por equipo (15/12/2026, decisión de Eric)
+
+Antes: una suscripción (preapproval) por pedido, por la cantidad de equipos del pedido. Ahora: **una por equipo**, para
+controlar el cobro de cada equipo por separado (se cobra, se pausa, se cancela y se da de baja solo). La vigencia ya era
+por equipo; cambió el cobro. Decisión y fuentes en `docs/superadmin-decisiones.md` (15/12/2026).
+
+- **Cómo compra varios equipos**: con la documentación vigente de Mercado Pago no hay forma documentada de crear N
+  suscripciones con un solo paso del cliente (cada `init_point` es de una suscripción, solo el pagador la autoriza; el
+  `card_token_id` sirve una sola vez y vence a los 7 días). Eric eligió un checkout por equipo: en `/suscripcion` elige
+  la cantidad y ve el precio por equipo y el total; "Pagar" abre el checkout del equipo 1 y, a la vuelta, "Pagar el
+  equipo 2 de 3". Cada equipo del pedido tiene su botón Pagar en la lista ("Equipo X de N", "Pagaste X de N"); si corta
+  a la mitad, lo retoma desde ahí (se reusa el mismo checkout: `init_point` guardado). "No lo voy a pagar" lo saca del
+  pedido.
+- **Esquema** (migración 015, se frena si hubiera datos: en producción no había ningún pedido, cobro ni licencia):
+  `pedidos` queda como la compra (cantidad, precio, descuento, envío y despacho); `suscripciones` (nueva) una por equipo
+  con su preapproval, `init_point`, monto, estado, suspensión propia y todo el ciclo E10; `cobros` y `licencias` son de
+  una suscripción (una licencia por suscripción); `solicitudes_baja.suscripcion_id`. Sin "Quitar al renovar" (ni
+  `quitar_al_renovar` ni `actualizarMonto`): quitar un equipo es dar de baja su suscripción.
+- **Descuento por cantidad**: se calcula al comprar con la cantidad del pedido y queda en el monto de cada suscripción,
+  también en las renovaciones (`totalPedido().porEquipo`, redondeado por equipo: la suma es el total que se muestra).
+  Abuso posible: pedir 10 para el descuento y pagar 1; los que no paga quedan abandonados a los 7 días, y la ficha
+  muestra "Pagó X de N".
+- **Servidor**: `comercial/suscripciones.ts` (checkout de cada equipo, webhook, cobro, rechazo, suspender o reactivar la
+  cuenta o un equipo, recordatorio, corte, aviso de renovación agrupado por cliente, cierre de licencias) y
+  `comercial/pedidos.ts` (la compra: iniciar, envío, despacho, equipos que ya tenía, fin del año sin cargo).
+  `external_reference` = id de la suscripción del equipo; `back_url` = `/suscripcion?pedido=…&equipo=…`; `reason`
+  "Centinela: equipo 2 de 3 (anual)".
+- **Ciclo E10**: pendientes canceladas al iniciar otro pedido, al eliminar la cuenta y por el barrido diario (ahora por
+  equipo); el barrido además deja abandonados los equipos que nunca se empezaron a pagar en `diasCancelarPendienteMP`
+  días (no tienen nada en Mercado Pago: `abandonarSinCheckout`).
+- **Superadmin** (ficha): cada pedido con la tabla de sus equipos: estado de la suscripción, pagos, próximo cobro,
+  licencia y serie, "Suspender equipo", "Reactivar equipo", "Dar de baja el equipo" y "Reintentar con Mercado Pago"
+  (rutas `/api/admin/suscripciones/:id/…`). Suspender la cuenta sigue pausando todo; un equipo suspendido aparte sigue
+  suspendido al reactivar la cuenta. Pagos con la columna Equipo. Métrica "Por despachar" en equipos. GuiaAyuda al día.
+- **Facturas**: una por cada cobro de cada equipo (sin cambios en el módulo: ya era una por cobro).
+- **Avisos**: rechazo, recordatorio y corte nombran el equipo; la renovación sale en un solo mail por cliente con cada
+  equipo, su fecha y su monto; el pago de cada equipo avisa cuántos faltan; a Eric, con el primer pago del pedido y con
+  cada pago que llega después de despachar.
+- **Vigencia**: motivo nuevo `equipo_suspendido` (no vigente mientras dure; los demás equipos siguen). La app y
+  `/suscripcion` lo muestran aparte de los vencidos.
+- **Legales**: términos versión 2026-12-15 (una suscripción por equipo, autorizar cada una, descuento fijado, baja por
+  equipo, suspensión de un equipo). La migración 015 sube la versión guardada: todos vuelven a aceptar (D9). Texto de
+  la ventana en `src/componentes/AvisoSuscripcion.tsx`.
+- **Tests**: `servidor/test/comercialFlujo.test.ts` (2 equipos con 10 %, retomar, una factura por cobro, rechazo y corte
+  de un equipo solo, suspender la cuenta y un equipo, baja de un equipo, equipos sin checkout), `comercial.test.ts`
+  (precio por equipo, estado del cliente, email de la baja, vigencia del equipo suspendido) y `proxyTelemet.test.ts`.
+- **Pendiente de Eric**: la prueba real de punta a punta ahora es con 2 equipos (dos checkouts) y verificar en Mercado
+  Pago que se vean dos suscripciones de un año, cada una con su próximo cobro.
+
 ## Canal de novedades y formularios que no se pisan (12/12/2026, pedido de Eric, ESTANDARES D12 y D13)
 
 El superadmin deja de preguntar cada minuto: **la API avisa qué cambió** y cada pantalla vuelve a pedir lo suyo. (El 66 % de los pedidos de la API eran el superadmin sondeando; el hook además no pausaba con la pestaña oculta.)
@@ -269,6 +318,7 @@ Decisiones de Eric en `docs/superadmin-decisiones.md` (08/12, con dos aclaracion
   suscripción anual de Mercado Pago (`frequency: 12, frequency_type: months`; la referencia de `/preapproval` acepta
   days/months sin tope y el prorrateo es solo mensual). Agregar equipos es un pedido nuevo; quitar uno de un pedido de
   varios rige desde la renovación (monto nuevo con `PUT /preapproval`, botón "Quitar al renovar" en la ficha).
+  **Reemplazado el 15/12/2026: una suscripción por equipo, sin "Quitar al renovar" (ver arriba).**
 - **Ciclo de vida E10** (`comercial/pendientesMP.ts`, `suspensionMP.ts`, `bajas.ts`): pendientes canceladas al
   iniciar otro pedido, al eliminar el cliente y por barrido diario (consola: `node dist/cancelarPendientesMP.js`);
   suspender pausa, reactivar reanuda, baja cancela; webhook `/api/webhooks/mercadopago` firmado e idempotente que

@@ -21,24 +21,25 @@ describe('precio de la suscripción anual', () => {
     expect(uno.precioPeriodo).toBe(252000)
     expect(uno.total).toBe(252000)
     // 3 equipos: 3 × 252.000 = 756.000
-    expect(totalPedido(3, COMERCIAL_INICIAL)).toEqual({ cantidad: 3, precioPeriodo: 252000, subtotal: 756000, descuentoPct: 0, descuento: 0, total: 756000 })
+    expect(totalPedido(3, COMERCIAL_INICIAL)).toEqual({ cantidad: 3, precioPeriodo: 252000, subtotal: 756000, descuentoPct: 0, descuento: 0, porEquipo: 252000, total: 756000 })
   })
 
   it('descuento por cantidad: el escalón más alto alcanzado', () => {
     const c = { precioMensual: 21000, meses: 12, descuentos: [{ desde: 10, porcentaje: 15 }, { desde: 5, porcentaje: 10 }] }
     // 4 equipos: sin descuento, 4 × 252.000 = 1.008.000
     expect(totalPedido(4, c).total).toBe(1008000)
-    // 5 equipos: 1.260.000 − 10 % (126.000) = 1.134.000
-    expect(totalPedido(5, c)).toMatchObject({ subtotal: 1260000, descuentoPct: 10, descuento: 126000, total: 1134000 })
-    // 12 equipos: 3.024.000 − 15 % (453.600) = 2.570.400
-    expect(totalPedido(12, c)).toMatchObject({ subtotal: 3024000, descuentoPct: 15, descuento: 453600, total: 2570400 })
+    // 5 equipos: cada uno 252.000 − 10 % (25.200) = 226.800; 5 × 226.800 = 1.134.000 (descuento 126.000)
+    expect(totalPedido(5, c)).toMatchObject({ subtotal: 1260000, descuentoPct: 10, descuento: 126000, porEquipo: 226800, total: 1134000 })
+    // 12 equipos: cada uno 252.000 − 15 % (37.800) = 214.200; 12 × 214.200 = 2.570.400 (descuento 453.600)
+    expect(totalPedido(12, c)).toMatchObject({ subtotal: 3024000, descuentoPct: 15, descuento: 453600, porEquipo: 214200, total: 2570400 })
     expect(descuentoPara(9, c.descuentos)).toBe(10)
   })
 
-  it('redondea al centavo: $1.000,55 por mes × 12 = $12.006,60; 3 equipos con 7 % = $33.498,41', () => {
+  it('redondea al centavo por equipo: $1.000,55 por mes × 12 = $12.006,60; 3 equipos con 7 % = 3 × $11.166,14', () => {
     const c = { precioMensual: 1000.55, meses: 12, descuentos: [{ desde: 3, porcentaje: 7 }] }
-    // 36.019,80 × 0,07 = 2.521,386 → 2.521,39; 36.019,80 − 2.521,39 = 33.498,41
-    expect(totalPedido(3, c)).toMatchObject({ precioPeriodo: 12006.6, subtotal: 36019.8, descuento: 2521.39, total: 33498.41 })
+    // Por equipo: 12.006,60 × 0,07 = 840,462 → 840,46; 12.006,60 − 840,46 = 11.166,14.
+    // Total: 3 × 11.166,14 = 33.498,42; descuento: 36.019,80 − 33.498,42 = 2.521,38.
+    expect(totalPedido(3, c)).toMatchObject({ precioPeriodo: 12006.6, subtotal: 36019.8, porEquipo: 11166.14, descuento: 2521.38, total: 33498.42 })
   })
 
   it('rechaza cantidades que no son enteros positivos', () => {
@@ -121,36 +122,40 @@ describe('licencias: el código no se puede adivinar', () => {
 describe('suscripciones pendientes de Mercado Pago (E10, 6)', () => {
   const appUrl = 'https://clientes.telemet.com.ar'
   const ahora = new Date('2026-12-20T12:00:00Z')
-  const base = { id: 'pre-1', status: 'pending', externalReference: '3f2b8a52-6c1e-4b8e-9d0a-1c2d3e4f5a6b', backUrl: `${appUrl}/suscripcion?pedido=x`, motivo: null, monto: 252000 }
-  const pedido = { existe: true, preapprovalId: 'pre-1' }
+  const base = { id: 'pre-1', status: 'pending', externalReference: '3f2b8a52-6c1e-4b8e-9d0a-1c2d3e4f5a6b', backUrl: `${appUrl}/suscripcion?pedido=x&equipo=y`, motivo: null, monto: 252000 }
+  const equipo = { existe: true, preapprovalId: 'pre-1' }
   it('una autorizada o pausada nunca entra (como la de $39.000 de Eric)', () => {
-    expect(motivoParaCancelar({ ...base, status: 'authorized', creada: '2026-11-01T00:00:00Z', monto: 39000 }, { appUrl, ahora, dias: 7, pedido: null })).toBeNull()
-    expect(motivoParaCancelar({ ...base, status: 'paused', creada: '2026-11-01T00:00:00Z' }, { appUrl, ahora, dias: 7, pedido: null })).toBeNull()
+    expect(motivoParaCancelar({ ...base, status: 'authorized', creada: '2026-11-01T00:00:00Z', monto: 39000 }, { appUrl, ahora, dias: 7, equipo: null })).toBeNull()
+    expect(motivoParaCancelar({ ...base, status: 'paused', creada: '2026-11-01T00:00:00Z' }, { appUrl, ahora, dias: 7, equipo: null })).toBeNull()
   })
-  it('de otra app (otra dirección o una referencia que no es un pedido): no se toca', () => {
+  it('de otra app (otra dirección o una referencia que no es un equipo): no se toca', () => {
     expect(esDeLaApp({ externalReference: base.externalReference, backUrl: 'https://otra.app/x' }, appUrl)).toBe(false)
     expect(esDeLaApp({ externalReference: '1234', backUrl: base.backUrl }, appUrl)).toBe(false)
   })
   it('huérfana, reemplazada o vencida; nunca una de menos de una hora', () => {
-    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T11:30:00Z' }, { appUrl, ahora, dias: 7, pedido: null })).toBeNull()
-    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido: null })).toBe('sin_cuenta')
-    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido: { existe: true, preapprovalId: 'pre-2' } })).toBe('reemplazada')
-    expect(motivoParaCancelar({ ...base, creada: '2026-12-19T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido })).toBeNull()
-    expect(motivoParaCancelar({ ...base, creada: '2026-12-12T10:00:00Z' }, { appUrl, ahora, dias: 7, pedido })).toBe('vencida')
-    expect(motivoParaCancelar({ ...base, creada: '2026-12-12T10:00:00Z' }, { appUrl, ahora, dias: 0, pedido })).toBeNull()
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T11:30:00Z' }, { appUrl, ahora, dias: 7, equipo: null })).toBeNull()
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T10:00:00Z' }, { appUrl, ahora, dias: 7, equipo: null })).toBe('sin_cuenta')
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-20T10:00:00Z' }, { appUrl, ahora, dias: 7, equipo: { existe: true, preapprovalId: 'pre-2' } })).toBe('reemplazada')
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-19T10:00:00Z' }, { appUrl, ahora, dias: 7, equipo })).toBeNull()
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-12T10:00:00Z' }, { appUrl, ahora, dias: 7, equipo })).toBe('vencida')
+    expect(motivoParaCancelar({ ...base, creada: '2026-12-12T10:00:00Z' }, { appUrl, ahora, dias: 0, equipo })).toBeNull()
   })
 })
 
 describe('estado del cliente en una palabra', () => {
-  const d = { eliminado: false, suspendido: false, acceso: 'activo' as const, gratisHasta: null, hoy: '2026-12-10', estadosPedidos: [] as string[] }
+  const d = { eliminado: false, suspendido: false, acceso: 'activo' as const, gratisHasta: null, hoy: '2026-12-10', estadosSuscripciones: [] as string[] }
   it('de lo más urgente a lo más tranquilo', () => {
-    expect(estadoCliente({ ...d, suspendido: true, estadosPedidos: ['activa'] })).toBe('suspendido')
-    expect(estadoCliente({ ...d, acceso: 'cortado', estadosPedidos: ['cortada', 'activa'] })).toBe('cortado')
-    expect(estadoCliente({ ...d, estadosPedidos: ['activa', 'pago_rechazado'] })).toBe('pago_rechazado')
-    expect(estadoCliente({ ...d, estadosPedidos: ['activa', 'cancelada'] })).toBe('al_dia')
+    expect(estadoCliente({ ...d, suspendido: true, estadosSuscripciones: ['activa'] })).toBe('suspendido')
+    expect(estadoCliente({ ...d, acceso: 'cortado', estadosSuscripciones: ['cortada', 'activa'] })).toBe('cortado')
+    expect(estadoCliente({ ...d, estadosSuscripciones: ['activa', 'pago_rechazado'] })).toBe('pago_rechazado')
+    expect(estadoCliente({ ...d, estadosSuscripciones: ['activa', 'cancelada'] })).toBe('al_dia')
     expect(estadoCliente({ ...d, gratisHasta: '2027-12-08' })).toBe('sin_cargo')
     expect(estadoCliente({ ...d, gratisHasta: '2026-12-10' })).toBe('sin_pedidos')
-    expect(estadoCliente({ ...d, estadosPedidos: ['cancelada'] })).toBe('baja')
+    expect(estadoCliente({ ...d, estadosSuscripciones: ['cancelada'] })).toBe('baja')
+    // Un equipo suspendido aparte (la cuenta no): sigue al día; uno pago y otro sin pagar, al día.
+    expect(estadoCliente({ ...d, estadosSuscripciones: ['suspendida', 'cancelada'] })).toBe('al_dia')
+    expect(estadoCliente({ ...d, estadosSuscripciones: ['activa', 'pendiente_pago', 'abandonada'] })).toBe('al_dia')
+    expect(estadoCliente({ ...d, estadosSuscripciones: ['pendiente_pago', 'abandonada'] })).toBe('pago_en_curso')
   })
 })
 
@@ -175,15 +180,28 @@ describe('factura: tipo e importes', () => {
 
 describe('email de la baja', () => {
   it('arrepentimiento con el equipo ya despachado: devolución y retiro sin cargo', () => {
-    const t = textoEmailBaja({ pedidos: [{ pedidoId: 'x', cantidad: 2, accion: 'arrepentimiento', devuelto: 504000, hasta: null, despachado: true }] }, 'arrepentimiento')
-    expect(t).toContain('$ 504.000')
+    const t = textoEmailBaja({ equipos: [{ suscripcionId: 'x', equipo: 'Cámara (CNT-001)', accion: 'arrepentimiento', devuelto: 252000, hasta: null, despachado: true }] }, 'arrepentimiento')
+    expect(t).toContain('Cámara (CNT-001)')
+    expect(t).toContain('$ 252.000')
     expect(t).toContain('devolución sin cargo')
+    // Un solo equipo: se aclara que los demás siguen igual (cada uno tiene su suscripción).
+    expect(t).toContain('otros equipos')
   })
   it('baja: sin reintegro, sigue hasta el fin del año pago y el equipo se devuelve (comodato)', () => {
-    const t = textoEmailBaja({ pedidos: [{ pedidoId: 'x', cantidad: 1, accion: 'baja', devuelto: 0, hasta: '2027-12-09', despachado: true }] }, 'baja')
+    const t = textoEmailBaja({ equipos: [{ suscripcionId: 'x', equipo: 'CNT-002', accion: 'baja', devuelto: 0, hasta: '2027-12-09', despachado: true }] }, 'baja')
     expect(t).toContain('09/12/2027')
     expect(t).toContain('comodato')
     expect(t).not.toContain('devolvimos')
+  })
+  it('dos equipos: un renglón por equipo; un resultado viejo (sin equipos) no rompe', () => {
+    const t = textoEmailBaja({ equipos: [
+      { suscripcionId: 'a', equipo: 'CNT-001', accion: 'baja', devuelto: 0, hasta: '2027-12-09', despachado: false },
+      { suscripcionId: 'b', equipo: 'CNT-002', accion: 'baja', devuelto: 0, hasta: '2028-01-04', despachado: false },
+    ] }, 'baja')
+    expect(t).toContain('Suscripción de CNT-001')
+    expect(t).toContain('Suscripción de CNT-002')
+    expect(t).not.toContain('otros equipos')
+    expect(textoEmailBaja({} as never, 'baja')).toMatch(/No encontramos/)
   })
 })
 
@@ -208,7 +226,7 @@ describe('vigencia por equipo (el corte es por equipo)', () => {
   const ahora = Date.parse('2027-03-15T12:00:00-03:00')
   const base = { gratisHasta: null, rol: 'dueño', suspendida: false, ocultosCuenta: [], ahoraMs: ahora }
   // Pagó del 10/12/2026 al 09/12/2027: se ve desde el 10/12/2026 a las 00:00 de Buenos Aires.
-  const pagado = { pedidoId: 'p', pedidoEstado: 'activa', cobros: [{ desde: '2026-12-10', hasta: '2027-12-09' }] }
+  const pagado = { suscripcionId: 's', suscripcionEstado: 'activa', cobros: [{ desde: '2026-12-10', hasta: '2027-12-09' }] }
   it('pagado: vigente, se ve desde que empezó el período y sigue abierto hasta el próximo cobro', () => {
     const v = vigenciaDeEquipo({ ...base, licencia: pagado })
     expect(v).toMatchObject({ vigente: true, motivo: 'pagado' })
@@ -217,17 +235,24 @@ describe('vigencia por equipo (el corte es por equipo)', () => {
     expect(fechaVisible('2026-12-10 00:00:00', v.periodos)).toBe(true)
   })
   it('cortado por falta de pago: no vigente; al volver a pagar se ven solo los períodos pagos', () => {
-    const cortado = vigenciaDeEquipo({ ...base, licencia: { pedidoId: 'p', pedidoEstado: 'cortada', cobros: [{ desde: '2026-01-10', hasta: '2027-01-09' }] } })
+    const cortado = vigenciaDeEquipo({ ...base, licencia: { suscripcionId: 's', suscripcionEstado: 'cortada', cobros: [{ desde: '2026-01-10', hasta: '2027-01-09' }] } })
     expect(cortado).toMatchObject({ vigente: false, motivo: 'vencido' })
     // Pagó otra vez el 01/03/2027: lo del 10/01 al 28/02 queda oculto.
-    const vuelta = vigenciaDeEquipo({ ...base, licencia: { pedidoId: 'p', pedidoEstado: 'activa', cobros: [{ desde: '2026-01-10', hasta: '2027-01-09' }, { desde: '2027-03-01', hasta: '2028-02-29' }] } })
+    const vuelta = vigenciaDeEquipo({ ...base, licencia: { suscripcionId: 's', suscripcionEstado: 'activa', cobros: [{ desde: '2026-01-10', hasta: '2027-01-09' }, { desde: '2027-03-01', hasta: '2028-02-29' }] } })
     expect(vuelta.vigente).toBe(true)
     expect(fechaVisible('2027-01-08T10:00:00-03:00', vuelta.periodos)).toBe(true)
     expect(fechaVisible('2027-02-15T10:00:00-03:00', vuelta.periodos)).toBe(false)
     expect(fechaVisible('2027-03-01T10:00:00-03:00', vuelta.periodos)).toBe(true)
   })
   it('en gracia (cobro rechazado, todavía sin corte): sigue vigente', () => {
-    expect(vigenciaDeEquipo({ ...base, licencia: { ...pagado, pedidoEstado: 'pago_rechazado', cobros: [{ desde: '2026-03-01', hasta: '2027-02-28' }] } })).toMatchObject({ vigente: true, motivo: 'gracia' })
+    expect(vigenciaDeEquipo({ ...base, licencia: { ...pagado, suscripcionEstado: 'pago_rechazado', cobros: [{ desde: '2026-03-01', hasta: '2027-02-28' }] } })).toMatchObject({ vigente: true, motivo: 'gracia' })
+  })
+  it('equipo suspendido aparte por el superadmin: no vigente, los períodos pagos no cambian', () => {
+    const v = vigenciaDeEquipo({ ...base, licencia: { ...pagado, suscripcionEstado: 'suspendida', suspendida: true } })
+    expect(v).toMatchObject({ vigente: false, motivo: 'equipo_suspendido', suscripcionId: 's' })
+    expect(v.periodos).toEqual([{ desde: Date.parse('2026-12-10T00:00:00-03:00'), hasta: Infinity }])
+    // Suspendido con la cuenta (no aparte): manda la cuenta.
+    expect(vigenciaDeEquipo({ ...base, licencia: { ...pagado, suscripcionEstado: 'suspendida' }, suspendida: true }).motivo).toBe('suspendida')
   })
   it('sin licencia: con el año sin cargo, todo lo de antes del fin; compartido por otro, se ve; si no, nada', () => {
     const sinCargo = vigenciaDeEquipo({ ...base, licencia: null, gratisHasta: '2027-12-08' })

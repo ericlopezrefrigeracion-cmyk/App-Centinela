@@ -31,7 +31,10 @@ export function intervalosCortados(cambios: { estado: 'activo' | 'suspendido'; e
 
 export interface ResumenAcceso {
   suspendida: boolean
-  /** Los equipos de la cuenta que no están vigentes (no se ven sus datos ni salen sus avisos). */
+  /**
+   * Los equipos de la cuenta que no están vigentes (no se ven sus datos ni salen sus avisos): vencidos, de baja o
+   * suspendidos aparte por el superadmin (motivo 'equipo_suspendido').
+   */
   vencidos: { id: string; nombre: string | null; motivo: MotivoVigencia }[]
   /** Cobros rechazados en gracia: la fecha del corte y los equipos que se cortarían. */
   porCortar: { corteEl: string; equipos: string[] }[]
@@ -41,8 +44,8 @@ export interface ResumenAcceso {
 
 export async function resumenAcceso(ctx: Contexto, c: FilaCliente): Promise<ResumenAcceso> {
   const [licencias, gracias] = await Promise.all([
-    filas<{ serie: string; pedido_id: string }>(ctx.db, "SELECT serie, pedido_id FROM licencias WHERE cliente_id = $1 AND estado <> 'baja' AND serie IS NOT NULL ORDER BY serie", [c.id]),
-    filas<{ id: string; gracia_hasta: Date }>(ctx.db, "SELECT id, gracia_hasta FROM pedidos WHERE cliente_id = $1 AND estado = 'pago_rechazado' AND gracia_hasta IS NOT NULL", [c.id]),
+    filas<{ serie: string; suscripcion_id: string }>(ctx.db, "SELECT serie, suscripcion_id FROM licencias WHERE cliente_id = $1 AND estado <> 'baja' AND serie IS NOT NULL ORDER BY serie", [c.id]),
+    filas<{ id: string; gracia_hasta: Date }>(ctx.db, "SELECT id, gracia_hasta FROM suscripciones WHERE cliente_id = $1 AND estado = 'pago_rechazado' AND gracia_hasta IS NOT NULL ORDER BY gracia_hasta", [c.id]),
   ])
   // Los equipos que vio la última vez en Telemet, más los que compró y todavía no aparecen ahí.
   const equipos = [...c.equipos_telemet.map(e => ({ id: e.id, nombre: e.nombre, rol: e.rol ?? null, codigo: e.codigo ?? null }))]
@@ -56,7 +59,7 @@ export async function resumenAcceso(ctx: Contexto, c: FilaCliente): Promise<Resu
       return vi && !vi.vigente && vi.motivo !== 'suspendida' ? [{ id: e.id, nombre: e.nombre, motivo: vi.motivo }] : []
     }),
     finSinCargo: await finSinCargo(ctx, c),
-    porCortar: gracias.map(g => ({ corteEl: isoDeInstante(g.gracia_hasta), equipos: licencias.filter(l => l.pedido_id === g.id).map(l => nombre(l.serie)) })),
+    porCortar: gracias.map(g => ({ corteEl: isoDeInstante(g.gracia_hasta), equipos: licencias.filter(l => l.suscripcion_id === g.id).map(l => nombre(l.serie)) })),
   }
 }
 

@@ -42,8 +42,9 @@ export function rutasAdmin(ctx: Contexto): Router {
     const f = await una<{ registros: string; casilla: string; clientes: string; bajas: string }>(db, `SELECT
       (SELECT count(*) FROM registros WHERE NOT prueba AND atendido_en IS NULL) AS registros,
       (SELECT count(*) FROM mensajes_casilla WHERE direccion = 'entrante' AND leido_en IS NULL AND archivado_en IS NULL) AS casilla,
-      (SELECT count(DISTINCT p.cliente_id) FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE c.eliminado_en IS NULL AND NOT c.prueba
-         AND ((p.pagado_en IS NOT NULL AND NOT p.sin_envio AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) OR p.mp_pendiente IS NOT NULL OR p.estado = 'pago_rechazado')) AS clientes,
+      (SELECT count(DISTINCT s.cliente_id) FROM suscripciones s JOIN clientes c ON c.id = s.cliente_id WHERE c.eliminado_en IS NULL AND NOT c.prueba
+         AND (s.mp_pendiente IS NOT NULL OR s.estado = 'pago_rechazado' OR (s.estado NOT IN ('cancelada', 'abandonada')
+           AND EXISTS (SELECT 1 FROM licencias l WHERE l.suscripcion_id = s.id AND l.estado = 'por_despachar')))) AS clientes,
       (SELECT count(*) FROM solicitudes_baja WHERE estado = 'error') AS bajas`)
     // Clientes: los que necesitan algo de Eric (despachar, Mercado Pago pendiente, cobro rechazado). Bajas: con error.
     res.json({ registrosSinAtender: Number(f?.registros ?? 0), casillaSinLeer: Number(f?.casilla ?? 0), clientesAtender: Number(f?.clientes ?? 0), bajasConError: Number(f?.bajas ?? 0) })

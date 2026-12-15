@@ -22,9 +22,9 @@ export function ConfigComercial({ inicial, legales, guardar }: { inicial: Comerc
       <section className="tarjeta">
         <h2>Precio y cobro</h2>
         <GuiaAyuda titulo="Precio y cobro" acciones={[
-          { boton: 'Agregar un descuento / quitar', hace: 'Suma o saca un descuento por cantidad de equipos (desde cuántos y qué porcentaje).' },
+          { boton: 'Agregar un descuento / quitar', hace: 'Suma o saca un descuento por cantidad de equipos comprados juntos (desde cuántos y qué porcentaje). Se calcula al comprar y queda fijado en la suscripción de cada equipo, también en sus renovaciones.' },
           { boton: 'Guardar', hace: 'El precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo. Queda en la Bitácora.' },
-        ]}><p>Cuánto se cobra por equipo y cada cuánto, y los descuentos por cantidad.</p></GuiaAyuda>
+        ]}><p>Cuánto se cobra por equipo y cada cuánto, y los descuentos por cantidad. Cada equipo es su propia suscripción de Mercado Pago (desde el 15/12/2026) y los equipos de un pedido que no se pagan en los días de "Cancelar pagos sin terminar" quedan abandonados solos.</p></GuiaAyuda>
         <p className="sub">Hoy: {pesos(c.precioMensual)} por mes por equipo, {c.meses === 12 ? 'cobrado por año adelantado' : `cobrado cada ${c.meses} meses`}: {pesos(anual)} por equipo. Un precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo.</p>
         <div className="grilla-campos">
           <div><label htmlFor="p-precio">Precio por mes por equipo ($, IVA incluido)</label><input id="p-precio" {...num('precioMensual')} /></div>

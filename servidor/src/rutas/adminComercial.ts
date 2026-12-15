@@ -1,6 +1,7 @@
 // Superadmin comercial (decisiones de Eric del 08/12/2026, igual que Al toque y Ticketya): Clientes (lista con
-// métricas y la ficha: datos, equipos pedidos, pagos, facturas, estado, actividad), Bajas (D10) y la facturación de
-// ARCA en Integraciones. Toda mutación queda en la bitácora.
+// métricas y la ficha: datos, pedidos con la suscripción de cada equipo, pagos, facturas, estado, actividad), Bajas
+// (D10) y la facturación de ARCA en Integraciones. Desde el 15/12/2026 cada equipo es su propia suscripción: se
+// suspende, se reactiva y se da de baja por separado. Toda mutación queda en la bitácora.
 import { Router, type Request } from 'express'
 import { z } from 'zod'
 import type { Contexto } from '../contexto'
@@ -15,11 +16,12 @@ import { CONDICIONES_IVA } from '../lib/comprobanteArca'
 import type { FilaCliente } from '../comercial/clientes'
 import { clienteArcaDe, configFacturacion, facturaParaMostrar, faltantesDelEmisor, numeroFactura, procesarFactura, type FilaFactura } from '../comercial/facturas'
 import { codigoParaMostrar, serieNormalizada, type FilaLicencia } from '../comercial/licencias'
+import { avisarDespacho, despachar, despachoSchema, envioSchema, guardarEnvio, type FilaPedido } from '../comercial/pedidos'
 import {
-  avisarDespacho, despachar, despachoSchema, envioSchema, guardarEnvio, quitarAlRenovar, reactivarCliente, suspenderCliente, type FilaPedido,
-} from '../comercial/pedidos'
+  reactivarCliente, reactivarSuscripcion, suspenderCliente, suspenderSuscripcion, type FilaSuscripcion,
+} from '../comercial/suscripciones'
 import { pendienteParaPanel, sincronizarMP } from '../comercial/suspensionMP'
-import { eliminarCliente, procesarSolicitud, solicitudParaPanel, type FilaSolicitud } from '../comercial/bajas'
+import { darDeBajaEquipo, eliminarCliente, procesarSolicitud, solicitudParaPanel, type FilaSolicitud } from '../comercial/bajas'
 import { barrerPendientesMP } from '../comercial/pendientesMP'
 import { estadoCliente, metricasComerciales } from '../comercial/metricas'
 
@@ -46,6 +48,11 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     if (!p) throw new AppError(404, 'No existe ese pedido')
     return p
   }
+  const suscripcionDe = async (id: unknown) => {
+    const s = await una<FilaSuscripcion>(db, 'SELECT * FROM suscripciones WHERE id = $1', [uuid.parse(id)])
+    if (!s) throw new AppError(404, 'No existe esa suscripción')
+    return s
+  }
 
   // ─── Métricas (arriba de Clientes) ──────────────────────────────────────────────────────────────────────
   r.get('/comercial/metricas', async (_req, res) => {
@@ -60,17 +67,17 @@ export function rutasAdminComercial(ctx: Contexto): Router {
       rechazados: string; cortados: string; mp_pendientes: string; facturas_mal: string; estados: string[] | null
     }>(db, `
       SELECT c.*,
-        (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.estado NOT IN ('abandonado', 'cancelada')) AS pedidos_vivos,
+        (SELECT count(*) FROM suscripciones s WHERE s.cliente_id = c.id AND s.estado NOT IN ('abandonada', 'cancelada')) AS pedidos_vivos,
         (SELECT count(*) FROM licencias l WHERE l.cliente_id = c.id AND l.estado <> 'baja') AS equipos,
         (SELECT count(*) FROM licencias l WHERE l.cliente_id = c.id AND l.estado = 'activa') AS activas,
-        (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.pagado_en IS NOT NULL AND NOT p.sin_envio AND p.despachado_en IS NULL AND p.estado NOT IN ('cancelada', 'abandonado')) AS por_despachar,
+        (SELECT count(*) FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id WHERE l.cliente_id = c.id AND l.estado = 'por_despachar' AND s.estado NOT IN ('cancelada', 'abandonada')) AS por_despachar,
         (SELECT COALESCE(sum(monto), 0) FROM cobros co WHERE co.cliente_id = c.id AND co.devuelto_en IS NULL) AS cobrado,
-        (SELECT min(proximo_cobro) FROM pedidos p WHERE p.cliente_id = c.id AND p.estado = 'activa') AS proximo,
-        (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.estado = 'pago_rechazado') AS rechazados,
-        (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.estado = 'cortada') AS cortados,
-        (SELECT count(*) FROM pedidos p WHERE p.cliente_id = c.id AND p.mp_pendiente IS NOT NULL) AS mp_pendientes,
+        (SELECT min(proximo_cobro) FROM suscripciones s WHERE s.cliente_id = c.id AND s.estado = 'activa') AS proximo,
+        (SELECT count(*) FROM suscripciones s WHERE s.cliente_id = c.id AND s.estado = 'pago_rechazado') AS rechazados,
+        (SELECT count(*) FROM suscripciones s WHERE s.cliente_id = c.id AND s.estado = 'cortada') AS cortados,
+        (SELECT count(*) FROM suscripciones s WHERE s.cliente_id = c.id AND s.mp_pendiente IS NOT NULL) AS mp_pendientes,
         (SELECT count(*) FROM facturas f WHERE f.cliente_id = c.id AND f.estado IN ('pendiente', 'rechazada')) AS facturas_mal,
-        (SELECT array_agg(p.estado) FROM pedidos p WHERE p.cliente_id = c.id) AS estados
+        (SELECT array_agg(s.estado) FROM suscripciones s WHERE s.cliente_id = c.id) AS estados
       FROM clientes c
       WHERE ${filtro === 'eliminados' ? 'c.eliminado_en IS NOT NULL' : filtro === 'prueba' ? 'c.eliminado_en IS NULL AND c.prueba' : 'c.eliminado_en IS NULL AND NOT c.prueba'}
       ORDER BY c.creado_en DESC LIMIT 1000`)
@@ -79,7 +86,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
       const problemas = n(c.rechazados) + n(c.cortados) + n(c.mp_pendientes) + n(c.facturas_mal) + (c.suspendido_en ? 1 : 0)
       return {
         id: c.id, mail: c.mail, nombre: [c.nombre, c.apellido].filter(Boolean).join(' ') || null, telefono: c.telefono, origen: c.origen,
-        gratisHasta: c.gratis_hasta, estado: estadoCliente({ eliminado: !!c.eliminado_en, suspendido: !!c.suspendido_en, acceso: c.acceso, gratisHasta: c.gratis_hasta, hoy: hoyBsAs(), estadosPedidos: c.estados ?? [] }),
+        gratisHasta: c.gratis_hasta, estado: estadoCliente({ eliminado: !!c.eliminado_en, suspendido: !!c.suspendido_en, acceso: c.acceso, gratisHasta: c.gratis_hasta, hoy: hoyBsAs(), estadosSuscripciones: c.estados ?? [] }),
         acceso: c.acceso, equipos: n(c.equipos), activas: n(c.activas), porDespachar: n(c.por_despachar), cobrado: Number(c.cobrado),
         proximoCobro: c.proximo ? fechaBsAs(c.proximo) : null, problemas, prueba: c.prueba, ultimaVisita: iso(c.ultima_visita), creadoEn: iso(c.creado_en),
         pedidosVivos: n(c.pedidos_vivos),
@@ -92,10 +99,11 @@ export function rutasAdminComercial(ctx: Contexto): Router {
 
   r.get('/clientes/:id', async (req, res) => {
     const c = await clienteVivo(req.params.id)
-    const [pedidos, licencias, cobros, facturas, solicitudes, cambios, config] = await Promise.all([
+    const [pedidos, suscripciones, licencias, cobros, facturas, solicitudes, cambios, config] = await Promise.all([
       filas<FilaPedido>(db, 'SELECT * FROM pedidos WHERE cliente_id = $1 ORDER BY creado_en DESC', [c.id]),
+      filas<FilaSuscripcion>(db, 'SELECT * FROM suscripciones WHERE cliente_id = $1 ORDER BY numero', [c.id]),
       filas<FilaLicencia>(db, 'SELECT * FROM licencias WHERE cliente_id = $1 ORDER BY creado_en', [c.id]),
-      filas<{ id: string; pedido_id: string; mp_pago_id: string; monto: string; cantidad: number; periodo_desde: string; periodo_hasta: string; devuelto_en: Date | null; creado_en: Date }>(db,
+      filas<{ id: string; suscripcion_id: string; mp_pago_id: string; monto: string; periodo_desde: string; periodo_hasta: string; devuelto_en: Date | null; creado_en: Date }>(db,
         'SELECT * FROM cobros WHERE cliente_id = $1 ORDER BY creado_en DESC', [c.id]),
       filas<FilaFactura>(db, 'SELECT * FROM facturas WHERE cliente_id = $1 ORDER BY creado_en DESC', [c.id]),
       filas<FilaSolicitud>(db, 'SELECT * FROM solicitudes_baja WHERE cliente_id = $1 ORDER BY creado_en DESC', [c.id]),
@@ -103,7 +111,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
         'SELECT * FROM cambios_telemet WHERE cliente_id = $1 ORDER BY creado_en DESC LIMIT 20', [c.id]),
       configFacturacion(ctx),
     ])
-    const ids = [c.id, ...pedidos.map(p => p.id), ...licencias.map(l => l.id), ...facturas.map(f => f.id), ...solicitudes.map(s => s.id)]
+    const ids = [c.id, ...pedidos.map(p => p.id), ...suscripciones.map(s => s.id), ...licencias.map(l => l.id), ...facturas.map(f => f.id), ...solicitudes.map(s => s.id)]
     const actividad = await filas<{ id: string; en: Date; usuario_id: string | null; accion: string; entidad: string | null; entidad_id: string | null; detalle: unknown }>(db,
       'SELECT * FROM bitacora WHERE entidad_id = ANY($1::text[]) ORDER BY en DESC LIMIT 200', [ids])
     const cobrado = cobros.filter(x => !x.devuelto_en).reduce((s, x) => s + Number(x.monto), 0)
@@ -116,28 +124,42 @@ export function rutasAdminComercial(ctx: Contexto): Router {
         fiscal: c.fiscal, envio: c.envio, suspendido: c.suspendido_en ? { en: iso(c.suspendido_en), motivo: c.suspendido_motivo } : null,
         acceso: c.acceso, accesoMotivo: c.acceso_motivo, accesoCambiado: iso(c.acceso_cambiado_en), notas: c.notas, prueba: c.prueba,
         eliminado: iso(c.eliminado_en), creadoEn: iso(c.creado_en),
-        estado: estadoCliente({ eliminado: !!c.eliminado_en, suspendido: !!c.suspendido_en, acceso: c.acceso, gratisHasta: c.gratis_hasta, hoy: hoyBsAs(), estadosPedidos: pedidos.map(p => p.estado) }),
+        estado: estadoCliente({ eliminado: !!c.eliminado_en, suspendido: !!c.suspendido_en, acceso: c.acceso, gratisHasta: c.gratis_hasta, hoy: hoyBsAs(), estadosSuscripciones: suscripciones.map(s => s.estado) }),
       },
       metricas: {
         cobrado, cobros: cobros.filter(x => !x.devuelto_en).length,
         devuelto: cobros.filter(x => x.devuelto_en).reduce((s, x) => s + Number(x.monto), 0),
         equipos: licencias.filter(l => l.estado !== 'baja').length, activas: licencias.filter(l => l.estado === 'activa').length,
-        anual: pedidos.filter(p => ['activa', 'pago_rechazado'].includes(p.estado)).reduce((s, p) => s + Number(p.total), 0),
+        anual: suscripciones.filter(s => ['activa', 'pago_rechazado'].includes(s.estado)).reduce((t, s) => t + Number(s.monto), 0),
       },
       pedidos: pedidos.map(p => ({
         id: p.id, cantidad: p.cantidad, precioMensual: Number(p.precio_mensual), meses: p.meses, descuentoPct: Number(p.descuento_pct), total: Number(p.total),
-        estado: p.estado, estadoAntesSuspension: p.estado_antes_suspension, preapprovalId: p.preapproval_id, emailPago: p.email_pago,
-        creadoEn: iso(p.creado_en), pagadoEn: iso(p.pagado_en), proximoCobro: p.proximo_cobro ? fechaBsAs(p.proximo_cobro) : null,
-        graciaHasta: iso(p.gracia_hasta), canceladoEn: iso(p.cancelado_en), canceladoMotivo: p.cancelado_motivo,
-        mpPendiente: pendienteParaPanel(p), envio: p.envio, envioCargado: iso(p.envio_cargado_en),
+        emailPago: p.email_pago, sinEnvio: p.sin_envio, creadoEn: iso(p.creado_en), envio: p.envio, envioCargado: iso(p.envio_cargado_en),
         despacho: { empresa: p.empresa_envio, seguimiento: p.seguimiento, en: iso(p.despachado_en), avisado: iso(p.aviso_despacho_en) },
         entregadoEn: iso(p.entregado_en),
-        licencias: licencias.filter(l => l.pedido_id === p.id).map(l => ({
-          id: l.id, codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado, activadaEn: iso(l.activada_en), activadaPor: l.activada_por,
-          quitarAlRenovar: (l as FilaLicencia & { quitar_al_renovar?: boolean }).quitar_al_renovar ?? false,
-        })),
+        // Cada equipo del pedido con su suscripción de Mercado Pago, sus pagos y su licencia.
+        equipos: suscripciones.filter(s => s.pedido_id === p.id).map(s => {
+          const l = licencias.find(x => x.suscripcion_id === s.id)
+          const pagos = cobros.filter(x => x.suscripcion_id === s.id && !x.devuelto_en)
+          return {
+            id: s.id, numero: s.numero, monto: Number(s.monto), estado: s.estado, estadoAntesSuspension: s.estado_antes_suspension,
+            suspendida: s.suspendida_en ? { en: iso(s.suspendida_en), motivo: s.suspendida_motivo } : null, equipoExistente: s.equipo_existente,
+            preapprovalId: s.preapproval_id, pagadoEn: iso(s.pagado_en), proximoCobro: s.proximo_cobro ? fechaBsAs(s.proximo_cobro) : null,
+            graciaHasta: iso(s.gracia_hasta), canceladoEn: iso(s.cancelado_en), canceladoMotivo: s.cancelado_motivo, mpPendiente: pendienteParaPanel(s),
+            cobrado: pagos.reduce((t, x) => t + Number(x.monto), 0), cobros: pagos.length,
+            licencia: l ? { id: l.id, codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado, activadaEn: iso(l.activada_en), activadaPor: l.activada_por } : null,
+          }
+        }),
       })),
-      cobros: cobros.map(x => ({ id: x.id, pedidoId: x.pedido_id, pagoId: x.mp_pago_id, monto: Number(x.monto), cantidad: x.cantidad, desde: x.periodo_desde, hasta: x.periodo_hasta, devuelto: iso(x.devuelto_en), fecha: iso(x.creado_en) })),
+      cobros: cobros.map(x => {
+        const s = suscripciones.find(y => y.id === x.suscripcion_id)
+        const p = s ? pedidos.find(y => y.id === s.pedido_id) : null
+        const serie = licencias.find(l => l.suscripcion_id === x.suscripcion_id)?.serie ?? s?.equipo_existente ?? null
+        return {
+          id: x.id, suscripcionId: x.suscripcion_id, equipo: serie ?? (s && p ? `Equipo ${s.numero} de ${p.cantidad}` : null),
+          pagoId: x.mp_pago_id, monto: Number(x.monto), desde: x.periodo_desde, hasta: x.periodo_hasta, devuelto: iso(x.devuelto_en), fecha: iso(x.creado_en),
+        }
+      }),
       facturas: await Promise.all(facturas.map(f => facturaParaMostrar(ctx, f, config.datos))),
       solicitudes: solicitudes.map(solicitudParaPanel),
       telemet: cambios.map(x => ({ id: x.id, estado: x.estado, motivo: x.motivo, aplicado: iso(x.aplicado_en), error: x.error, fecha: iso(x.creado_en) })),
@@ -196,11 +218,31 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     res.json({ ok: true })
   })
 
-  // ─── Pedidos, envío y licencias ─────────────────────────────────────────────────────────────────────────
-  r.post('/pedidos/:id/reintentar-mp', async (req, res) => {
-    const p = await pedidoDe(req.params.id)
-    res.json(await sincronizarMP(ctx, p.id, { superadminId: req.usuario!.id, ip: req.ip ?? null }))
+  // ─── La suscripción de cada equipo ──────────────────────────────────────────────────────────────────────
+  r.post('/suscripciones/:id/reintentar-mp', async (req, res) => {
+    const s = await suscripcionDe(req.params.id)
+    res.json(await sincronizarMP(ctx, s.id, { superadminId: req.usuario!.id, ip: req.ip ?? null }))
   })
+
+  // Suspender un solo equipo: pausa su cobro y corta sus avisos y datos; los demás equipos siguen igual.
+  r.post('/suscripciones/:id/suspender', async (req, res) => {
+    const { motivo } = z.object({ motivo: z.string().trim().min(3, 'Escribí el motivo (le llega al cliente)').max(300) }).parse(req.body)
+    const s = await suscripcionDe(req.params.id)
+    res.json(await suspenderSuscripcion(ctx, s.id, { motivo, usuarioId: req.usuario!.id, ip: req.ip ?? null }))
+  })
+
+  r.post('/suscripciones/:id/reactivar', async (req, res) => {
+    const s = await suscripcionDe(req.params.id)
+    res.json(await reactivarSuscripcion(ctx, s.id, { usuarioId: req.usuario!.id, ip: req.ip ?? null }))
+  })
+
+  // Dar de baja un equipo: cancela su suscripción en Mercado Pago; sigue hasta el fin del año pago.
+  r.post('/suscripciones/:id/baja', async (req, res) => {
+    const s = await suscripcionDe(req.params.id)
+    res.json(await darDeBajaEquipo(ctx, s.id, { usuarioId: req.usuario!.id, ip: req.ip ?? null }))
+  })
+
+  // ─── Pedidos, envío y licencias ─────────────────────────────────────────────────────────────────────────
 
   // Eric corrige los datos de envío (o los carga por el cliente).
   r.put('/pedidos/:id/envio', async (req, res) => {
@@ -265,12 +307,6 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     await db.query("UPDATE licencias SET estado = 'despachada', activada_en = NULL, activada_por = NULL WHERE id = $1", [l.id])
     await bitacora(req, 'licencia_desactivada', 'licencia', l.id, { serie: l.serie })
     res.json({ ok: true })
-  })
-
-  // Quitar un equipo de un pedido de varios desde la renovación (o deshacerlo).
-  r.post('/licencias/:id/quitar', async (req, res) => {
-    const { quitar } = z.object({ quitar: z.boolean() }).parse(req.body)
-    res.json(await quitarAlRenovar(ctx, uuid.parse(req.params.id), quitar, { usuarioId: req.usuario!.id, ip: req.ip ?? null }))
   })
 
   r.post('/facturas/:id/reintentar', async (req, res) => {

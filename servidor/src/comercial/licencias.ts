@@ -1,6 +1,6 @@
 // Licencias: el emparejamiento del pago con el equipo físico (decisión 7 del 08/12/2026).
 //
-//   1. Cada equipo pagado genera una licencia con un código único al azar (no adivinable: nunca correlativo, la nota
+//   1. Cada equipo pagado (cada suscripción) genera una licencia con un código único al azar (no adivinable: nunca correlativo, la nota
 //      del 04/12 sobre el código impreso). 27 caracteres de un alfabeto de 30 sin letras que se confundan (sin 0/O,
 //      1/I/L, U) = 132 bits (al menos 128, como pide docs/pedido-telemet.md para el QR).
 //   2. Al despachar, Eric carga en la licencia el número de serie del equipo que sale en la caja.
@@ -44,29 +44,22 @@ export function esDeEquipo(serie: string | null | undefined, e: { id: string; co
 }
 
 export interface FilaLicencia {
-  id: string; pedido_id: string; cliente_id: string; codigo: string; serie: string | null
-  estado: 'por_despachar' | 'despachada' | 'activa' | 'baja'; activada_en: Date | null; activada_por: 'manual' | 'telemet' | null
+  id: string; suscripcion_id: string; cliente_id: string; codigo: string; serie: string | null
+  estado: 'por_despachar' | 'despachada' | 'activa' | 'baja'; activada_en: Date | null; activada_por: 'manual' | 'telemet' | 'existente' | null
   telemet_equipo_id: string | null; baja_en: Date | null; creado_en: Date
 }
 
 /**
- * Crea las licencias de un pedido pagado (una por equipo). Idempotente: si ya están, no crea más. Con equipos que el
- * cliente ya tenía (pedido sin envío), nacen activas con la serie de cada uno: no hay nada que despachar.
+ * Crea la licencia de un equipo pagado (una por suscripción, desde el 15/12/2026). Idempotente: si ya está, no crea
+ * otra (única por suscripción). Un equipo que el cliente ya tenía (sin envío) nace activo con su serie: no hay nada que
+ * despachar.
  */
-export async function crearLicencias(db: Consultor, pedido: { id: string; cliente_id: string; cantidad: number; equipos_existentes?: string[] | null }): Promise<number> {
-  const ya = Number((await una<{ n: string }>(db, 'SELECT count(*) AS n FROM licencias WHERE pedido_id = $1', [pedido.id]))?.n ?? 0)
-  let creadas = 0
-  for (let i = ya; i < pedido.cantidad; i++) {
-    const serie = pedido.equipos_existentes?.[i]
-    if (serie) {
-      await db.query("INSERT INTO licencias (pedido_id, cliente_id, codigo, serie, estado, activada_en, activada_por) VALUES ($1, $2, $3, $4, 'activa', now(), 'existente')",
-        [pedido.id, pedido.cliente_id, codigoLicencia(), serieNormalizada(serie)])
-    } else {
-      await db.query('INSERT INTO licencias (pedido_id, cliente_id, codigo) VALUES ($1, $2, $3)', [pedido.id, pedido.cliente_id, codigoLicencia()])
-    }
-    creadas++
-  }
-  return creadas
+export async function crearLicencia(db: Consultor, s: { id: string; cliente_id: string; equipo_existente?: string | null }): Promise<boolean> {
+  const r = s.equipo_existente
+    ? await db.query("INSERT INTO licencias (suscripcion_id, cliente_id, codigo, serie, estado, activada_en, activada_por) VALUES ($1, $2, $3, $4, 'activa', now(), 'existente') ON CONFLICT (suscripcion_id) DO NOTHING",
+      [s.id, s.cliente_id, codigoLicencia(), serieNormalizada(s.equipo_existente)])
+    : await db.query('INSERT INTO licencias (suscripcion_id, cliente_id, codigo) VALUES ($1, $2, $3) ON CONFLICT (suscripcion_id) DO NOTHING', [s.id, s.cliente_id, codigoLicencia()])
+  return !!r.rowCount
 }
 
 /**

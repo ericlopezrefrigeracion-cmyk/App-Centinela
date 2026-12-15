@@ -1,12 +1,13 @@
 // Tareas de lo comercial (index.ts): cada 10 minutos, el corte de los cobros vencidos (ya avisados), el aviso de la
 // renovación anual, las facturas pendientes o que esperaban datos, los cambios pendientes con Mercado Pago, las bajas
-// con error y las licencias de los pedidos dados de baja cuyo año terminó. Una vez por día, el barrido de las
-// suscripciones pendientes de Mercado Pago (E10, 6). Cada paso es independiente: si uno falla, los demás siguen.
+// con error y las licencias de los equipos dados de baja cuyo año terminó. Una vez por día, el barrido de las
+// suscripciones pendientes de Mercado Pago y de los equipos que nunca se empezaron a pagar (E10, 6). Cada paso es independiente: si uno falla, los demás siguen.
 import type { Contexto } from '../contexto'
 import { reintentarSolicitudes } from './bajas'
 import { reintentarFacturas } from './facturas'
 import { barrerPendientesMP } from './pendientesMP'
-import { avisarFinSinCargo, avisarRenovaciones, cerrarLicenciasVencidas, cortarVencidos, recordarCortes } from './pedidos'
+import { avisarFinSinCargo } from './pedidos'
+import { avisarRenovaciones, cerrarLicenciasVencidas, cortarVencidos, recordarCortes } from './suscripciones'
 import { reintentarSincronizacionesMP } from './suspensionMP'
 
 export async function tareasComerciales(ctx: Contexto): Promise<void> {
@@ -27,5 +28,5 @@ export async function tareasComerciales(ctx: Contexto): Promise<void> {
 
 export async function barridoDiarioMP(ctx: Contexto): Promise<void> {
   const r = await barrerPendientesMP(ctx, { aplicar: true })
-  if (r.canceladas || r.errores.length) ctx.log.info({ canceladas: r.canceladas, errores: r.errores.length, revisadas: r.revisadas }, 'Barrido de suscripciones pendientes de Mercado Pago')
+  if (r.canceladas || r.abandonadosSinCheckout || r.errores.length) ctx.log.info({ canceladas: r.canceladas, sinCheckout: r.abandonadosSinCheckout, errores: r.errores.length, revisadas: r.revisadas }, 'Barrido de suscripciones pendientes de Mercado Pago')
 }
