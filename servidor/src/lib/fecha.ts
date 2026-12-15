@@ -148,8 +148,8 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 
 /** Una duración en palabras: "menos de un minuto", "45 minutos", "2 horas y 5 minutos", "3 días y 1 hora". */
 export function formatearDuracion(ms: number): string {
-  const minutos = Math.round(Math.max(0, ms) / 60_000)
-  if (minutos < 1) return 'menos de un minuto'
+  if (ms < 60_000) return 'menos de un minuto'
+  const minutos = Math.round(ms / 60_000)
   if (minutos < 60) return plural(minutos, 'minuto', 'minutos')
   const horas = Math.floor(minutos / 60)
   if (horas < 24) {

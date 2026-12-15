@@ -17,9 +17,10 @@ CREATE TABLE eventos_telemet (
   fin timestamptz,
   cuerpo jsonb NOT NULL,
   recibido_en timestamptz NOT NULL DEFAULT now(),
-  -- recibido: guardado, falta procesar; procesado: se intentó avisar (el resultado por canal en "resultado");
-  -- ignorado: tipo desconocido o aviso viejo sin nada que mandar; error: falló el procesamiento (queda el motivo).
-  estado text NOT NULL DEFAULT 'recibido' CHECK (estado IN ('recibido', 'procesado', 'ignorado', 'error')),
+  -- recibido: guardado, falta procesar; procesando: tomado por un proceso (nadie más lo manda); procesado: se intentó
+  -- avisar (el resultado por canal en "resultado"); ignorado: tipo desconocido o episodio ya cerrado; error: falló el
+  -- procesamiento (queda el motivo).
+  estado text NOT NULL DEFAULT 'recibido' CHECK (estado IN ('recibido', 'procesando', 'procesado', 'ignorado', 'error')),
   resultado jsonb,
   procesado_en timestamptz
 );

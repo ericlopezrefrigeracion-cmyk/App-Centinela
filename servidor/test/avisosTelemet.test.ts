@@ -80,7 +80,7 @@ const esperar = async (cond: () => Promise<boolean>, ms = 5000) => {
   throw new Error('No se cumplió a tiempo')
 }
 const estadoDe = async (id: string) => (await a.db.query('SELECT estado, resultado FROM eventos_telemet WHERE id = $1', [id])).rows[0] as { estado: string; resultado: Record<string, unknown> } | undefined
-const procesado = (id: string) => esperar(async () => !!(await estadoDe(id)) && (await estadoDe(id))!.estado !== 'recibido')
+const procesado = (id: string) => esperar(async () => ['procesado', 'ignorado', 'error'].includes((await estadoDe(id))?.estado ?? ''))
 const contar = async (sql: string, p: unknown[] = []) => (await a.db.query(sql, p)).rows[0].n as number
 
 /** Un aviso firmado como lo firma Telemet, con la hora de ahora. */

@@ -9,7 +9,7 @@ import { fechaHora } from '../lib/fecha'
 
 interface Evento {
   id: string; tipo: string; tipoAlerta: string | null; equipoId: string | null; nombreEquipo: string | null; ocurrido: string; recibido: string
-  estado: 'recibido' | 'procesado' | 'ignorado' | 'error'; resultado: { email?: string; whatsapp?: string; motivo?: string; destinatarios?: number; cuentaConocida?: boolean } | null
+  estado: 'recibido' | 'procesando' | 'procesado' | 'ignorado' | 'error'; resultado: { email?: string; whatsapp?: string; motivo?: string; destinatarios?: number; cuentaConocida?: boolean } | null
 }
 interface Envio { id: string; equipoId: string | null; telefono: string; plantilla: string; estado: string; error: string | null; fecha: string }
 interface Recibido { id: string; de: string; perfil: string | null; texto: string | null; adjuntos: number; fecha: string }
@@ -85,7 +85,7 @@ export function Avisos() {
                 <td>{e.nombreEquipo ?? '—'}<p className="sub chico" style={{ margin: 0, overflowWrap: 'anywhere' }}>{e.equipoId ?? ''}</p></td>
                 <td>
                   <strong>{e.tipo === 'alerta' ? (NOMBRE_ALERTA[e.tipoAlerta ?? ''] ?? e.tipoAlerta) : `Aviso "${e.tipo}"`}</strong>
-                  {e.estado === 'recibido' && <p className="sub chico" style={{ margin: 0 }}>Procesando…</p>}
+                  {(e.estado === 'recibido' || e.estado === 'procesando') && <p className="sub chico" style={{ margin: 0 }}>Procesando…</p>}
                   {e.resultado?.motivo && <p className={`chico ${e.estado === 'error' ? 'texto-error' : 'sub'}`} style={{ margin: 0 }}>{MOTIVO[e.resultado.motivo] ?? e.resultado.motivo}</p>}
                   {e.resultado?.cuentaConocida === false && <p className="sub chico" style={{ margin: 0 }}>Cuenta que todavía no abrió Centinela</p>}
                 </td>

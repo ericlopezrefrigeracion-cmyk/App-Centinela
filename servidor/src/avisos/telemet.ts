@@ -112,7 +112,9 @@ const mailValido = (m: string | null | undefined): m is string => !!m && /^[^\s@
 export async function procesarEventoTelemet(ctx: Contexto, id: string, o: { canal?: CanalWhatsApp | null } = {}): Promise<void> {
   // Se toma el aviso de una vez: dos procesos nunca mandan el mismo.
   const ev = await una<FilaEvento>(ctx.db,
-    "UPDATE eventos_telemet SET estado = 'procesado', procesado_en = now() WHERE id = $1 AND estado = 'recibido' RETURNING id, tipo, ocurrido_en, cuerpo", [id])
+    `UPDATE eventos_telemet SET estado = 'procesando', procesado_en = now()
+     WHERE id = $1 AND (estado = 'recibido' OR (estado = 'procesando' AND procesado_en < now() - interval '10 minutes'))
+     RETURNING id, tipo, ocurrido_en, cuerpo`, [id])
   if (!ev) return
   try {
     if (ev.tipo !== 'alerta') {
@@ -168,10 +170,14 @@ export async function procesarEventoTelemet(ctx: Contexto, id: string, o: { cana
   }
 }
 
-/** Los que quedaron "recibido" (la API se reinició entre el guardado y el proceso): se procesan en la tarea periódica. */
+/**
+ * Los que quedaron sin terminar (la API se reinició entre el guardado y el aviso): "recibido" de hace más de un minuto o
+ * "procesando" de hace más de 10. Los retoma la tarea periódica.
+ */
 export async function procesarPendientesTelemet(ctx: Contexto): Promise<number> {
   const r = await ctx.db.query<{ id: string }>(
-    "SELECT id FROM eventos_telemet WHERE estado = 'recibido' AND recibido_en < now() - interval '1 minute' ORDER BY recibido_en LIMIT 50")
+    `SELECT id FROM eventos_telemet WHERE (estado = 'recibido' AND recibido_en < now() - interval '1 minute')
+       OR (estado = 'procesando' AND procesado_en < now() - interval '10 minutes') ORDER BY recibido_en LIMIT 50`)
   for (const f of r.rows) await procesarEventoTelemet(ctx, f.id)
   return r.rows.length
 }
