@@ -1,22 +1,13 @@
 // Precio de Centinela (decisión de Eric del 08/12/2026): $21.000 por mes por equipo, cobrado por año adelantado
-// ($252.000 por año por equipo), con descuento por cantidad configurable (sin descuento de entrada). Todo se edita en
-// el superadmin (Configuración → Precio y cobro); acá solo están los valores de entrada y las cuentas, puras.
-
-export interface DescuentoCantidad {
-  /** Desde cuántos equipos comprados juntos (en el mismo pedido). */
-  desde: number
-  /** Porcentaje de descuento sobre el precio de cada equipo del pedido (0 a 90). */
-  porcentaje: number
-}
+// ($252.000 por año por equipo). Desde el 15/12/2026 cada compra es un solo equipo con su suscripción anual, sin
+// descuento por cantidad. Todo se edita en el superadmin (Parámetros → Precio y cobro); acá solo están los valores de
+// entrada y la cuenta, pura.
 
 export interface ConfigComercial {
   /** Precio por mes por equipo, en pesos (con IVA incluido: es el precio final). */
   precioMensual: number
   /** Meses que se cobran por adelantado y cada cuánto se renueva la suscripción (12: anual). */
   meses: number
-  descuentos: DescuentoCantidad[]
-  /** Tope de equipos en un solo pedido (más, se habla con Eric). Cada equipo se paga en su propio checkout. */
-  maxPorPedido: number
   /** Días entre un cobro rechazado y el corte de avisos y acceso (se avisa el mismo día del rechazo). */
   diasGracia: number
   /** Días antes del corte en que se manda el recordatorio (además del aviso del día del rechazo). */
@@ -25,7 +16,7 @@ export interface ConfigComercial {
   diasAvisoRenovacion: number
   /**
    * Días que se espera a que alguien termine el checkout antes de cancelar su suscripción pendiente (E10, 6). También
-   * los equipos de un pedido que nunca se empezaron a pagar: pasado ese plazo, quedan abandonados.
+   * un pedido que nunca se empezó a pagar: pasado ese plazo, queda abandonado.
    */
   diasCancelarPendienteMP: number
   /** Plazo legal del arrepentimiento (Ley 24.240, art. 34): días corridos desde el pago o la entrega, lo último. */
@@ -51,8 +42,6 @@ export interface ConfigLegales {
 export const COMERCIAL_INICIAL: ConfigComercial = {
   precioMensual: 21000,
   meses: 12,
-  descuentos: [],
-  maxPorPedido: 20,
   diasGracia: 10,
   diasRecordatorioCorte: 3,
   diasAvisoRenovacion: 15,
@@ -69,42 +58,9 @@ export const LEGALES_INICIAL: ConfigLegales = { version: '2026-12-15' }
 
 const centavos = (n: number) => Math.round(n * 100) / 100
 
-/** El descuento que corresponde a una cantidad: el del escalón más alto alcanzado (0 si ninguno). */
-export function descuentoPara(cantidad: number, descuentos: DescuentoCantidad[]): number {
-  let pct = 0
-  let escalon = 0
-  for (const d of descuentos) if (cantidad >= d.desde && d.desde >= escalon) { escalon = d.desde; pct = d.porcentaje }
-  return pct
-}
-
-export interface TotalPedido {
-  cantidad: number
-  /** Precio por equipo por todo el período (precioMensual × meses). */
-  precioPeriodo: number
-  subtotal: number
-  descuentoPct: number
-  descuento: number
-  /**
-   * Lo que se cobra por cada equipo, hoy y en cada renovación: cada equipo es su propia suscripción (decisión del
-   * 15/12/2026) y lleva el descuento que corresponde a la cantidad del pedido, fijado al comprar.
-   */
-  porEquipo: number
-  /** La suma de las suscripciones del pedido (cantidad × porEquipo). */
-  total: number
-}
-
-/**
- * El total de un pedido: el precio del período de cada equipo, menos el descuento por cantidad, redondeado al centavo
- * por equipo (así la suma de las suscripciones es justo el total que se muestra).
- */
-export function totalPedido(cantidad: number, c: Pick<ConfigComercial, 'precioMensual' | 'meses' | 'descuentos'>): TotalPedido {
-  if (!Number.isInteger(cantidad) || cantidad < 1) throw new Error('La cantidad tiene que ser un entero positivo')
-  const precioPeriodo = centavos(c.precioMensual * c.meses)
-  const subtotal = centavos(precioPeriodo * cantidad)
-  const descuentoPct = descuentoPara(cantidad, c.descuentos)
-  const porEquipo = centavos(precioPeriodo - centavos(precioPeriodo * descuentoPct / 100))
-  const total = centavos(porEquipo * cantidad)
-  return { cantidad, precioPeriodo, subtotal, descuentoPct, descuento: centavos(subtotal - total), porEquipo, total }
+/** Lo que se cobra por un equipo cada período (precioMensual × meses), redondeado al centavo: el monto de su suscripción. */
+export function precioDelPeriodo(c: Pick<ConfigComercial, 'precioMensual' | 'meses'>): number {
+  return centavos(c.precioMensual * c.meses)
 }
 
 /**

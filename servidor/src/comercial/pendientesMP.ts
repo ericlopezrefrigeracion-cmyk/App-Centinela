@@ -6,8 +6,8 @@
 //   2. al iniciar un pedido nuevo, las pendientes de los equipos sin pagar de pedidos anteriores (comercial/pedidos.ts);
 //   3. una vez por día, un barrido de las pendientes de la cuenta de Mercado Pago que son de Centinela y quedaron
 //      huérfanas (sin equipo vivo), reemplazadas (el equipo tiene otra) o con más de diasCancelarPendienteMP días. El
-//      mismo barrido deja abandonados los equipos de un pedido que nunca se empezaron a pagar en ese plazo (no tienen
-//      nada en Mercado Pago).
+//      mismo barrido deja abandonados los pedidos cuyo checkout nunca se llegó a crear en ese plazo (Mercado Pago no
+//      respondió al pedir: no tienen nada en Mercado Pago).
 // Nunca se cancela una autorizada ni una pausada por estas reglas: antes se consulta el estado real y solo se sigue si
 // es "pending". Todo lo cancelado queda en la bitácora (mp_pendiente_cancelada con el motivo).
 import type { Contexto } from '../contexto'
@@ -138,7 +138,7 @@ export interface ResultadoBarrido {
   candidatas: CandidataPendiente[]
   canceladas: number
   sinCambio: number
-  /** Equipos de un pedido que nunca se empezaron a pagar (sin nada en Mercado Pago) y pasaron el plazo. */
+  /** Pedidos cuyo checkout nunca se llegó a crear (sin nada en Mercado Pago) y pasaron el plazo. */
   abandonadosSinCheckout: number
   errores: { id: string; error: string }[]
 }
@@ -189,7 +189,7 @@ export async function barrerPendientesMP(ctx: Contexto, o: { aplicar: boolean })
 }
 
 /**
- * Los equipos de un pedido que nunca se empezaron a pagar (el cliente no tocó Pagar: no hay nada en Mercado Pago) y
+ * Los pedidos cuyo checkout nunca se llegó a crear (Mercado Pago no respondió: no hay nada en Mercado Pago) y
  * pasaron diasCancelarPendienteMP días: quedan abandonados, con bitácora. dias <= 0 apaga la regla.
  */
 export async function abandonarSinCheckout(ctx: Contexto, dias: number): Promise<number> {

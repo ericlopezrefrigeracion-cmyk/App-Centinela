@@ -56,6 +56,31 @@ visible "Centinela"; cargar Twilio y el secreto de Telemet en Integraciones; avi
 (`INTEGRACION_WEBHOOK_URL`, `_SECRETO` y `INTEGRACION_WEBHOOK_ACTIVO`). Después: probar con un equipo de prueba
 (desenchufar → sin conexión; enchufar → reconectado) y mirar Avisos. **Después**: el enlace a las lecturas.
 
+## Un equipo por pedido, sin descuento por cantidad (15/12/2026, segunda decisión de Eric del día)
+
+Reemplaza lo de abajo en la compra: ya no se elige la cantidad. **Cada compra es un equipo** con su suscripción anual y su
+checkout; para sumar otro, otra compra. **Sin descuento por cantidad** por ahora.
+
+- **Migración 017** (se frena si hubiera un pedido de más de un equipo; en producción no había ninguno): `pedidos` sin
+  `cantidad`, `total` ni `descuento_pct`; `suscripciones` sin `numero` y con una sola por pedido (`UNIQUE (pedido_id)`);
+  el parámetro `comercial` sin `descuentos` ni `maxPorPedido`. El precio de cada equipo es `suscripciones.monto`
+  (`precio.ts`: `precioDelPeriodo`, sin `totalPedido` ni `descuentoPara`).
+- **Servidor**: `POST /api/cliente/pedidos` acepta `{ terminos, emailMercadoPago?, equipo? }` (`equipo`: uno que ya
+  tiene, sin envío); `cantidad` distinta de 1 o cualquier campo desconocido (como la lista `equipos` de antes) es 400.
+  Los avisos al cliente y a Eric hablan de un equipo (sin "te falta pagar" ni "Pagó X de N").
+- **`/suscripcion`**: "Agregar un equipo" con el precio y Pagar (sin selector de cantidad); la vuelta dice "¡Listo!" o
+  "Todavía no vemos el pago"; cada pedido es una tarjeta "Mis equipos" con su estado, "Terminar el pago" si quedó a la
+  mitad, arrepentimiento y baja. Los equipos que ya tenía se suscriben de a uno (botón Suscribir en cada uno).
+- **Superadmin**: Precio y cobro sin descuento ni tope por pedido; la ficha muestra cada pedido con su equipo
+  ("Pagado"/"Sin pagar", "Cancelar el pedido" si nunca se pagó). GuiaAyuda al día.
+- **Legales**: el texto de la versión 2026-12-15 se ajustó (un equipo por compra, sin descuento) sin subir la versión:
+  al momento del cambio nadie la había aceptado (los 4 clientes tenían la 2026-12-08), así que todos aceptan este texto.
+- **El abuso que se había anotado** (pedir 10 equipos por el descuento y pagar 1) **desaparece**: no hay cantidad ni
+  descuento.
+- Tests: `comercialFlujo.test.ts` (400 con otra cantidad o una lista, dos compras separadas, un despacho por pedido, la
+  serie y la licencia de otro pedido rechazadas, pedido sin checkout abandonado por el barrido), `comercial.test.ts`
+  (precio del período) y `proxyTelemet.test.ts`.
+
 ## Una suscripción anual de Mercado Pago por equipo (15/12/2026, decisión de Eric)
 
 Antes: una suscripción (preapproval) por pedido, por la cantidad de equipos del pedido. Ahora: **una por equipo**, para
@@ -76,8 +101,8 @@ por equipo; cambió el cobro. Decisión y fuentes en `docs/superadmin-decisiones
   `quitar_al_renovar` ni `actualizarMonto`): quitar un equipo es dar de baja su suscripción.
 - **Descuento por cantidad**: se calcula al comprar con la cantidad del pedido y queda en el monto de cada suscripción,
   también en las renovaciones (`totalPedido().porEquipo`, redondeado por equipo: la suma es el total que se muestra).
-  Abuso posible: pedir 10 para el descuento y pagar 1; los que no paga quedan abandonados a los 7 días, y la ficha
-  muestra "Pagó X de N".
+  Abuso posible: pedir 10 para el descuento y pagar 1. **Resuelto el mismo día: un equipo por pedido y sin descuento
+  (ver arriba).**
 - **Servidor**: `comercial/suscripciones.ts` (checkout de cada equipo, webhook, cobro, rechazo, suspender o reactivar la
   cuenta o un equipo, recordatorio, corte, aviso de renovación agrupado por cliente, cierre de licencias) y
   `comercial/pedidos.ts` (la compra: iniciar, envío, despacho, equipos que ya tenía, fin del año sin cargo).

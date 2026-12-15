@@ -101,7 +101,7 @@ export function rutasAdminComercial(ctx: Contexto): Router {
     const c = await clienteVivo(req.params.id)
     const [pedidos, suscripciones, licencias, cobros, facturas, solicitudes, cambios, config] = await Promise.all([
       filas<FilaPedido>(db, 'SELECT * FROM pedidos WHERE cliente_id = $1 ORDER BY creado_en DESC', [c.id]),
-      filas<FilaSuscripcion>(db, 'SELECT * FROM suscripciones WHERE cliente_id = $1 ORDER BY numero', [c.id]),
+      filas<FilaSuscripcion>(db, 'SELECT * FROM suscripciones WHERE cliente_id = $1', [c.id]),
       filas<FilaLicencia>(db, 'SELECT * FROM licencias WHERE cliente_id = $1 ORDER BY creado_en', [c.id]),
       filas<{ id: string; suscripcion_id: string; mp_pago_id: string; monto: string; periodo_desde: string; periodo_hasta: string; devuelto_en: Date | null; creado_en: Date }>(db,
         'SELECT * FROM cobros WHERE cliente_id = $1 ORDER BY creado_en DESC', [c.id]),
@@ -133,30 +133,29 @@ export function rutasAdminComercial(ctx: Contexto): Router {
         anual: suscripciones.filter(s => ['activa', 'pago_rechazado'].includes(s.estado)).reduce((t, s) => t + Number(s.monto), 0),
       },
       pedidos: pedidos.map(p => ({
-        id: p.id, cantidad: p.cantidad, precioMensual: Number(p.precio_mensual), meses: p.meses, descuentoPct: Number(p.descuento_pct), total: Number(p.total),
+        id: p.id, precioMensual: Number(p.precio_mensual), meses: p.meses,
         emailPago: p.email_pago, sinEnvio: p.sin_envio, creadoEn: iso(p.creado_en), envio: p.envio, envioCargado: iso(p.envio_cargado_en),
         despacho: { empresa: p.empresa_envio, seguimiento: p.seguimiento, en: iso(p.despachado_en), avisado: iso(p.aviso_despacho_en) },
         entregadoEn: iso(p.entregado_en),
-        // Cada equipo del pedido con su suscripción de Mercado Pago, sus pagos y su licencia.
-        equipos: suscripciones.filter(s => s.pedido_id === p.id).map(s => {
+        // El equipo del pedido (uno por pedido desde el 15/12/2026) con su suscripción de Mercado Pago, sus pagos y su licencia.
+        equipo: suscripciones.filter(s => s.pedido_id === p.id).map(s => {
           const l = licencias.find(x => x.suscripcion_id === s.id)
           const pagos = cobros.filter(x => x.suscripcion_id === s.id && !x.devuelto_en)
           return {
-            id: s.id, numero: s.numero, monto: Number(s.monto), estado: s.estado, estadoAntesSuspension: s.estado_antes_suspension,
+            id: s.id, monto: Number(s.monto), estado: s.estado, estadoAntesSuspension: s.estado_antes_suspension,
             suspendida: s.suspendida_en ? { en: iso(s.suspendida_en), motivo: s.suspendida_motivo } : null, equipoExistente: s.equipo_existente,
             preapprovalId: s.preapproval_id, pagadoEn: iso(s.pagado_en), proximoCobro: s.proximo_cobro ? fechaBsAs(s.proximo_cobro) : null,
             graciaHasta: iso(s.gracia_hasta), canceladoEn: iso(s.cancelado_en), canceladoMotivo: s.cancelado_motivo, mpPendiente: pendienteParaPanel(s),
             cobrado: pagos.reduce((t, x) => t + Number(x.monto), 0), cobros: pagos.length,
             licencia: l ? { id: l.id, codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado, activadaEn: iso(l.activada_en), activadaPor: l.activada_por } : null,
           }
-        }),
+        })[0] ?? null,
       })),
       cobros: cobros.map(x => {
         const s = suscripciones.find(y => y.id === x.suscripcion_id)
-        const p = s ? pedidos.find(y => y.id === s.pedido_id) : null
         const serie = licencias.find(l => l.suscripcion_id === x.suscripcion_id)?.serie ?? s?.equipo_existente ?? null
         return {
-          id: x.id, suscripcionId: x.suscripcion_id, equipo: serie ?? (s && p ? `Equipo ${s.numero} de ${p.cantidad}` : null),
+          id: x.id, suscripcionId: x.suscripcion_id, equipo: serie ?? (s ? 'Sin despachar' : null),
           pagoId: x.mp_pago_id, monto: Number(x.monto), desde: x.periodo_desde, hasta: x.periodo_hasta, devuelto: iso(x.devuelto_en), fecha: iso(x.creado_en),
         }
       }),

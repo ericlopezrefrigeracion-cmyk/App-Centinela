@@ -63,7 +63,7 @@ export const PARAMETROS_INICIALES = {
   // Editable en Configuración → Mensaje y preguntas. Posible unificación futura con Web-redes (docs/PROGRESO.md).
   mensaje: MENSAJE_INICIAL as MensajeLanding,
   // Lo comercial (decisiones de Eric del 08/12/2026, comercial/precio.ts): precio por equipo, meses que se cobran por
-  // adelantado, descuento por cantidad, días de gracia y de aviso, y el año sin cargo de los clientes que Telemet ya
+  // adelantado (sin descuento por cantidad desde el 15/12/2026), días de gracia y de aviso, y el año sin cargo de los clientes que Telemet ya
   // tenía. Editable en Configuración → Precio y cobro.
   comercial: COMERCIAL_INICIAL as ConfigComercial,
   // Términos y privacidad (D9): la versión vigente (una fecha). Al subirla, todos vuelven a aceptar.

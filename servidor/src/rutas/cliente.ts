@@ -1,6 +1,6 @@
 // Lo comercial para el cliente (08/12/2026), en la página /suscripcion (sitio/) y en la ventana de términos de la app:
-// su estado, el pedido de equipos (cada equipo con su suscripción y su checkout de Mercado Pago, desde el 15/12/2026),
-// los datos de envío, sus facturas y la baja de cada equipo. Se identifica
+// su estado, el pedido de un equipo (cada compra es un equipo con su suscripción y su checkout de Mercado Pago, desde el
+// 15/12/2026), los datos de envío, sus facturas y la baja de cada equipo. Se identifica
 // con el token de la app de clientes (Authorization: Bearer <token de Telemet>), comprobado con Telemet.
 // El botón de arrepentimiento público (sin sesión, Res. 424/2020) confirma por email.
 import { Router, type Request } from 'express'
@@ -18,7 +18,7 @@ import { codigoParaMostrar, esDeEquipo, type FilaLicencia } from '../comercial/l
 import { envioSchema, equiposParaSuscribir, facturaSchema, guardarEnvio, guardarFactura, iniciarPedido, type FilaPedido } from '../comercial/pedidos'
 import { abrirCheckout, aplicarEventoMP, type FilaSuscripcion } from '../comercial/suscripciones'
 import { plazoArrepentimiento, confirmarSolicitud, registrarSolicitud } from '../comercial/bajas'
-import { totalPedido } from '../comercial/precio'
+import { precioDelPeriodo } from '../comercial/precio'
 import { resumenAcceso } from '../comercial/acceso'
 
 const iso = (d: Date | null) => (d ? isoDeInstante(d) : null)
@@ -42,11 +42,11 @@ export function rutasCliente(ctx: Contexto): Router {
   async function estado(c: FilaCliente) {
     const [comercial, pendiente, pedidos, suscripciones, facturas, licencias, mp, config] = await Promise.all([
       leerParametro(ctx.db, 'comercial'), terminosPendientes(ctx, c),
-      // Los pedidos con algún equipo que no quedó abandonado (un pedido abandonado entero no se muestra).
+      // Los pedidos que no quedaron abandonados (sin pagar nunca).
       filas<FilaPedido>(ctx.db,
         `SELECT * FROM pedidos p WHERE cliente_id = $1 AND EXISTS (SELECT 1 FROM suscripciones s WHERE s.pedido_id = p.id AND s.estado <> 'abandonada')
          ORDER BY creado_en DESC LIMIT 50`, [c.id]),
-      filas<FilaSuscripcion>(ctx.db, 'SELECT * FROM suscripciones WHERE cliente_id = $1 ORDER BY numero', [c.id]),
+      filas<FilaSuscripcion>(ctx.db, 'SELECT * FROM suscripciones WHERE cliente_id = $1', [c.id]),
       filas<FilaFactura>(ctx.db, "SELECT * FROM facturas WHERE cliente_id = $1 AND estado = 'autorizada' ORDER BY creado_en DESC LIMIT 60", [c.id]),
       filas<FilaLicencia>(ctx.db, 'SELECT * FROM licencias WHERE cliente_id = $1 ORDER BY creado_en', [c.id]),
       clienteMP(ctx), configFacturacion(ctx),
@@ -60,35 +60,31 @@ export function rutasCliente(ctx: Contexto): Router {
       terminos: { version: legales.version, pendiente: pendiente !== null },
       acceso: await resumenAcceso(ctx, c),
       precio: {
-        precioMensual: comercial.precioMensual, meses: comercial.meses, precioPeriodo: totalPedido(1, comercial).precioPeriodo,
-        descuentos: comercial.descuentos, maxPorPedido: comercial.maxPorPedido, diasArrepentimiento: comercial.diasArrepentimiento,
+        precioMensual: comercial.precioMensual, meses: comercial.meses, precioPeriodo: precioDelPeriodo(comercial), diasArrepentimiento: comercial.diasArrepentimiento,
       },
       pagoDisponible: !!mp,
       // Los equipos que ya tiene sin suscripción (los de antes): se suscriben sin envío.
       equiposParaSuscribir: await equiposParaSuscribir(ctx, c),
-      pedidos: pedidos.map(p => {
-        const equipos = suscripciones.filter(s => s.pedido_id === p.id).map(s => {
-          const l = licencias.find(x => x.suscripcion_id === s.id)
-          const serie = l?.serie ?? s.equipo_existente
-          const plazo = plazoArrepentimiento({ pagado_en: s.pagado_en, entregado_en: p.entregado_en }, comercial.diasArrepentimiento)
-          const vivo = !['cancelada', 'abandonada'].includes(s.estado)
-          return {
-            id: s.id, numero: s.numero, monto: Number(s.monto), estado: s.estado, suspendida: !!s.suspendida_en,
-            nombre: serie ? (c.equipos_telemet.find(e => esDeEquipo(serie, e))?.nombre ?? null) : null, serie,
-            pagadoEn: iso(s.pagado_en), proximoCobro: s.proximo_cobro ? fechaBsAs(s.proximo_cobro) : null, graciaHasta: s.gracia_hasta ? fechaBsAs(s.gracia_hasta) : null,
-            licencia: l ? { codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado } : null,
-            // Pagar (o retomar el pago): solo un equipo esperando el pago, con la cuenta sin suspender.
-            puedePagar: s.estado === 'pendiente_pago' && !c.suspendido_en,
-            arrepentimiento: plazo && vivo ? plazo : null,
-            puedeBaja: vivo,
-          }
-        })
-        return {
-          id: p.id, cantidad: p.cantidad, total: Number(p.total), descuentoPct: Number(p.descuento_pct), creadoEn: iso(p.creado_en), sinEnvio: p.sin_envio, meses: p.meses,
-          pagados: equipos.filter(e => e.pagadoEn).length, porPagar: equipos.filter(e => e.estado === 'pendiente_pago').length,
+      // Un equipo por pedido: el pedido con su suscripción (estado, pago, renovación, licencia) y su envío.
+      pedidos: pedidos.flatMap(p => {
+        const s = suscripciones.find(x => x.pedido_id === p.id)
+        if (!s) return []
+        const l = licencias.find(x => x.suscripcion_id === s.id)
+        const serie = l?.serie ?? s.equipo_existente
+        const plazo = plazoArrepentimiento({ pagado_en: s.pagado_en, entregado_en: p.entregado_en }, comercial.diasArrepentimiento)
+        const vivo = !['cancelada', 'abandonada'].includes(s.estado)
+        return [{
+          id: p.id, suscripcionId: s.id, creadoEn: iso(p.creado_en), sinEnvio: p.sin_envio, meses: p.meses,
+          monto: Number(s.monto), estado: s.estado, suspendida: !!s.suspendida_en,
+          nombre: serie ? (c.equipos_telemet.find(e => esDeEquipo(serie, e))?.nombre ?? null) : null, serie,
+          pagadoEn: iso(s.pagado_en), proximoCobro: s.proximo_cobro ? fechaBsAs(s.proximo_cobro) : null, graciaHasta: s.gracia_hasta ? fechaBsAs(s.gracia_hasta) : null,
+          licencia: l ? { codigo: codigoParaMostrar(l.codigo), serie: l.serie, estado: l.estado } : null,
+          // Pagar (o retomar el pago): solo un pedido esperando el pago, con la cuenta sin suspender.
+          puedePagar: s.estado === 'pendiente_pago' && !c.suspendido_en,
+          arrepentimiento: plazo && vivo ? plazo : null,
+          puedeBaja: vivo,
           envio: p.envio, despacho: p.despachado_en ? { empresa: p.empresa_envio, seguimiento: p.seguimiento, en: iso(p.despachado_en) } : null, entregadoEn: iso(p.entregado_en),
-          equipos,
-        }
+        }]
       }),
       facturas: await Promise.all(facturas.map(f => facturaParaMostrar(ctx, f, config.datos))),
     }
@@ -114,27 +110,27 @@ export function rutasCliente(ctx: Contexto): Router {
     res.json({ ok: true })
   })
 
-  // Pedir equipos: crea una suscripción por equipo y devuelve el enlace al checkout de Mercado Pago del primero.
+  // Pedir un equipo (decisión del 15/12/2026: uno por pedido, sin elegir la cantidad): crea su suscripción y devuelve el
+  // enlace al checkout de Mercado Pago. Cualquier otra cantidad, o un campo que no se conoce, es 400.
   r.post('/pedidos', async (req, res) => {
     const c = await cliente(req)
-    const { maxPorPedido } = await leerParametro(ctx.db, 'comercial')
-    const d = z.object({
-      cantidad: z.number({ error: 'Elegí la cantidad' }).int().min(1, 'Al menos 1 equipo').max(maxPorPedido, `Por pedido, hasta ${maxPorPedido} equipos`),
-      // Suscribir equipos que ya tiene, sin envío (sus ids de Telemet). La cantidad sale de la lista.
-      equipos: z.array(z.string().trim().min(1).max(60)).min(1).max(maxPorPedido).optional(),
+    const d = z.strictObject({
+      cantidad: z.literal(1, { error: 'Cada pedido es de un equipo: para sumar otro, hacé otra compra.' }).optional(),
+      // Suscribir un equipo que ya tiene, sin envío (su id de Telemet).
+      equipo: z.string().trim().min(1).max(60).nullish(),
       terminos: z.string({ error: 'Aceptá los términos para seguir' }).min(1).max(20),
       emailMercadoPago: z.string().trim().toLowerCase().email('Revisá el email de Mercado Pago').max(200).nullish(),
-    }).parse(req.body)
-    res.json(await iniciarPedido(ctx, c, { cantidad: d.equipos?.length ?? d.cantidad, terminos: d.terminos, email: d.emailMercadoPago ?? null, ip: req.ip ?? null, ...(d.equipos ? { equipos: d.equipos } : {}) }))
+    }, { error: 'Cada pedido es de un equipo: para sumar otro, hacé otra compra.' }).parse(req.body)
+    res.json(await iniciarPedido(ctx, c, { terminos: d.terminos, email: d.emailMercadoPago ?? null, ip: req.ip ?? null, equipo: d.equipo ?? null }))
   })
 
-  // Pagar (o retomar el pago de) un equipo de un pedido: el enlace a su checkout de Mercado Pago.
+  // Pagar (o retomar el pago de) un pedido sin terminar: el enlace a su checkout de Mercado Pago.
   r.post('/suscripciones/:id/pagar', async (req, res) => {
     const c = await cliente(req)
     res.json({ initPoint: await abrirCheckout(ctx, z.string().uuid().parse(req.params.id), c.id) })
   })
 
-  // Volviendo de Mercado Pago: se consultan en el momento los equipos del pedido que esperaban el pago (sin esperar el
+  // Volviendo de Mercado Pago: se consulta en el momento la suscripción del pedido si esperaba el pago (sin esperar el
   // aviso) y devuelve el estado.
   r.post('/pedidos/:id/consultar', async (req, res) => {
     const c = await cliente(req)

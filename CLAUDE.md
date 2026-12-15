@@ -21,8 +21,8 @@ Desde el 04/12/2026 el mismo dominio sirve además lo propio de Eric (carpetas `
   `/var/lib/centinela-monitor/servidor.json`, montado solo lectura). Toda pantalla lleva su `GuiaAyuda` (D8, lo vigila
   `sitio/test/servidor.test.tsx`) y el aviso de versión nueva va abajo (D7, `AvisoVersion`).
 - Desde el 08/12/2026, lo comercial (`servidor/src/comercial/`): suscripción anual por equipo con Mercado Pago (desde el
-  15/12/2026, un preapproval por equipo con su propio checkout: `suscripciones.ts`; el pedido es la compra con envío y
-  despacho: `pedidos.ts`), factura de ARCA (una por cobro), licencias, bajas; `/suscripcion` y `/legales/*` (`sitio/`). Y el **proxy de Telemet** (`/api/telemet`,
+  15/12/2026, un preapproval por equipo con su propio checkout: `suscripciones.ts`; cada pedido es la compra de un
+  equipo, sin descuento por cantidad, con su envío y despacho: `pedidos.ts`), factura de ARCA (una por cobro), licencias, bajas; `/suscripcion` y `/legales/*` (`sitio/`). Y el **proxy de Telemet** (`/api/telemet`,
   `servidor/src/rutas/proxyTelemet.ts`): la app le habla a Telemet por ahí (`.env.production`) y ahí se aplica la
   vigencia de cada equipo (`comercial/vigencia.ts`). El token del cliente se reenvía y nunca se guarda ni se loguea.
   Decisiones en `docs/superadmin-decisiones.md`.

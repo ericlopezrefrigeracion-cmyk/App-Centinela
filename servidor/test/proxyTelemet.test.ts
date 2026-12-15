@@ -61,8 +61,8 @@ beforeAll(async () => {
   // A-1: pagado desde hace 30 días (lo de antes no se ve). B-2: su año terminó hace 36 días y se cortó por falta de pago.
   // Un pedido por equipo y una suscripción por equipo (desde el 15/12/2026).
   const equipo = async (estado: string) => {
-    const p = (await a.db.query('INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, total) VALUES ($1, 1, 21000, 12, 252000) RETURNING id', [c])).rows[0].id
-    return (await a.db.query('INSERT INTO suscripciones (pedido_id, cliente_id, numero, monto, estado, pagado_en) VALUES ($1, $2, 1, 252000, $3, now()) RETURNING id', [p, c, estado])).rows[0].id as string
+    const p = (await a.db.query('INSERT INTO pedidos (cliente_id, precio_mensual, meses) VALUES ($1, 21000, 12) RETURNING id', [c])).rows[0].id
+    return (await a.db.query('INSERT INTO suscripciones (pedido_id, cliente_id, monto, estado, pagado_en) VALUES ($1, $2, 252000, $3, now()) RETURNING id', [p, c, estado])).rows[0].id as string
   }
   for (const [serie, estado, desde, hasta] of [['A-1', 'activa', fecha(-30 * DIA), fecha(330 * DIA)], ['B-2', 'cortada', fecha(-400 * DIA), fecha(-36 * DIA)]] as const) {
     const s = await equipo(estado)
@@ -170,7 +170,7 @@ describe('lo comercial también reconoce al despachado por el código de la etiq
     const vistos = [{ id: 'D-4', nombre: 'Cámara nueva', rol: 'propietario', codigo: '00b20198' }, { id: 'E-5', nombre: 'Freezer chico', rol: 'propietario', codigo: '00c30111' }]
     await a.db.query("UPDATE licencias SET telemet_equipo_id = NULL WHERE serie = '00B20198'")
     expect(await equiposParaSuscribir(a.ctx, { id: c, equipos_telemet: vistos })).toEqual([{ id: 'E-5', nombre: 'Freezer chico' }])
-    const s = (await a.db.query("SELECT s.id, s.numero, s.pedido_id, s.equipo_existente FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id WHERE l.serie = '00B20198'")).rows[0]
+    const s = (await a.db.query("SELECT s.id, s.pedido_id, s.equipo_existente FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id WHERE l.serie = '00B20198'")).rows[0]
     expect(await nombreDeEquipo(a.ctx, s, { equipos_telemet: vistos })).toBe('Cámara nueva (00B20198)')
   })
 })

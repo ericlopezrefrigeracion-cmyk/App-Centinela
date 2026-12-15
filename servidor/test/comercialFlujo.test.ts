@@ -1,9 +1,9 @@
 // El recorrido comercial completo contra Postgres real, con Mercado Pago, ARCA y Telemet falsos (nunca se cobra de
-// verdad): identificar al cliente, pedir equipos (una suscripción anual por equipo desde el 15/12/2026, cada una con su
-// checkout y el descuento por cantidad fijado al comprar), retomar el pago a la mitad, el webhook idempotente, una
-// factura por cobro que espera los datos de envío, el despacho con el seguimiento, el emparejamiento de la licencia,
-// el cobro rechazado con el corte de ese equipo solo, suspender y reactivar (la cuenta o un equipo), la baja de un
-// equipo, las pendientes y los equipos sin checkout, el arrepentimiento y la eliminación.
+// verdad): identificar al cliente, comprar equipos (desde el 15/12/2026 un equipo por pedido, con su suscripción anual y
+// su checkout, sin descuento por cantidad), retomar el pago, el webhook idempotente, una factura por cobro que espera
+// los datos de envío, el despacho con el seguimiento, el emparejamiento de la licencia, el cobro rechazado con el corte
+// de ese equipo solo, suspender y reactivar (la cuenta o un equipo), la baja de un equipo, las pendientes y los pedidos
+// sin checkout, el arrepentimiento y la eliminación.
 import { createHmac } from 'node:crypto'
 import request from 'supertest'
 import { Secret, TOTP } from 'otpauth'
@@ -85,9 +85,8 @@ beforeAll(async () => {
   await guardarSecreto(a.db, a.ctx.cifrador, SECRETOS_ARCA.datos, JSON.stringify({
     cuit: '20322925124', puntoVenta: 7, razonSocial: 'Eric López', nombreFantasia: 'Centinela', domicilio: 'Calle 1', condicionIva: 'IVA Responsable Inscripto', iibb: 'Exento', inicioActividades: '2015-01-01',
   }))
-  // El año sin cargo lejos en el futuro: el test no depende de la fecha en que corre. Descuento del 10 % desde 2 equipos
-  // comprados juntos: cada uno paga 252.000 − 10 % (25.200) = 226.800.
-  await guardarParametro(a.db, 'comercial', { ...COMERCIAL_INICIAL, descuentos: [{ desde: 2, porcentaje: 10 }], gratisExistentes: { desde: '2026-12-08', hasta: '2099-12-08' } })
+  // El año sin cargo lejos en el futuro: el test no depende de la fecha en que corre.
+  await guardarParametro(a.db, 'comercial', { ...COMERCIAL_INICIAL, gratisExistentes: { desde: '2026-12-08', hasta: '2099-12-08' } })
 })
 afterAll(async () => { await a.cerrar() })
 
@@ -121,29 +120,27 @@ const preDe = (suscripcionId: string) => [...mp.suscripciones.values()].filter(x
 const estadoDe = async (suscripcionId: string) => (await a.db.query('SELECT estado, preapproval_id, mp_pendiente, suspendida_en FROM suscripciones WHERE id = $1', [suscripcionId])).rows[0]
 const ALERTA = { texto: 'x', titulo: 'Alerta', boton: { texto: 'Ver', ruta: '/' } }
 
-describe('pedir equipos, pagar cada uno y recibirlos', () => {
-  let pedidoId: string
+describe('comprar equipos (uno por pedido), pagarlos y recibirlos', () => {
+  let pedidoA: string
+  let pedidoB: string
   let s1: string
   let s2: string
 
-  it('un pedido de 2 equipos crea 2 suscripciones de $226.800 (10 % por cantidad) y abre el checkout del primero', async () => {
+  it('cada pedido es de un equipo: otra cantidad o una lista de equipos es 400; el pedido crea su suscripción de $252.000 y abre su checkout', async () => {
     const { version } = await leerParametro(a.db, 'legales')
     const c = comoCliente('token-nuevo-123456')
-    await c.post('/pedidos', { cantidad: 2 }).expect(400)
-    const r = await c.post('/pedidos', { cantidad: 2, terminos: version }).expect(200)
+    await c.post('/pedidos', { cantidad: 1 }).expect(400)
+    await c.post('/pedidos', { cantidad: 2, terminos: version }).expect(400)
+    await c.post('/pedidos', { equipos: ['EQ-1', 'EQ-2'], terminos: version }).expect(400)
+    const r = await c.post('/pedidos', { cantidad: 1, terminos: version }).expect(200)
     expect(r.body.initPoint).toMatch(/^https:\/\/www\.mercadopago\.com\.ar\//)
-    pedidoId = r.body.pedidoId
-    const filas = (await a.db.query('SELECT id, numero, monto, estado, preapproval_id FROM suscripciones WHERE pedido_id = $1 ORDER BY numero', [pedidoId])).rows
-    expect(filas.map(f => [f.numero, Number(f.monto), f.estado])).toEqual([[1, 226800, 'pendiente_pago'], [2, 226800, 'pendiente_pago']])
-    ;[s1, s2] = filas.map(f => f.id as string) as [string, string]
-    expect(r.body.suscripcionId).toBe(s1)
-    // El pedido: 2 × 226.800 = 453.600, con el 10 %.
-    const p = (await a.db.query('SELECT cantidad, total, descuento_pct FROM pedidos WHERE id = $1', [pedidoId])).rows[0]
-    expect([p.cantidad, Number(p.total), Number(p.descuento_pct)]).toEqual([2, 453600, 10])
-    // Solo el primero tiene suscripción en Mercado Pago: anual, por su monto, y vuelve a la página con el pedido y el equipo.
-    expect(filas[1].preapproval_id).toBeNull()
+    pedidoA = r.body.pedidoId
+    s1 = r.body.suscripcionId
+    const filas = (await a.db.query('SELECT id, monto, estado FROM suscripciones WHERE pedido_id = $1', [pedidoA])).rows
+    // 21.000 × 12 = 252.000, sin descuento.
+    expect(filas.map(f => [f.id, Number(f.monto), f.estado])).toEqual([[s1, 252000, 'pendiente_pago']])
     const [pre] = preDe(s1)
-    expect(pre).toMatchObject({ monto: 226800, frecuenciaMeses: 12, status: 'pending', motivo: 'Centinela: equipo 1 de 2 (anual)', backUrl: `https://clientes.telemet.com.ar/suscripcion?pedido=${pedidoId}&equipo=${s1}` })
+    expect(pre).toMatchObject({ monto: 252000, frecuenciaMeses: 12, status: 'pending', motivo: 'Centinela: 1 equipo (anual)', backUrl: `https://clientes.telemet.com.ar/suscripcion?pedido=${pedidoA}&equipo=${s1}` })
     expect(pre!.motivo!.length).toBeLessThanOrEqual(60)
     const cliente = (await a.db.query("SELECT origen, terminos_version FROM clientes WHERE mail = 'nuevo@prueba.com'")).rows[0]
     expect(cliente).toEqual({ origen: 'nuevo', terminos_version: version })
@@ -153,7 +150,7 @@ describe('pedir equipos, pagar cada uno y recibirlos', () => {
     await request(a.app).post(`/api/webhooks/mercadopago?data.id=${preDe(s1)[0]!.id}&type=subscription_preapproval`).send({}).expect(401)
   })
 
-  it('el primero autorizado y cobrado: activo, un cobro, su licencia; el aviso repetido no duplica nada; el segundo sigue esperando', async () => {
+  it('autorizado y cobrado: activo, un cobro, su licencia; el aviso repetido no duplica nada', async () => {
     const pre = preDe(s1)[0]!.id
     mp.autorizar(pre)
     await webhook('subscription_preapproval', pre).expect(200)
@@ -163,70 +160,72 @@ describe('pedir equipos, pagar cada uno y recibirlos', () => {
     const e1 = (await a.db.query('SELECT estado, pagado_en FROM suscripciones WHERE id = $1', [s1])).rows[0]
     expect(e1.estado).toBe('activa')
     expect(e1.pagado_en).not.toBeNull()
-    const cobros = (await a.db.query('SELECT monto FROM cobros WHERE suscripcion_id = $1', [s1])).rows
-    expect(cobros.map(x => Number(x.monto))).toEqual([226800])
+    expect((await a.db.query('SELECT monto FROM cobros WHERE suscripcion_id = $1', [s1])).rows.map(x => Number(x.monto))).toEqual([252000])
     expect((await a.db.query('SELECT count(*)::int AS n FROM licencias WHERE suscripcion_id = $1', [s1])).rows[0].n).toBe(1)
-    expect((await estadoDe(s2)).estado).toBe('pendiente_pago')
     // La factura espera los datos del cliente (todavía no cargó el DNI): no se pidió ningún número a ARCA.
-    expect((await a.db.query('SELECT estado FROM facturas WHERE cliente_id = (SELECT cliente_id FROM pedidos WHERE id = $1)', [pedidoId])).rows).toEqual([{ estado: 'esperando_datos' }])
+    expect((await a.db.query('SELECT estado FROM facturas WHERE cliente_id = (SELECT cliente_id FROM pedidos WHERE id = $1)', [pedidoA])).rows).toEqual([{ estado: 'esperando_datos' }])
     expect(arca.pedidos).toHaveLength(0)
     const mail = a.correo.enviados.find(m => m.para === 'nuevo@prueba.com' && /recibimos tu pago/i.test(m.asunto))!
-    expect(mail.texto).toContain('equipo 1 de 2')
-    expect(mail.texto).toContain('te falta pagar 1 equipo')
-    // La página muestra el pedido con un equipo pago y otro por pagar.
+    expect(mail.texto).toContain('cargá los datos de envío')
     const estado = (await comoCliente('token-nuevo-123456').get('/estado').expect(200)).body
-    const pedido = estado.pedidos.find((x: { id: string }) => x.id === pedidoId)
-    expect(pedido).toMatchObject({ cantidad: 2, pagados: 1, porPagar: 1 })
-    expect(pedido.equipos.map((x: { numero: number; puedePagar: boolean }) => [x.numero, x.puedePagar])).toEqual([[1, false], [2, true]])
+    expect(estado.pedidos.find((x: { id: string }) => x.id === pedidoA)).toMatchObject({ suscripcionId: s1, estado: 'activa', monto: 252000, puedePagar: false })
   })
 
-  it('retomar: pagar el segundo abre su checkout; volver a tocar Pagar da el mismo enlace; otro cliente no puede', async () => {
+  it('otro equipo es otra compra; retomar el pago da el mismo checkout; otro cliente no puede pagarlo', async () => {
+    const { version } = await leerParametro(a.db, 'legales')
     const c = comoCliente('token-nuevo-123456')
+    const r = await c.post('/pedidos', { terminos: version }).expect(200)
+    pedidoB = r.body.pedidoId
+    s2 = r.body.suscripcionId
+    expect(pedidoB).not.toBe(pedidoA)
+    // El pedido anterior ya estaba pago: no se toca.
+    expect((await estadoDe(s1)).estado).toBe('activa')
     await c.post(`/suscripciones/${s1}/pagar`).expect(409)
     await comoCliente('token-otro-1234567').post(`/suscripciones/${s2}/pagar`).expect(404)
-    const r1 = await c.post(`/suscripciones/${s2}/pagar`).expect(200)
     const r2 = await c.post(`/suscripciones/${s2}/pagar`).expect(200)
-    expect(r2.body.initPoint).toBe(r1.body.initPoint)
+    expect(r2.body.initPoint).toBe(r.body.initPoint)
     expect(preDe(s2)).toHaveLength(1)
-    expect(preDe(s2)[0]).toMatchObject({ monto: 226800, motivo: 'Centinela: equipo 2 de 2 (anual)' })
-    // Volviendo de Mercado Pago con el segundo autorizado: se consulta en el momento, sin esperar el aviso.
+    // Volviendo de Mercado Pago autorizado: se consulta en el momento, sin esperar el aviso.
     mp.autorizar(preDe(s2)[0]!.id)
-    const vuelta = (await c.post(`/pedidos/${pedidoId}/consultar`).expect(200)).body
-    expect(vuelta.pedidos.find((x: { id: string }) => x.id === pedidoId).equipos[1].estado).toBe('activa')
+    const vuelta = (await c.post(`/pedidos/${pedidoB}/consultar`).expect(200)).body
+    expect(vuelta.pedidos.find((x: { id: string }) => x.id === pedidoB).estado).toBe('activa')
     await webhook('subscription_authorized_payment', mp.cobro(preDe(s2)[0]!.id, 'approved')).expect(200)
-    expect((await a.db.query('SELECT count(*)::int AS n FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id WHERE s.pedido_id = $1', [pedidoId])).rows[0].n).toBe(2)
-    // Ya no queda nada por pagar en el pedido.
     await c.post(`/suscripciones/${s2}/pagar`).expect(409)
   })
 
   it('con los datos de envío sale una factura B por cada cobro, con su DNI', async () => {
     const c = comoCliente('token-nuevo-123456')
-    await c.put(`/pedidos/${pedidoId}/envio`, { ...ENVIO, docNro: '123' }).expect(400)
-    await c.put(`/pedidos/${pedidoId}/envio`, ENVIO).expect(200)
+    await c.put(`/pedidos/${pedidoA}/envio`, { ...ENVIO, docNro: '123' }).expect(400)
+    await c.put(`/pedidos/${pedidoA}/envio`, ENVIO).expect(200)
+    await c.put(`/pedidos/${pedidoB}/envio`, ENVIO).expect(200)
     await esperar(async () => (await a.db.query("SELECT 1 FROM facturas WHERE estado = 'autorizada'")).rowCount === 2)
     const f = (await a.db.query("SELECT tipo, receptor_doc, total, numero, punto_venta FROM facturas WHERE estado = 'autorizada' ORDER BY numero")).rows
-    expect(f.map(x => [x.tipo, x.receptor_doc, Number(x.total), x.numero, x.punto_venta])).toEqual([[6, '30123456', 226800, 1, 7], [6, '30123456', 226800, 2, 7]])
-    expect(arca.pedidos.map(x => [x.tipo, x.total, x.docTipo])).toEqual([[6, 226800, 96], [6, 226800, 96]])
+    expect(f.map(x => [x.tipo, x.receptor_doc, Number(x.total), x.numero, x.punto_venta])).toEqual([[6, '30123456', 252000, 1, 7], [6, '30123456', 252000, 2, 7]])
+    expect(arca.pedidos.map(x => [x.tipo, x.total, x.docTipo])).toEqual([[6, 252000, 96], [6, 252000, 96]])
     const r = await c.get('/estado').expect(200)
     expect(r.body.facturas).toHaveLength(2)
     expect(r.body.facturas[0].representacion.encabezado.letra).toBe('B')
     expect(r.body.facturas[0].representacion.qr.url).toMatch(/^https:\/\/www\.afip\.gob\.ar\/fe\/qr\/\?p=/)
   })
 
-  it('Eric despacha con la serie de cada equipo y el cliente recibe el seguimiento', async () => {
-    const clienteId = (await a.db.query('SELECT cliente_id FROM pedidos WHERE id = $1', [pedidoId])).rows[0].cliente_id
+  it('Eric despacha cada pedido con la serie de su equipo y el cliente recibe el seguimiento', async () => {
+    const clienteId = (await a.db.query('SELECT cliente_id FROM pedidos WHERE id = $1', [pedidoA])).rows[0].cliente_id
     const ficha = (await request(a.app).get(`/api/admin/clientes/${clienteId}`).set('Cookie', cookies).expect(200)).body
-    const pedido = ficha.pedidos.find((p: { id: string }) => p.id === pedidoId)
-    expect(pedido.equipos.map((e: { numero: number; estado: string; monto: number; cobrado: number }) => [e.numero, e.estado, e.monto, e.cobrado])).toEqual([[1, 'activa', 226800, 226800], [2, 'activa', 226800, 226800]])
-    const [l1, l2] = pedido.equipos.map((e: { licencia: { id: string } }) => e.licencia)
-    await request(a.app).put(`/api/admin/pedidos/${pedidoId}/despacho`).set('Cookie', cookies)
-      .send({ empresa: 'Andreani', seguimiento: 'AND-123', series: [{ licenciaId: l1.id, serie: 'cnt-001' }, { licenciaId: l2.id, serie: 'CNT-001' }] }).expect(400)
-    await request(a.app).put(`/api/admin/pedidos/${pedidoId}/despacho`).set('Cookie', cookies)
-      .send({ empresa: 'Andreani', seguimiento: 'AND-123', series: [{ licenciaId: l1.id, serie: 'cnt-001' }, { licenciaId: l2.id, serie: 'CNT-002' }] }).expect(200)
-    const mail = a.correo.enviados.find(m => m.para === 'nuevo@prueba.com' && /ya salieron/.test(m.asunto))!
-    expect(mail.texto).toContain('AND-123')
-    expect(mail.texto).toContain('Andreani')
-    const acciones = (await a.db.query('SELECT accion FROM bitacora WHERE entidad_id = $1', [pedidoId])).rows.map(x => x.accion)
+    const [pa, pb] = [pedidoA, pedidoB].map(id => ficha.pedidos.find((p: { id: string }) => p.id === id))
+    expect([pa.equipo, pb.equipo].map((e: { estado: string; monto: number; cobrado: number }) => [e.estado, e.monto, e.cobrado])).toEqual([['activa', 252000, 252000], ['activa', 252000, 252000]])
+    // La serie de otro equipo no se puede repetir.
+    await request(a.app).put(`/api/admin/pedidos/${pedidoA}/despacho`).set('Cookie', cookies)
+      .send({ empresa: 'Andreani', seguimiento: 'AND-123', series: [{ licenciaId: pa.equipo.licencia.id, serie: 'cnt-001' }] }).expect(200)
+    await request(a.app).put(`/api/admin/pedidos/${pedidoB}/despacho`).set('Cookie', cookies)
+      .send({ empresa: 'Andreani', seguimiento: 'AND-124', series: [{ licenciaId: pb.equipo.licencia.id, serie: 'CNT-001' }] }).expect(409)
+    // Ni la licencia de otro pedido.
+    await request(a.app).put(`/api/admin/pedidos/${pedidoB}/despacho`).set('Cookie', cookies)
+      .send({ empresa: 'Andreani', seguimiento: 'AND-124', series: [{ licenciaId: pa.equipo.licencia.id, serie: 'CNT-009' }] }).expect(404)
+    await request(a.app).put(`/api/admin/pedidos/${pedidoB}/despacho`).set('Cookie', cookies)
+      .send({ empresa: 'Andreani', seguimiento: 'AND-124', series: [{ licenciaId: pb.equipo.licencia.id, serie: 'CNT-002' }] }).expect(200)
+    const mails = a.correo.enviados.filter(m => m.para === 'nuevo@prueba.com' && /ya salió/.test(m.asunto))
+    expect(mails.map(m => /AND-12[34]/.exec(m.texto ?? '')?.[0])).toEqual(['AND-123', 'AND-124'])
+    const acciones = (await a.db.query('SELECT accion FROM bitacora WHERE entidad_id = $1', [pedidoA])).rows.map(x => x.accion)
     expect(acciones).toEqual(expect.arrayContaining(['pedido_iniciado', 'envio_cargado', 'pedido_despachado', 'despacho_avisado']))
     const deS1 = (await a.db.query('SELECT accion FROM bitacora WHERE entidad_id = $1', [s1])).rows.map(x => x.accion)
     expect(deS1).toEqual(expect.arrayContaining(['checkout_abierto', 'suscripcion_autorizada', 'pago_aprobado']))
@@ -338,11 +337,11 @@ describe('pedir equipos, pagar cada uno y recibirlos', () => {
   it('la ficha y la lista muestran el cliente con sus métricas', async () => {
     const lista = (await request(a.app).get('/api/admin/clientes').set('Cookie', cookies).expect(200)).body.clientes
     const c = lista.find((x: { mail: string }) => x.mail === 'nuevo@prueba.com')
-    // Cobrado: 226.800 (equipo 1) + 226.800 (equipo 2) + 226.800 (el equipo 1 otra vez, después del rechazo) = 680.400.
-    expect(c).toMatchObject({ estado: 'al_dia', equipos: 2, activas: 2, cobrado: 680400 })
+    // Cobrado: 252.000 (equipo 1) + 252.000 (equipo 2) + 252.000 (el equipo 1 otra vez, después del rechazo) = 756.000.
+    expect(c).toMatchObject({ estado: 'al_dia', equipos: 2, activas: 2, cobrado: 756000 })
     const m = (await request(a.app).get('/api/admin/comercial/metricas').set('Cookie', cookies).expect(200)).body
-    // Ingreso anual: 2 × 226.800 = 453.600.
-    expect(m).toMatchObject({ pagando: 1, equiposPagos: 2, licenciasActivas: 2, ingresoAnual: 453600, existentes: 1, porDespachar: 0 })
+    // Ingreso anual: 2 × 252.000 = 504.000.
+    expect(m).toMatchObject({ pagando: 1, equiposPagos: 2, licenciasActivas: 2, ingresoAnual: 504000, existentes: 1, porDespachar: 0 })
   })
 
   it('dar de baja un equipo desde la ficha: cancela solo esa suscripción, sigue hasta el fin del año pago y avisa', async () => {
@@ -359,37 +358,38 @@ describe('pedir equipos, pagar cada uno y recibirlos', () => {
   })
 })
 
-describe('pendientes, equipos sin checkout, arrepentimiento y eliminación', () => {
-  it('un pedido nuevo cancela las pendientes de los equipos sin pagar del anterior (nunca una autorizada)', async () => {
+describe('pendientes, pedidos sin checkout, arrepentimiento y eliminación', () => {
+  it('un pedido nuevo cancela la pendiente del anterior sin pagar (nunca una autorizada)', async () => {
     const { version } = await leerParametro(a.db, 'legales')
     const c = comoCliente('token-otro-1234567')
-    const r1 = await c.post('/pedidos', { cantidad: 1, terminos: version }).expect(200)
-    const r2 = await c.post('/pedidos', { cantidad: 3, terminos: version }).expect(200)
+    const r1 = await c.post('/pedidos', { terminos: version }).expect(200)
+    const r2 = await c.post('/pedidos', { terminos: version }).expect(200)
     expect(preDe(r1.body.suscripcionId)[0]!.status).toBe('cancelled')
     expect((await a.db.query('SELECT estado, preapproval_id FROM suscripciones WHERE id = $1', [r1.body.suscripcionId])).rows[0]).toEqual({ estado: 'abandonada', preapproval_id: null })
-    const nuevas = (await a.db.query('SELECT estado, preapproval_id, monto FROM suscripciones WHERE pedido_id = $1 ORDER BY numero', [r2.body.pedidoId])).rows
-    expect(nuevas.map(x => [x.estado, !!x.preapproval_id, Number(x.monto)])).toEqual([['pendiente_pago', true, 226800], ['pendiente_pago', false, 226800], ['pendiente_pago', false, 226800]])
+    const nueva = (await a.db.query('SELECT estado, preapproval_id, monto FROM suscripciones WHERE pedido_id = $1', [r2.body.pedidoId])).rows
+    expect(nueva.map(x => [x.estado, !!x.preapproval_id, Number(x.monto)])).toEqual([['pendiente_pago', true, 252000]])
     expect((await a.db.query("SELECT detalle->>'motivo' AS m FROM bitacora WHERE accion = 'mp_pendiente_cancelada'")).rows.map(x => x.m)).toContain('reemplazada')
   })
 
-  it('el barrido diario deja abandonados los equipos que nunca se empezaron a pagar en el plazo (sin tocar Mercado Pago)', async () => {
+  it('el barrido diario deja abandonado un pedido que nunca llegó a Mercado Pago en el plazo (sin tocar Mercado Pago)', async () => {
     const otro = (await a.db.query("SELECT id FROM clientes WHERE mail = 'otro@prueba.com'")).rows[0].id
-    await a.db.query("UPDATE suscripciones SET creado_en = now() - interval '8 days' WHERE cliente_id = $1 AND estado = 'pendiente_pago' AND preapproval_id IS NULL", [otro])
+    // Un pedido cuyo checkout no se llegó a crear (Mercado Pago no respondió), de hace 8 días.
+    const p = (await a.db.query("INSERT INTO pedidos (cliente_id, precio_mensual, meses, creado_en) VALUES ($1, 21000, 12, now() - interval '8 days') RETURNING id", [otro])).rows[0].id
+    await a.db.query("INSERT INTO suscripciones (pedido_id, cliente_id, monto, creado_en) VALUES ($1, $2, 252000, now() - interval '8 days')", [p, otro])
     const cambiosAntes = mp.cambios.length
     const r = await barrerPendientesMP(a.ctx, { aplicar: true })
-    expect(r.abandonadosSinCheckout).toBe(2)
+    expect(r.abandonadosSinCheckout).toBe(1)
     expect(mp.cambios.length).toBe(cambiosAntes)
     // La que tiene el checkout abierto (recién creada) no se toca.
     expect((await a.db.query("SELECT count(*)::int AS n FROM suscripciones WHERE cliente_id = $1 AND estado = 'pendiente_pago'", [otro])).rows[0].n).toBe(1)
-    expect((await a.db.query("SELECT count(*)::int AS n FROM bitacora WHERE accion = 'suscripcion_abandonada'")).rows[0].n).toBeGreaterThanOrEqual(2)
+    expect((await a.db.query("SELECT estado FROM suscripciones WHERE pedido_id = $1", [p])).rows[0].estado).toBe('abandonada')
   })
 
   it('arrepentimiento desde la página: cancela, devuelve todo y emite la nota de crédito', async () => {
     const { version } = await leerParametro(a.db, 'legales')
     const c = comoCliente('token-otro-1234567')
-    const { pedidoId, suscripcionId } = (await c.post('/pedidos', { cantidad: 1, terminos: version }).expect(200)).body
+    const { pedidoId, suscripcionId } = (await c.post('/pedidos', { terminos: version }).expect(200)).body
     const pre = preDe(suscripcionId)[0]!
-    // 1 equipo: sin descuento, 252.000.
     expect(pre.monto).toBe(252000)
     mp.autorizar(pre.id)
     await webhook('subscription_preapproval', pre.id).expect(200)
@@ -456,11 +456,11 @@ describe('fin del año sin cargo de un cliente de antes', () => {
     const { version } = await leerParametro(a.db, 'legales')
     const c = comoCliente('token-existente-123')
     expect((await c.get('/estado').expect(200)).body.equiposParaSuscribir).toEqual([{ id: 'EQ-1', nombre: 'Cámara' }])
-    await c.post('/pedidos', { cantidad: 1, terminos: version, equipos: ['OTRO-9'] }).expect(409)
-    const { suscripcionId } = (await c.post('/pedidos', { cantidad: 1, terminos: version, equipos: ['EQ-1'] }).expect(200)).body
+    await c.post('/pedidos', { terminos: version, equipo: 'OTRO-9' }).expect(409)
+    const { suscripcionId } = (await c.post('/pedidos', { terminos: version, equipo: 'EQ-1' }).expect(200)).body
     const pre = preDe(suscripcionId)[0]!
     expect(pre.monto).toBe(252000)
-    expect(pre.motivo).toBe('Centinela: equipo 1 de 1 que ya tenés (anual)')
+    expect(pre.motivo).toBe('Centinela: equipo que ya tenés (anual)')
     mp.autorizar(pre.id)
     await webhook('subscription_preapproval', pre.id).expect(200)
     await webhook('subscription_authorized_payment', mp.cobro(pre.id, 'approved')).expect(200)

@@ -1,7 +1,7 @@
 // Lo comercial, las cuentas puras (08/12/2026). Los esperados están hechos a mano: $21.000 × 12 meses = $252.000 por
 // equipo por año; nunca se copian de lo que devuelve el código.
 import { describe, expect, it } from 'vitest'
-import { avisoFinSinCargo, descuentoPara, totalPedido, COMERCIAL_INICIAL } from '../src/comercial/precio'
+import { avisoFinSinCargo, precioDelPeriodo, COMERCIAL_INICIAL } from '../src/comercial/precio'
 import { origenDelCliente } from '../src/comercial/clientes'
 import { ALFABETO_LICENCIA, bitsLicencia, codigoLicencia, codigoParaMostrar, esDeEquipo, LARGO_LICENCIA, serieNormalizada } from '../src/comercial/licencias'
 import { motivoParaCancelar, esDeLaApp } from '../src/comercial/pendientesMP'
@@ -12,39 +12,20 @@ import { intervalosCortados } from '../src/comercial/acceso'
 import { fechaVisible, msDeFechaTelemet, rangoVisible, restar, vigenciaDeEquipo } from '../src/comercial/vigencia'
 import { formatearPesos, sumarMesesFecha, sumarDiasFecha } from '../src/lib/fecha'
 
-describe('precio de la suscripción anual', () => {
-  it('de entrada: $21.000 por mes, 12 meses, sin descuento', () => {
+describe('precio de la suscripción anual (un equipo por pedido, sin descuento)', () => {
+  it('de entrada: $21.000 por mes, 12 meses: $252.000 por equipo por año', () => {
     expect(COMERCIAL_INICIAL.precioMensual).toBe(21000)
     expect(COMERCIAL_INICIAL.meses).toBe(12)
-    expect(COMERCIAL_INICIAL.descuentos).toEqual([])
-    const uno = totalPedido(1, COMERCIAL_INICIAL)
-    expect(uno.precioPeriodo).toBe(252000)
-    expect(uno.total).toBe(252000)
-    // 3 equipos: 3 × 252.000 = 756.000
-    expect(totalPedido(3, COMERCIAL_INICIAL)).toEqual({ cantidad: 3, precioPeriodo: 252000, subtotal: 756000, descuentoPct: 0, descuento: 0, porEquipo: 252000, total: 756000 })
+    // 21.000 × 12 = 252.000
+    expect(precioDelPeriodo(COMERCIAL_INICIAL)).toBe(252000)
+    // Sin descuento por cantidad ni tope por pedido (15/12/2026).
+    expect(Object.keys(COMERCIAL_INICIAL)).not.toContain('descuentos')
+    expect(Object.keys(COMERCIAL_INICIAL)).not.toContain('maxPorPedido')
   })
 
-  it('descuento por cantidad: el escalón más alto alcanzado', () => {
-    const c = { precioMensual: 21000, meses: 12, descuentos: [{ desde: 10, porcentaje: 15 }, { desde: 5, porcentaje: 10 }] }
-    // 4 equipos: sin descuento, 4 × 252.000 = 1.008.000
-    expect(totalPedido(4, c).total).toBe(1008000)
-    // 5 equipos: cada uno 252.000 − 10 % (25.200) = 226.800; 5 × 226.800 = 1.134.000 (descuento 126.000)
-    expect(totalPedido(5, c)).toMatchObject({ subtotal: 1260000, descuentoPct: 10, descuento: 126000, porEquipo: 226800, total: 1134000 })
-    // 12 equipos: cada uno 252.000 − 15 % (37.800) = 214.200; 12 × 214.200 = 2.570.400 (descuento 453.600)
-    expect(totalPedido(12, c)).toMatchObject({ subtotal: 3024000, descuentoPct: 15, descuento: 453600, porEquipo: 214200, total: 2570400 })
-    expect(descuentoPara(9, c.descuentos)).toBe(10)
-  })
-
-  it('redondea al centavo por equipo: $1.000,55 por mes × 12 = $12.006,60; 3 equipos con 7 % = 3 × $11.166,14', () => {
-    const c = { precioMensual: 1000.55, meses: 12, descuentos: [{ desde: 3, porcentaje: 7 }] }
-    // Por equipo: 12.006,60 × 0,07 = 840,462 → 840,46; 12.006,60 − 840,46 = 11.166,14.
-    // Total: 3 × 11.166,14 = 33.498,42; descuento: 36.019,80 − 33.498,42 = 2.521,38.
-    expect(totalPedido(3, c)).toMatchObject({ precioPeriodo: 12006.6, subtotal: 36019.8, porEquipo: 11166.14, descuento: 2521.38, total: 33498.42 })
-  })
-
-  it('rechaza cantidades que no son enteros positivos', () => {
-    expect(() => totalPedido(0, COMERCIAL_INICIAL)).toThrow()
-    expect(() => totalPedido(1.5, COMERCIAL_INICIAL)).toThrow()
+  it('redondea al centavo: $1.000,55 por mes × 12 = $12.006,60; cada 6 meses, $6.003,30', () => {
+    expect(precioDelPeriodo({ precioMensual: 1000.55, meses: 12 })).toBe(12006.6)
+    expect(precioDelPeriodo({ precioMensual: 1000.55, meses: 6 })).toBe(6003.3)
   })
 })
 

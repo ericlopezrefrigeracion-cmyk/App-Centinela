@@ -1,5 +1,5 @@
 // Clientes (08/12/2026, como Al toque y Ticketya): métricas arriba, la lista con filtros y la ficha de cada uno con sus
-// datos, pedidos (cada equipo con su suscripción de Mercado Pago desde el 15/12/2026: estado, pagos, licencia,
+// datos, pedidos (uno por equipo, con su suscripción de Mercado Pago desde el 15/12/2026: estado, pagos, licencia,
 // suspender, reactivar y dar de baja por equipo; envío y despacho por pedido), pagos, facturas, estado de la cuenta
 // (suspender, reactivar, acceso), bajas, lo que falta aplicar en Telemet y la actividad. Toda acción queda en la
 // actividad del servidor.
@@ -128,15 +128,15 @@ interface Envio { nombre: string; telefono: string; direccion: string; localidad
 interface Fiscal { nombre: string; docTipo: 'DNI' | 'CUIT'; docNro: string; condicionIva: string }
 interface Licencia { id: string; codigo: string; serie: string | null; estado: string; activadaEn: string | null; activadaPor: string | null }
 interface EquipoSuscripcion {
-  id: string; numero: number; monto: number; estado: string; estadoAntesSuspension: string | null; suspendida: { en: string; motivo: string | null } | null
+  id: string; monto: number; estado: string; estadoAntesSuspension: string | null; suspendida: { en: string; motivo: string | null } | null
   equipoExistente: string | null; preapprovalId: string | null; pagadoEn: string | null; proximoCobro: string | null; graciaHasta: string | null
   canceladoEn: string | null; canceladoMotivo: string | null; mpPendiente: { accion: string; error: string | null; intentos: number; desde: string | null } | null
   cobrado: number; cobros: number; licencia: Licencia | null
 }
 interface Pedido {
-  id: string; cantidad: number; precioMensual: number; meses: number; descuentoPct: number; total: number; emailPago: string | null; sinEnvio: boolean
+  id: string; precioMensual: number; meses: number; emailPago: string | null; sinEnvio: boolean
   creadoEn: string; envio: Envio | null; envioCargado: string | null; despacho: { empresa: string | null; seguimiento: string | null; en: string | null; avisado: string | null }
-  entregadoEn: string | null; equipos: EquipoSuscripcion[]
+  entregadoEn: string | null; equipo: EquipoSuscripcion | null
 }
 interface FichaDatos {
   cliente: {
@@ -195,14 +195,14 @@ function Ficha({ id, alCambiar }: { id: string; alCambiar: () => void }) {
         { boton: 'Suspender / Reactivar (arriba)', hace: 'Toda la cuenta: Suspender pausa en Mercado Pago la suscripción de cada equipo y corta el acceso (le llega un mail con el motivo); Reactivar reanuda los cobros y devuelve el acceso. Un equipo suspendido aparte sigue suspendido.' },
         { boton: 'Eliminar', hace: 'Cancela en Mercado Pago la suscripción de cada equipo, borra los datos de envío y lo desactiva. Las facturas se conservan; la cuenta de Telemet no se toca.' },
         { boton: 'Suspender equipo / Reactivar equipo', hace: 'Un solo equipo: pausa (o reanuda) su suscripción en Mercado Pago y corta (o devuelve) sus avisos y sus datos. Los demás equipos siguen igual. Al cliente le llega un mail con el motivo.' },
-        { boton: 'Dar de baja el equipo', hace: 'Cancela la suscripción de ese equipo en Mercado Pago: no se cobra más, sigue hasta el fin del año pago y después el equipo se devuelve (comodato). Los demás siguen igual. Le llega un mail.' },
-        { boton: 'Despachar / Editar el despacho', hace: 'Cargás la empresa, el seguimiento y la serie de cada equipo pagado; al guardar, al cliente le llega el mail con el seguimiento. Si después paga otro equipo del pedido, aparece "por despachar" y lo sumás editando el despacho.' },
+        { boton: 'Dar de baja el equipo / Cancelar el pedido', hace: 'Cancela la suscripción de ese equipo en Mercado Pago: no se cobra más, sigue hasta el fin del año pago y después el equipo se devuelve (comodato). Los demás siguen igual. Le llega un mail. Si el pedido nunca se pagó, lo cancela.' },
+        { boton: 'Despachar / Editar el despacho', hace: 'Cargás la empresa, el seguimiento y la serie del equipo pagado; al guardar, al cliente le llega el mail con el seguimiento.' },
         { boton: 'Reenviar el seguimiento / Marcar entregado', hace: 'Vuelve a mandar el mail del envío; marcar entregado arranca los 10 días del arrepentimiento.' },
         { boton: 'Activar / Deshacer', hace: 'Activa a mano la licencia de un equipo que ya ves en la cuenta del cliente, o la vuelve a despachada.' },
         { boton: 'Reintentar con Mercado Pago / Reintentar (factura)', hace: 'Aparecen solo cuando algo falló: vuelve a intentar pausar o reanudar la suscripción de un equipo en Mercado Pago, o a pedir la factura a ARCA.' },
         { boton: 'Ver (factura)', hace: 'Abre la factura en A4 con el QR de ARCA para imprimirla o guardarla en PDF.' },
       ]}>
-        <p>Todo lo de un cliente en una pantalla. Cada equipo tiene su propia suscripción anual de Mercado Pago (desde el 15/12/2026): se cobra, se suspende y se da de baja por separado, y cada cobro tiene su factura. El descuento por cantidad se fijó al comprar, en el monto de cada equipo. Cada acción queda en su actividad (abajo) y en la Bitácora.</p>
+        <p>Todo lo de un cliente en una pantalla. Cada equipo tiene su propia suscripción anual de Mercado Pago (desde el 15/12/2026): se cobra, se suspende y se da de baja por separado, y cada cobro tiene su factura. Cada pedido es la compra de un equipo (sin descuento por cantidad). Cada acción queda en su actividad (abajo) y en la Bitácora.</p>
       </GuiaAyuda>
       {mensaje && <p className={`aviso aviso-${mensaje.tipo}`} role="status">{mensaje.texto}</p>}
 
@@ -247,7 +247,7 @@ function Ficha({ id, alCambiar }: { id: string; alCambiar: () => void }) {
       <WhatsAppDelCliente clienteId={c.id} />
 
       <section className="tarjeta">
-        <h2>Pedidos y equipos</h2>
+        <h2>Equipos (un pedido por equipo)</h2>
         {d.pedidos.length === 0 && <p className="sub">Todavía no pidió equipos.</p>}
         {d.pedidos.map(p => <PedidoTarjeta key={p.id} p={p} ocupado={ocupado} hacer={hacer} />)}
       </section>
@@ -314,27 +314,27 @@ function PedidoTarjeta({ p, ocupado, hacer }: { p: Pedido; ocupado: boolean; hac
   const [despachando, setDespachando] = useState(false)
   const [empresa, setEmpresa] = useState(p.despacho.empresa ?? '')
   const [seguimiento, setSeguimiento] = useState(p.despacho.seguimiento ?? '')
-  const licencias = p.equipos.flatMap(e => (e.licencia ? [e.licencia] : []))
+  const equipos = p.equipo ? [p.equipo] : []
+  const licencias = equipos.flatMap(e => (e.licencia ? [e.licencia] : []))
   const [series, setSeries] = useState<Record<string, string>>(Object.fromEntries(licencias.map(l => [l.id, l.serie ?? ''])))
   const vivas = licencias.filter(l => l.estado !== 'baja')
-  const pagados = p.equipos.filter(e => e.pagadoEn).length
   const anual = p.meses === 12
   return (
     <div className="pedido">
       <div className="fila" style={{ justifyContent: 'space-between' }}>
-        <strong>{p.cantidad} {p.cantidad === 1 ? 'equipo' : 'equipos'}{p.sinEnvio ? ' que ya tenía' : ''} · {pesos(p.total)} {anual ? 'por año' : `cada ${p.meses} meses`}{p.descuentoPct ? ` (−${p.descuentoPct} % por cantidad)` : ''}</strong>
-        <span className={`etiqueta ${pagados === p.cantidad ? 'e-ok' : 'e-falta'}`}>Pagó {pagados} de {p.cantidad}</span>
+        <strong>{p.sinEnvio ? 'Equipo que ya tenía' : 'Equipo'} · {pesos(p.equipo?.monto ?? p.precioMensual * p.meses)} {anual ? 'por año' : `cada ${p.meses} meses`}</strong>
+        <span className={`etiqueta ${p.equipo?.pagadoEn ? 'e-ok' : 'e-falta'}`}>{p.equipo?.pagadoEn ? 'Pagado' : 'Sin pagar'}</span>
       </div>
       <p className="sub chico">Pedido {fechaHora(p.creadoEn)}{p.emailPago ? ` · paga con ${p.emailPago}` : ''}</p>
       <div className="desplazable-x">
         <table className="tabla">
-          <thead><tr><th>Equipo</th><th>Suscripción</th><th>Licencia y serie</th><th><span className="sub">Acciones</span></th></tr></thead>
-          <tbody>{p.equipos.map(e => {
+          <thead><tr><th>Precio</th><th>Suscripción</th><th>Licencia y serie</th><th><span className="sub">Acciones</span></th></tr></thead>
+          <tbody>{equipos.map(e => {
             const l = e.licencia
             const cobrando = ['activa', 'pago_rechazado', 'cortada'].includes(e.estado)
             return (
               <tr key={e.id}>
-                <td><strong>{e.numero} de {p.cantidad}</strong><br /><span className="sub chico">{pesos(e.monto)} {anual ? 'por año' : `cada ${p.meses} meses`}</span>{e.equipoExistente && <><br /><span className="sub chico">Ya lo tenía: {e.equipoExistente}</span></>}</td>
+                <td><span className="sub chico">{pesos(e.monto)} {anual ? 'por año' : `cada ${p.meses} meses`}</span>{e.equipoExistente && <><br /><span className="sub chico">Ya lo tenía: {e.equipoExistente}</span></>}</td>
                 <td>
                   <span className={`etiqueta ${e.estado === 'activa' ? 'e-ok' : ['pago_rechazado', 'cortada', 'suspendida'].includes(e.estado) ? 'e-error' : 'e-sin_uso'}`}>{TEXTO_SUSCRIPCION[e.estado] ?? e.estado}</span>
                   <p className="sub chico" style={{ margin: '4px 0 0' }}>
@@ -354,7 +354,7 @@ function PedidoTarjeta({ p, ocupado, hacer }: { p: Pedido; ocupado: boolean; hac
                   <>
                     <span className="chico codigo-licencia">{l.codigo}</span><br />
                     {despachando && l.estado !== 'baja'
-                      ? <input aria-label={`Serie del equipo ${e.numero} (licencia ${l.codigo})`} value={series[l.id] ?? ''} onChange={x => setSeries({ ...series, [l.id]: x.target.value })} />
+                      ? <input aria-label={`Serie del equipo (licencia ${l.codigo})`} value={series[l.id] ?? ''} onChange={x => setSeries({ ...series, [l.id]: x.target.value })} />
                       : l.serie ?? <span className="sub">sin serie</span>}{' '}
                     <span className={`etiqueta ${l.estado === 'activa' ? 'e-ok' : l.estado === 'baja' ? 'e-sin_uso' : 'e-falta'}`}>{TEXTO_LICENCIA[l.estado]}</span>{l.activadaEn ? <span className="sub chico"> {l.activadaPor === 'telemet' ? 'por Telemet' : l.activadaPor === 'existente' ? 'ya lo tenía' : 'a mano'}</span> : null}
                   </>
@@ -365,11 +365,11 @@ function PedidoTarjeta({ p, ocupado, hacer }: { p: Pedido; ocupado: boolean; hac
                   {e.suspendida
                     ? <button type="button" className="boton" disabled={ocupado} onClick={() => void hacer(`/admin/suscripciones/${e.id}/reactivar`, 'POST', {}, 'Equipo reactivado: se reanuda su cobro y vuelven sus datos y avisos.')}><Icono nombre="play" /> Reactivar equipo</button>
                     : (cobrando || e.estado === 'suspendida') && <button type="button" className="boton" disabled={ocupado} onClick={() => {
-                      const motivo = window.prompt(`Motivo para suspender el equipo ${e.numero} de ${p.cantidad} (le llega al cliente por mail):`)
+                      const motivo = window.prompt('Motivo para suspender este equipo (le llega al cliente por mail):')
                       if (motivo?.trim()) void hacer(`/admin/suscripciones/${e.id}/suspender`, 'POST', { motivo }, 'Equipo suspendido: se pausa su cobro y se cortan sus datos y avisos. Los demás siguen igual.')
                     }}><Icono nombre="pausa" /> Suspender equipo</button>}
                   {!['cancelada', 'abandonada'].includes(e.estado) && <button type="button" className="boton boton-peligro" disabled={ocupado} onClick={() => void hacer(`/admin/suscripciones/${e.id}/baja`, 'POST', {}, 'Equipo dado de baja: no se cobra más y al cliente le llegó el mail.',
-                    e.estado === 'pendiente_pago' ? `¿Sacar el equipo ${e.numero} de ${p.cantidad} del pedido? No se cobró nada.` : `¿Dar de baja el equipo ${e.numero} de ${p.cantidad}? Se cancela su suscripción en Mercado Pago (no se cobra más), sigue hasta el fin del año pago y después se devuelve. Los demás siguen igual.`)}>Dar de baja el equipo</button>}
+                    e.estado === 'pendiente_pago' ? '¿Cancelar este pedido sin pagar? No se cobró nada.' : '¿Dar de baja este equipo? Se cancela su suscripción en Mercado Pago (no se cobra más), sigue hasta el fin del año pago y después se devuelve. Los demás siguen igual.')}>{e.estado === 'pendiente_pago' ? 'Cancelar el pedido' : 'Dar de baja el equipo'}</button>}
                 </div></td>
               </tr>
             )
@@ -378,10 +378,9 @@ function PedidoTarjeta({ p, ocupado, hacer }: { p: Pedido; ocupado: boolean; hac
       </div>
       {p.envio ? (
         <p className="chico"><Icono nombre="camion" tamano={14} /> {p.envio.nombre} · {p.envio.direccion}, {p.envio.localidad}, {p.envio.provincia} ({p.envio.codigoPostal}) · {p.envio.telefono}{p.envio.aclaracion ? ` · ${p.envio.aclaracion}` : ''}</p>
-      ) : pagados > 0 && !p.sinEnvio ? <p className="aviso aviso-info chico">Todavía no cargó los datos de envío.</p> : null}
+      ) : p.equipo?.pagadoEn && !p.sinEnvio ? <p className="aviso aviso-info chico">Todavía no cargó los datos de envío.</p> : null}
       {p.despacho.en && <p className="chico">Despachado {fechaHora(p.despacho.en)} por {p.despacho.empresa}, seguimiento <strong>{p.despacho.seguimiento}</strong>{p.despacho.avisado ? ` · avisado ${fechaHora(p.despacho.avisado)}` : ' · el mail no salió'}{p.entregadoEn ? ` · entregado ${fechaHora(p.entregadoEn)}` : ''}</p>}
-      {p.despacho.en && vivas.some(l => l.estado === 'por_despachar') && <p className="aviso aviso-error chico">Hay un equipo pagado después del despacho: editá el despacho para cargar su serie.</p>}
-      {pagados > 0 && !p.sinEnvio && (despachando ? (
+      {p.equipo?.pagadoEn && !p.sinEnvio && (despachando ? (
         <div className="despacho">
           <div className="grilla-campos">
             <div><label htmlFor={`emp-${p.id}`}>Empresa de envío</label><input id={`emp-${p.id}`} value={empresa} onChange={e => setEmpresa(e.target.value)} placeholder="Andreani, Correo Argentino…" /></div>

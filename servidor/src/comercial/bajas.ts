@@ -43,7 +43,7 @@ export interface FilaSolicitud {
 
 export interface ResultadoEquipoBaja {
   suscripcionId: string
-  /** El equipo en palabras ("Cámara (CNT-001)" o "tu equipo 2 de 3 (todavía sin despachar)"). */
+  /** El equipo en palabras ("Cámara (CNT-001)" o "tu equipo (todavía sin despachar)"). */
   equipo: string
   /** arrepentimiento: cancelada y devuelta; baja: cancelada, sigue hasta `hasta`. */
   accion: 'arrepentimiento' | 'baja'
@@ -112,7 +112,7 @@ export async function ejecutarBaja(ctx: Contexto, d: { clienteId: string; suscri
     `SELECT s.*, p.entregado_en, p.despachado_en FROM suscripciones s JOIN pedidos p ON p.id = s.pedido_id
      WHERE s.cliente_id = $1 AND ($2::uuid IS NULL OR s.id = $2)
        AND (s.estado NOT IN ('cancelada', 'abandonada') OR (s.cancelado_motivo = 'arrepentimiento' AND EXISTS (SELECT 1 FROM cobros c WHERE c.suscripcion_id = s.id AND c.devuelto_en IS NULL)))
-     ORDER BY s.creado_en, s.numero`,
+     ORDER BY s.creado_en`,
     [d.clienteId, d.suscripcionId])
   const resultado: ResultadoBaja = { equipos: [] }
   for (const s of lista) {

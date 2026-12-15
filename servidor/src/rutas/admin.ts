@@ -365,14 +365,12 @@ export function rutasAdmin(ctx: Contexto): Router {
         .refine(l => new Set(l.map(e => e.id)).size === l.length, 'Los códigos de los equipos no se pueden repetir'),
     }).optional(),
     medicion: z.object({ ga4MeasurementId: z.string().trim().regex(/^(G-[A-Z0-9]+)?$/, 'El ID de Analytics empieza con G-') }).optional(),
-    // Pedido del 08/12/2026 (comercial/precio.ts): precio por equipo, descuento por cantidad, días y el año sin cargo.
+    // Pedido del 08/12/2026 (comercial/precio.ts): precio por equipo, días y el año sin cargo (sin descuento por cantidad
+    // desde el 15/12/2026: cada pedido es de un equipo).
     // Un precio nuevo rige para los pedidos nuevos; las suscripciones ya hechas siguen con el suyo.
     comercial: z.object({
       precioMensual: z.number().positive('El precio tiene que ser mayor que cero').max(10_000_000),
       meses: z.number().int().min(1).max(12),
-      descuentos: z.array(z.object({ desde: z.number().int().min(2, 'El descuento arranca desde 2 equipos').max(1000), porcentaje: z.number().min(0).max(90) }))
-        .max(10).refine(l => new Set(l.map(d => d.desde)).size === l.length, 'Hay dos descuentos desde la misma cantidad'),
-      maxPorPedido: z.number().int().min(1).max(500),
       diasGracia: z.number().int().min(1).max(60),
       diasRecordatorioCorte: z.number().int().min(1).max(30),
       diasAvisoRenovacion: z.number().int().min(1).max(60),

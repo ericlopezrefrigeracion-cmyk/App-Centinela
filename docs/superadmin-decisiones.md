@@ -175,3 +175,14 @@ checkout del primero; los demás se pagan desde `/suscripcion` ("Equipo X de N",
 corta a la mitad con el mismo checkout); los que nunca se pagan quedan abandonados por el ciclo E10 (barrido diario,
 `diasCancelarPendienteMP`). En la ficha: estado, pagos, suspender, reactivar y dar de baja por equipo. Términos versión
 2026-12-15 con re-aceptación.
+
+## Segunda decisión de Eric del 15/12/2026: un equipo por pedido, sin descuento por cantidad
+
+Reemplaza los puntos 2 (descuento) y el pago de varios equipos de la decisión anterior:
+
+1. **Un solo equipo por pedido**, sin elegir la cantidad: cada compra es un equipo con su suscripción y su checkout.
+   Para sumar otro, otra compra. El servidor rechaza (400) cualquier otra cantidad.
+2. **Sin descuento por cantidad por ahora**: se sacó de Precio y cobro, del cálculo y del esquema (migración 017). Si
+   vuelve, se diseña de nuevo sobre compras de un equipo.
+3. **El abuso posible** que se había anotado (pedir muchos equipos para llevarse el descuento y pagar uno) desaparece.
+4. Términos: se ajustó el texto de la versión 2026-12-15 sin subirla, porque nadie la había aceptado todavía.

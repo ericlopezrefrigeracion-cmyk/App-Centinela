@@ -1,16 +1,14 @@
-// Pedidos de equipos (decisiones de Eric del 08/12/2026; desde el 15/12/2026, una suscripción anual por equipo). Un
-// pedido es lo que el cliente compra de una vez: la cantidad, el precio con el descuento por cantidad (calculado al
-// comprar y fijado en cada suscripción), el envío y el despacho. El cobro va por equipo (comercial/suscripciones.ts).
-// El recorrido:
-//   1. El cliente toca "Agregar equipo" en la app → /suscripcion: elige la cantidad, ve el precio por equipo y el total,
-//      acepta los términos y paga el primer equipo en Mercado Pago (iniciarPedido). Cada equipo es su propia
-//      suscripción anual: después paga los demás, uno por uno, desde la misma página ("Equipo 2 de 3"). Si corta a la
-//      mitad, lo retoma desde ahí; lo que nunca se paga queda abandonado por el ciclo E10 (comercial/pendientesMP.ts).
-//   2. Mercado Pago avisa (webhook) cada autorización y cada cobro: esa suscripción queda activa, se registra el cobro,
-//      sale su factura y se crea la licencia de ese equipo (comercial/suscripciones.ts).
-//   3. El cliente carga los datos de envío y de factura (guardarEnvio), una vez por pedido.
-//   4. Eric despacha: la empresa, el número de seguimiento y la serie de cada equipo pagado; el cliente recibe un mail
-//      con el seguimiento (despachar).
+// Pedidos de equipos (decisiones de Eric del 08/12/2026 y del 15/12/2026). Un pedido es una compra de un solo equipo
+// (sin elegir la cantidad ni descuento por cantidad): su suscripción anual de Mercado Pago (comercial/suscripciones.ts)
+// y su envío y despacho. Para sumar otro equipo, otra compra. El recorrido:
+//   1. El cliente toca "Agregar equipo" en la app → /suscripcion: ve el precio, acepta los términos y paga en Mercado
+//      Pago (iniciarPedido). Si corta a la mitad, lo retoma desde ahí (el mismo checkout); si nunca paga, el pedido queda
+//      abandonado por el ciclo E10 (comercial/pendientesMP.ts).
+//   2. Mercado Pago avisa (webhook) la autorización y cada cobro: la suscripción queda activa, se registra el cobro,
+//      sale su factura y se crea la licencia del equipo (comercial/suscripciones.ts).
+//   3. El cliente carga los datos de envío y de factura (guardarEnvio).
+//   4. Eric despacha: la empresa, el número de seguimiento y la serie del equipo; el cliente recibe un mail con el
+//      seguimiento (despachar).
 import { z } from 'zod'
 import type { Contexto } from '../contexto'
 import { registrarBitacora } from '../lib/bitacora'
@@ -26,17 +24,17 @@ import { completarDatosFactura } from './facturas'
 import { serieNormalizada } from './licencias'
 import { cancelarSuscripcionMP } from './pendientesMP'
 import { abrirCheckout, telefonoDe, type FilaSuscripcion } from './suscripciones'
-import { avisoFinSinCargo, totalPedido } from './precio'
+import { avisoFinSinCargo, precioDelPeriodo } from './precio'
 import { enviarAviso } from '../avisos/avisos'
 
 export interface FilaPedido {
-  id: string; cliente_id: string; cantidad: number; precio_mensual: string; meses: number; descuento_pct: string; total: string
+  id: string; cliente_id: string; precio_mensual: string; meses: number
   email_pago: string | null; terminos_version: string | null; sin_envio: boolean
   envio: DatosEnvio | null; envio_cargado_en: Date | null; empresa_envio: string | null; seguimiento: string | null
   despachado_en: Date | null; aviso_despacho_en: Date | null; entregado_en: Date | null; creado_en: Date
 }
 
-/** Si el pedido tiene al menos un equipo pagado (envío, factura y despacho tienen sentido desde ahí). */
+/** Si el equipo del pedido ya se pagó (envío, factura y despacho tienen sentido desde ahí). */
 export async function pedidoConPago(ctx: Contexto, pedidoId: string): Promise<boolean> {
   return !!(await una(ctx.db, 'SELECT 1 FROM suscripciones WHERE pedido_id = $1 AND pagado_en IS NOT NULL LIMIT 1', [pedidoId]))
 }
@@ -73,48 +71,36 @@ export function separarEnvio(d: DatosEnvioForm): { fiscal: DatosFiscales; envio:
 // ─── 1. Iniciar el pedido ─────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Un pedido nuevo: una suscripción por equipo, todas con el monto del precio anual menos el descuento que corresponde a
- * la cantidad (fijado ahora). Abre el checkout del primer equipo; los demás se pagan después desde /suscripcion. Los
- * equipos sin pagar de un pedido anterior del mismo cliente se cancelan (E10, 6: al reintentar).
+ * Un pedido nuevo: un equipo, con su suscripción por el precio del período (fijado ahora), y abre su checkout. Un pedido
+ * anterior del mismo cliente que nunca se pagó se cancela (E10, 6: al reintentar). equipo: un equipo que ya tiene
+ * (sin envío), por su id de Telemet.
  */
-export async function iniciarPedido(ctx: Contexto, c: FilaCliente, d: { cantidad: number; terminos: string; email: string | null; ip: string | null; equipos?: string[] }):
+export async function iniciarPedido(ctx: Contexto, c: FilaCliente, d: { terminos: string; email: string | null; ip: string | null; equipo?: string | null }):
   Promise<{ pedidoId: string; suscripcionId: string; initPoint: string }> {
   const [comercial, legales] = await Promise.all([leerParametro(ctx.db, 'comercial'), leerParametro(ctx.db, 'legales')])
   if (d.terminos !== legales.version) throw new AppError(409, 'Hay una versión más nueva de los términos: recargá la página.', 'terminos_viejos')
-  // Suscribir equipos que ya tiene (sin envío): tienen que ser suyos, sin licencia y no estar en otro pedido.
-  const equipos = d.equipos?.length ? [...new Set(d.equipos.map(serieNormalizada))] : null
-  if (equipos) {
-    const libres = new Set((await equiposParaSuscribir(ctx, c)).map(e => serieNormalizada(e.id)))
-    if (!equipos.every(e => libres.has(e))) throw new AppError(409, 'Alguno de esos equipos ya tiene suscripción o no es tuyo. Recargá la página.')
-    d = { ...d, cantidad: equipos.length }
+  // Suscribir un equipo que ya tiene (sin envío): tiene que ser suyo, sin licencia y no estar en otro pedido.
+  const equipo = d.equipo ? serieNormalizada(d.equipo) : null
+  if (equipo && !(await equiposParaSuscribir(ctx, c)).some(e => serieNormalizada(e.id) === equipo)) {
+    throw new AppError(409, 'Ese equipo ya tiene suscripción o no es tuyo. Recargá la página.')
   }
-  if (d.cantidad > comercial.maxPorPedido) throw new AppError(400, `Por pedido, hasta ${comercial.maxPorPedido} equipos. Para más, escribinos.`)
   if (c.suspendido_en) throw new AppError(409, 'Tu cuenta está suspendida: escribinos para resolverlo.', 'cliente_suspendido')
   await exigirMP(ctx)
-  const t = totalPedido(d.cantidad, comercial)
+  const monto = precioDelPeriodo(comercial)
   if (c.terminos_version !== legales.version) {
     await ctx.db.query('UPDATE clientes SET terminos_version = $2, terminos_aceptados_en = now(), terminos_ip = $3 WHERE id = $1', [c.id, legales.version, d.ip])
     await registrarBitacora(ctx.db, { accion: 'terminos_aceptados', entidad: 'cliente', entidadId: c.id, detalle: { version: legales.version, alPagar: true }, ip: d.ip })
   }
   const anteriores = await filas<FilaSuscripcion>(ctx.db, "SELECT * FROM suscripciones WHERE cliente_id = $1 AND estado = 'pendiente_pago'", [c.id])
-  const { pedido, primera } = await transaccion(ctx.db, async tx => {
+  const { pedido, s } = await transaccion(ctx.db, async tx => {
     const pedido = (await una<FilaPedido>(tx,
-      `INSERT INTO pedidos (cliente_id, cantidad, precio_mensual, meses, descuento_pct, total, email_pago, terminos_version, sin_envio)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-      [c.id, d.cantidad, comercial.precioMensual, comercial.meses, t.descuentoPct, t.total, d.email ?? c.mail, legales.version, !!equipos]))!
-    let primera: FilaSuscripcion | null = null
-    for (let i = 1; i <= d.cantidad; i++) {
-      const s = (await una<FilaSuscripcion>(tx,
-        'INSERT INTO suscripciones (pedido_id, cliente_id, numero, equipo_existente, monto) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-        [pedido.id, c.id, i, equipos?.[i - 1] ?? null, t.porEquipo]))!
-      primera ??= s
-    }
-    return { pedido, primera: primera! }
+      'INSERT INTO pedidos (cliente_id, precio_mensual, meses, email_pago, terminos_version, sin_envio) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+      [c.id, comercial.precioMensual, comercial.meses, d.email ?? c.mail, legales.version, !!equipo]))!
+    const s = (await una<FilaSuscripcion>(tx,
+      'INSERT INTO suscripciones (pedido_id, cliente_id, equipo_existente, monto) VALUES ($1, $2, $3, $4) RETURNING *', [pedido.id, c.id, equipo, monto]))!
+    return { pedido, s }
   })
-  await registrarBitacora(ctx.db, {
-    accion: 'pedido_iniciado', entidad: 'pedido', entidadId: pedido.id, ip: d.ip,
-    detalle: { cliente: c.id, cantidad: d.cantidad, porEquipo: t.porEquipo, total: t.total, descuentoPct: t.descuentoPct, ...(equipos ? { sinEnvio: equipos } : {}) },
-  })
+  await registrarBitacora(ctx.db, { accion: 'pedido_iniciado', entidad: 'pedido', entidadId: pedido.id, ip: d.ip, detalle: { cliente: c.id, monto, ...(equipo ? { sinEnvio: equipo } : {}) } })
   for (const a of anteriores) {
     if (!a.preapproval_id) {
       const r = await ctx.db.query("UPDATE suscripciones SET estado = 'abandonada', cancelado_en = now(), cancelado_motivo = 'reemplazada' WHERE id = $1 AND estado = 'pendiente_pago' AND preapproval_id IS NULL", [a.id])
@@ -124,17 +110,17 @@ export async function iniciarPedido(ctx: Contexto, c: FilaCliente, d: { cantidad
     await cancelarSuscripcionMP(ctx, { preapprovalId: a.preapproval_id, suscripcionId: a.id, motivo: 'reemplazada', soloPendiente: true, ip: d.ip })
       .catch(err => ctx.log.warn({ err, suscripcionId: a.id }, 'No se pudo cancelar la suscripción pendiente anterior (la levanta el barrido)'))
   }
-  const initPoint = await abrirCheckout(ctx, primera.id)
-  return { pedidoId: pedido.id, suscripcionId: primera.id, initPoint }
+  const initPoint = await abrirCheckout(ctx, s.id)
+  return { pedidoId: pedido.id, suscripcionId: s.id, initPoint }
 }
 
 // ─── 3. Envío ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** El cliente (o Eric desde la ficha) carga los datos de envío y de factura de un pedido con algún equipo pagado. */
+/** El cliente (o Eric desde la ficha) carga los datos de envío y de factura de un pedido pagado. */
 export async function guardarEnvio(ctx: Contexto, pedidoId: string, clienteId: string, d: DatosEnvioForm, quien: { usuarioId?: string | null; ip: string | null }): Promise<void> {
   const p = await una<FilaPedido>(ctx.db, 'SELECT * FROM pedidos WHERE id = $1 AND cliente_id = $2', [pedidoId, clienteId])
   if (!p) throw new AppError(404, 'No existe ese pedido')
-  if (!(await pedidoConPago(ctx, p.id))) throw new AppError(409, 'El pedido todavía no tiene ningún equipo pagado.')
+  if (!(await pedidoConPago(ctx, p.id))) throw new AppError(409, 'El pedido todavía no está pagado.')
   if (p.despachado_en && !quien.usuarioId) throw new AppError(409, 'El pedido ya salió: si hay que cambiar algo del envío, escribinos.')
   const { fiscal, envio } = separarEnvio(d)
   await ctx.db.query('UPDATE pedidos SET envio = $2, envio_cargado_en = COALESCE(envio_cargado_en, now()) WHERE id = $1', [p.id, JSON.stringify(envio)])
@@ -145,10 +131,9 @@ export async function guardarEnvio(ctx: Contexto, pedidoId: string, clienteId: s
   })
   await completarDatosFactura(ctx, { clienteId })
   if (!p.envio && !quien.usuarioId) {
-    const pagos = await una<{ pagados: number }>(ctx.db, 'SELECT count(*) FILTER (WHERE pagado_en IS NOT NULL)::int AS pagados FROM suscripciones WHERE pedido_id = $1', [p.id])
     await avisarSuperadmin(ctx, {
       asunto: 'Centinela: pedido listo para despachar', titulo: 'Pedido listo para despachar',
-      texto: `${envio.nombre} cargó los datos de envío (${envio.localidad}, ${envio.provincia}). Pagó ${pagos?.pagados ?? 0} de ${p.cantidad === 1 ? '1 equipo' : `${p.cantidad} equipos`}.`,
+      texto: `${envio.nombre} cargó los datos de envío (${envio.localidad}, ${envio.provincia}) de su equipo pagado.`,
       boton: { texto: 'Abrir la ficha', ruta: `/admin/clientes/${clienteId}` },
     })
   }
@@ -182,14 +167,13 @@ export const despachoSchema = z.object({
 })
 
 /**
- * Eric despacha: empresa, seguimiento y la serie de cada equipo pagado (emparejamiento, decisión 7). El cliente recibe
- * el mail con el seguimiento (una vez; si Eric corrige el número, otra vez con el número nuevo). Un equipo del pedido
- * que se paga después del despacho aparece "por despachar" y se suma editando el despacho.
+ * Eric despacha: empresa, seguimiento y la serie del equipo (emparejamiento, decisión 7). El cliente recibe el mail con
+ * el seguimiento (una vez; si Eric corrige el número, otra vez con el número nuevo).
  */
 export async function despachar(ctx: Contexto, pedidoId: string, d: z.infer<typeof despachoSchema>, quien: { usuarioId: string; ip: string | null }): Promise<void> {
   const p = await una<FilaPedido>(ctx.db, 'SELECT * FROM pedidos WHERE id = $1', [pedidoId])
   if (!p) throw new AppError(404, 'No existe ese pedido')
-  if (!(await pedidoConPago(ctx, p.id))) throw new AppError(409, 'El pedido todavía no tiene ningún equipo pagado.')
+  if (!(await pedidoConPago(ctx, p.id))) throw new AppError(409, 'El pedido todavía no está pagado.')
   const series = d.series.map(s => ({ ...s, serie: serieNormalizada(s.serie) }))
   if (new Set(series.map(s => s.serie)).size !== series.length) throw new AppError(400, 'Hay dos equipos con la misma serie.')
   await transaccion(ctx.db, async tx => {
@@ -219,12 +203,9 @@ export async function avisarDespacho(ctx: Contexto, pedidoId: string): Promise<v
   const p = (await una<FilaPedido>(ctx.db, 'SELECT * FROM pedidos WHERE id = $1', [pedidoId]))!
   const c = (await una<FilaCliente>(ctx.db, 'SELECT * FROM clientes WHERE id = $1', [p.cliente_id]))!
   if (c.prueba || !p.seguimiento) return
-  const enCamino = await una<{ n: number }>(ctx.db,
-    "SELECT count(*)::int AS n FROM licencias l JOIN suscripciones s ON s.id = l.suscripcion_id WHERE s.pedido_id = $1 AND l.estado <> 'baja' AND l.serie IS NOT NULL", [p.id])
-  const varios = (enCamino?.n ?? 1) > 1
   await ctx.db.query('UPDATE pedidos SET aviso_despacho_en = NULL WHERE id = $1', [p.id])
   await enviarAlCliente(ctx, c.mail, {
-    asunto: varios ? 'Centinela: tus equipos ya salieron' : 'Centinela: tu equipo ya salió', titulo: varios ? 'Tus equipos ya salieron' : 'Tu equipo ya salió',
+    asunto: 'Centinela: tu equipo ya salió', titulo: 'Tu equipo ya salió',
     texto: `Lo despachamos por ${p.empresa_envio}. Número de seguimiento: ${p.seguimiento}.${p.envio ? `\n\nVa a: ${p.envio.direccion}, ${p.envio.localidad}, ${p.envio.provincia} (${p.envio.codigoPostal}).` : ''}\n\nCuando llegue, enchufalo y vinculalo desde la app con el botón "Agregar equipo".`,
     boton: { texto: 'Ver mi pedido', ruta: `/suscripcion?pedido=${p.id}` },
   })
@@ -282,7 +263,7 @@ export async function avisarFinSinCargo(ctx: Contexto): Promise<number> {
     await enviarAviso(ctx, {
       tipo: 'cuenta', mail: c.mail, telefono: telefonoDe(c), canales: ['email', 'whatsapp'], entidad: { tipo: 'cliente', id: c.id },
       asunto: `Centinela: el ${formatearFecha(fin)} termina el año sin cargo`, titulo: 'Termina tu año sin cargo',
-      texto: `El ${formatearFecha(fin)} termina el año sin cargo de ${lista}. Desde ese día, si no están suscriptos, se cortan sus avisos y el acceso a sus datos.\n\nPara que sigan andando, suscribilos desde Mi suscripción: es sin envío (son los que ya tenés), cada uno con su suscripción anual, y el año pago empieza cuando termina el sin cargo.`,
+      texto: `El ${formatearFecha(fin)} termina el año sin cargo de ${lista}. Desde ese día, si no están suscriptos, se cortan sus avisos y el acceso a sus datos.\n\nPara que sigan andando, suscribilos desde Mi suscripción, de a uno: es sin envío (son los que ya tenés), cada uno con su suscripción anual, y el año pago empieza cuando termina el sin cargo.`,
       boton: { texto: 'Suscribir mis equipos', ruta: '/suscripcion' },
     })
   }

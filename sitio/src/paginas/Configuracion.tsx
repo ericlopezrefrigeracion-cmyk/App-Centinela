@@ -58,7 +58,7 @@ export function Configuracion({ preferencias }: { preferencias?: ReactNode }) {
         { boton: 'Preferencias', hace: 'Arriba de todo: tu tema (Claro, Auto u Oscuro; Auto sigue el del dispositivo) y si se muestran estas ayudas. Son tuyas y se guardan en tu cuenta, sin botón Guardar.' },
         { boton: 'Guardar (de cada tarjeta)', hace: 'Guarda solo esa tarjeta y queda en la Bitácora. La landing toma los cambios de Marca, Casos de uso y Mensaje enseguida.' },
         { boton: 'Bitácora', hace: 'Cuántos días se guarda la bitácora (mínimo 365, los pone la base).' },
-        { boton: 'Agregar … / quitar', hace: 'Suman o sacan direcciones de la casilla, servicios de códigos, casos de uso, pilares y preguntas, descuentos por cantidad.' },
+        { boton: 'Agregar … / quitar', hace: 'Suman o sacan direcciones de la casilla, servicios de códigos, casos de uso, pilares y preguntas.' },
       ]}>
         <p>Los datos que cambian sin programar: precio y cobro, términos, marca y lema, direcciones de la casilla, a quién avisar, medición, códigos de verificación, la cuenta de demostración, los casos de uso y el mensaje de la landing. El tema (Claro, Auto u Oscuro) y las ayudas están abajo del menú.</p>
       </GuiaAyuda>

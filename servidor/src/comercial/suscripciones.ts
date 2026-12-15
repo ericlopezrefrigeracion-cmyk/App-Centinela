@@ -1,6 +1,6 @@
-// Una suscripción anual de Mercado Pago por equipo (decisión de Eric del 15/12/2026): cada equipo se cobra, se pausa,
-// se cancela y se da de baja solo, sin tocar los demás. El pedido (comercial/pedidos.ts) es la compra; acá vive el
-// cobro de cada equipo:
+// Una suscripción anual de Mercado Pago por equipo (decisiones de Eric del 15/12/2026): cada equipo se cobra, se pausa,
+// se cancela y se da de baja solo, sin tocar los demás. Cada pedido (comercial/pedidos.ts) es la compra de un equipo;
+// acá vive su cobro:
 //   - abrirCheckout: la suscripción del equipo en Mercado Pago ("pending" hasta que el cliente la autoriza en el
 //     checkout). Se crea al tocar Pagar y se reusa si el cliente corta a la mitad y vuelve (init_point guardado).
 //   - aplicarEventoMP: los avisos de Mercado Pago (siempre consultando el recurso, E10 5), idempotentes.
@@ -30,7 +30,7 @@ import { enviarAviso } from '../avisos/avisos'
 export type EstadoSuscripcion = 'pendiente_pago' | 'activa' | 'pago_rechazado' | 'cortada' | 'suspendida' | 'cancelada' | 'abandonada'
 
 export interface FilaSuscripcion {
-  id: string; pedido_id: string; cliente_id: string; numero: number; equipo_existente: string | null; monto: string
+  id: string; pedido_id: string; cliente_id: string; equipo_existente: string | null; monto: string
   estado: EstadoSuscripcion; estado_antes_suspension: EstadoSuscripcion | null; suspendida_en: Date | null; suspendida_motivo: string | null
   preapproval_id: string | null; init_point: string | null
   proximo_cobro: Date | null; pagado_en: Date | null; gracia_hasta: Date | null; aviso_corte_en: Date | null; recordatorio_corte_en: Date | null
@@ -52,17 +52,16 @@ const clienteDe = (ctx: Contexto, id: string) => una<FilaCliente>(ctx.db, 'SELEC
 
 /**
  * El equipo de una suscripción en palabras, para los avisos (el corte es por equipo): su nombre en la app y su serie
- * ("Cámara de carnes (CNT-001)"), o "tu equipo 2 de 3 (todavía sin despachar)".
+ * ("Cámara de carnes (CNT-001)"), o "tu equipo (todavía sin despachar)".
  */
-export async function nombreDeEquipo(ctx: Contexto, s: Pick<FilaSuscripcion, 'id' | 'numero' | 'pedido_id' | 'equipo_existente'>, c: Pick<FilaCliente, 'equipos_telemet'>): Promise<string> {
+export async function nombreDeEquipo(ctx: Contexto, s: Pick<FilaSuscripcion, 'id' | 'equipo_existente'>, c: Pick<FilaCliente, 'equipos_telemet'>): Promise<string> {
   const l = await una<{ serie: string | null }>(ctx.db, 'SELECT serie FROM licencias WHERE suscripcion_id = $1', [s.id])
   const serie = l?.serie ?? s.equipo_existente
   if (serie) {
     const nombre = c.equipos_telemet.find(e => esDeEquipo(serie, e))?.nombre
     return nombre ? `${nombre} (${serie})` : serie
   }
-  const p = await una<{ cantidad: number }>(ctx.db, 'SELECT cantidad FROM pedidos WHERE id = $1', [s.pedido_id])
-  return p && p.cantidad > 1 ? `tu equipo ${s.numero} de ${p.cantidad} (todavía sin despachar)` : 'tu equipo (todavía sin despachar)'
+  return 'tu equipo (todavía sin despachar)'
 }
 
 // ─── Checkout de cada equipo ──────────────────────────────────────────────────────────────────────────────────
@@ -94,7 +93,7 @@ export async function abrirCheckout(ctx: Contexto, suscripcionId: string, client
   const r = await mp.crearSuscripcion({
     referencia: s.id, email: p.email_pago ?? c.mail, monto: Number(s.monto), moneda: 'ARS', frecuenciaMeses: p.meses,
     // reason: hasta 60 caracteres (referencia de POST /preapproval).
-    motivo: `Centinela: equipo ${s.numero} de ${p.cantidad}${s.equipo_existente ? ' que ya tenés' : ''} (${anual ? 'anual' : `cada ${p.meses} meses`})`,
+    motivo: `Centinela: ${s.equipo_existente ? 'equipo que ya tenés' : '1 equipo'} (${anual ? 'anual' : `cada ${p.meses} meses`})`,
     volverA: volverA(ctx, p.id, s.id), intento: s.id,
   })
   const anotada = await ctx.db.query(
@@ -105,7 +104,7 @@ export async function abrirCheckout(ctx: Contexto, suscripcionId: string, client
     if (otra?.init_point && otra.estado === 'pendiente_pago') return otra.init_point
     throw new AppError(409, 'Ese equipo ya no está esperando el pago: recargá la página.', 'no_pendiente')
   }
-  await registrarBitacora(ctx.db, { accion: 'checkout_abierto', entidad: 'suscripcion', entidadId: s.id, detalle: { pedido: p.id, numero: s.numero, monto: Number(s.monto), preapprovalId: r.id } })
+  await registrarBitacora(ctx.db, { accion: 'checkout_abierto', entidad: 'suscripcion', entidadId: s.id, detalle: { pedido: p.id, monto: Number(s.monto), preapprovalId: r.id } })
   return r.initPoint
 }
 
@@ -210,41 +209,31 @@ export async function registrarCobro(ctx: Contexto, s: FilaSuscripcion, pago: { 
   })
   if (!cobro) return
   const cliente = (await clienteDe(ctx, s.cliente_id))!
-  await registrarBitacora(ctx.db, { accion: 'pago_aprobado', entidad: 'suscripcion', entidadId: s.id, detalle: { cobro: cobro.id, pedido: p.id, numero: s.numero, monto: pago.monto, primero, periodo: `${cobro.desde} a ${cobro.hasta}` } })
+  await registrarBitacora(ctx.db, { accion: 'pago_aprobado', entidad: 'suscripcion', entidadId: s.id, detalle: { cobro: cobro.id, pedido: p.id, monto: pago.monto, primero, periodo: `${cobro.desde} a ${cobro.hasta}` } })
   await facturarCobro(ctx, cobro.id, { horasEspera: comercial.horasEsperaDatosFactura })
   if (s.estado === 'cortada') await registrarBitacora(ctx.db, { accion: 'suscripcion_reactivada_por_pago', entidad: 'suscripcion', entidadId: s.id })
   if (cliente.prueba || !primero) return
-  const cuenta = (await una<{ pagados: number; pendientes: number }>(ctx.db,
-    "SELECT count(*) FILTER (WHERE pagado_en IS NOT NULL)::int AS pagados, count(*) FILTER (WHERE estado = 'pendiente_pago')::int AS pendientes FROM suscripciones WHERE pedido_id = $1", [p.id]))!
   const equipo = await nombreDeEquipo(ctx, s, cliente)
-  const deCuantos = p.cantidad > 1 ? ` (equipo ${s.numero} de ${p.cantidad})` : ''
-  const faltan = cuenta.pendientes > 0
-    ? `\n\nCada equipo tiene su propia suscripción: ${cuenta.pendientes === 1 ? 'te falta pagar 1 equipo' : `te faltan pagar ${cuenta.pendientes} equipos`} de este pedido. Seguí desde Mi suscripción.`
-    : ''
   const anual = p.meses === 12
   if (p.sin_envio) {
     await enviarAlCliente(ctx, cliente.mail, {
       asunto: 'Centinela: tu equipo sigue andando', titulo: 'Tu equipo quedó suscripto',
-      texto: `Recibimos el pago de ${equipo}${deCuantos}: ${formatearPesos(Number(s.monto))} ${anual ? 'por año' : `cada ${p.meses} meses`}. Sigue funcionando sin cortes: el período pago va del ${formatearFecha(cobro.desde)} al ${formatearFecha(cobro.hasta)}. No hay nada que enviar ni que instalar.${faltan}`,
-      boton: { texto: cuenta.pendientes ? 'Pagar el que sigue' : 'Ver mi suscripción', ruta: `/suscripcion?pedido=${p.id}` },
+      texto: `Recibimos el pago de ${equipo}: ${formatearPesos(Number(s.monto))} ${anual ? 'por año' : `cada ${p.meses} meses`}. Sigue funcionando sin cortes: el período pago va del ${formatearFecha(cobro.desde)} al ${formatearFecha(cobro.hasta)}. No hay nada que enviar ni que instalar.`,
+      boton: { texto: 'Ver mi suscripción', ruta: `/suscripcion?pedido=${p.id}` },
     }).catch(err => ctx.log.warn({ err }, 'No se pudo avisar el pago al cliente'))
   } else {
     await enviarAlCliente(ctx, cliente.mail, {
       asunto: 'Centinela: recibimos tu pago', titulo: 'Recibimos tu pago',
-      texto: `La suscripción de tu equipo${deCuantos} está activa: ${formatearPesos(Number(s.monto))} ${anual ? 'por año' : `cada ${p.meses} meses`}, hasta el ${formatearFecha(cobro.hasta)}. Se renueva sola y te avisamos antes.${faltan}${!faltan && !p.envio ? '\n\nFalta un paso: cargá los datos de envío y de factura para que te mandemos el equipo.' : ''}`,
-      boton: { texto: cuenta.pendientes ? 'Pagar el que sigue' : p.envio ? 'Ver mi suscripción' : 'Cargar los datos de envío', ruta: `/suscripcion?pedido=${p.id}` },
+      texto: `La suscripción de tu equipo está activa: ${formatearPesos(Number(s.monto))} ${anual ? 'por año' : `cada ${p.meses} meses`}, hasta el ${formatearFecha(cobro.hasta)}. Se renueva sola y te avisamos antes.${p.envio ? '' : '\n\nFalta un paso: cargá los datos de envío y de factura para que te mandemos el equipo.'}`,
+      boton: { texto: p.envio ? 'Ver mi suscripción' : 'Cargar los datos de envío', ruta: `/suscripcion?pedido=${p.id}` },
     }).catch(err => ctx.log.warn({ err }, 'No se pudo avisar el pago al cliente'))
   }
-  // A Eric: con el primer pago del pedido y con cada pago que llega después de despachar (hay que mandar otro equipo).
-  if (cuenta.pagados === 1 || (p.despachado_en && !p.sin_envio)) {
-    const quien = [cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || cliente.mail
-    await avisarSuperadmin(ctx, {
-      asunto: p.despachado_en && !p.sin_envio ? 'Centinela: un equipo más para despachar' : `Centinela: pedido con su primer pago (${p.cantidad} ${p.cantidad === 1 ? 'equipo' : 'equipos'})`,
-      titulo: p.despachado_en && !p.sin_envio ? 'Un equipo más para despachar' : 'Pedido con su primer pago',
-      texto: `${quien} pagó ${equipo}${deCuantos}, ${formatearPesos(Number(s.monto))}. Lleva ${cuenta.pagados} de ${p.cantidad} pagados.${p.sin_envio ? ' Sin envío.' : p.envio ? ' Ya cargó los datos de envío.' : ' Todavía no cargó los datos de envío.'}`,
-      boton: { texto: 'Abrir la ficha', ruta: `/admin/clientes/${s.cliente_id}` },
-    })
-  }
+  const quien = [cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || cliente.mail
+  await avisarSuperadmin(ctx, {
+    asunto: 'Centinela: pedido pagado', titulo: 'Pedido pagado',
+    texto: `${quien} pagó ${equipo}, ${formatearPesos(Number(s.monto))}.${p.sin_envio ? ' Sin envío (ya lo tenía).' : p.envio ? ' Ya cargó los datos de envío: está para despachar.' : ' Todavía no cargó los datos de envío.'}`,
+    boton: { texto: 'Abrir la ficha', ruta: `/admin/clientes/${s.cliente_id}` },
+  })
 }
 
 /** Un cobro rechazado: aviso con la fecha del corte (siempre se avisa antes) y días de gracia. */
@@ -443,7 +432,7 @@ export async function avisarRenovaciones(ctx: Contexto): Promise<number> {
      WHERE s.estado = 'activa' AND s.pagado_en IS NOT NULL AND s.proximo_cobro IS NOT NULL
        AND s.proximo_cobro < now() + make_interval(days => $1) AND s.proximo_cobro > now()
        AND s.aviso_renovacion_de IS DISTINCT FROM s.proximo_cobro AND c.eliminado_en IS NULL
-     ORDER BY s.cliente_id, s.proximo_cobro, s.numero`, [diasAvisoRenovacion])
+     ORDER BY s.cliente_id, s.proximo_cobro`, [diasAvisoRenovacion])
   const porCliente = new Map<string, FilaSuscripcion[]>()
   for (const s of proximos) porCliente.set(s.cliente_id, [...(porCliente.get(s.cliente_id) ?? []), s])
   for (const [clienteId, lista] of porCliente) {
