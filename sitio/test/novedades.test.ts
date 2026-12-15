@@ -6,7 +6,7 @@
 // corre `node huellas.mjs` ahí, se pega la huella nueva acá y se copian el archivo y este test a todos el mismo día.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  CADA_MS, ESTABLE_MS, JUNTAR_MS, OCULTO_MS, RESPALDO_MS, TODOS,
+  CADA_MS, ESTABLE_MS, JUNTAR_MS, MINIMO_MS, OCULTO_MS, RESPALDO_MS, TODOS,
   crearCanal, esperaPorDefecto, recargaAutomatica, transporteSSE,
   type DocumentoVisible, type Enlace, type FuenteDeEventos, type Transporte,
 } from '../src/lib/novedades'
@@ -15,7 +15,7 @@ import {
 const CARPETA = '../src/lib/'
 
 const HUELLAS: Record<string, string> = {
-  'novedades.ts': 'b8aae184',
+  'novedades.ts': '26f7060b',
 }
 
 async function leer(archivo: string): Promise<string> {
@@ -288,7 +288,7 @@ describe('transporteSSE', () => {
 
 describe('recargaAutomatica', () => {
   /** Un canal con su transporte de mentira y un reloj que avanza con los timers falsos. */
-  function armar(opciones: { temas?: string[]; cadaMs?: number; sucio?: () => boolean } = {}) {
+  function armar(opciones: { temas?: string[]; cadaMs?: number; sucio?: () => boolean; minimoMs?: number } = {}) {
     const canal = crearCanal()
     const t = transporteFalso()
     const doc = documentoFalso()
@@ -300,7 +300,9 @@ describe('recargaAutomatica', () => {
     const avanzar = (ms: number) => {
       for (let falta = ms; falta > 0; falta -= PASO) { const paso = Math.min(PASO, falta); reloj += paso; vi.advanceTimersByTime(paso) }
     }
-    const frenar = recargaAutomatica({ temas: 'temas' in opciones ? opciones.temas : ['pedidos'], cadaMs: opciones.cadaMs, recargar, doc, sucio: opciones.sucio, canal, ahora: () => reloj })
+    const frenar = recargaAutomatica({ temas: 'temas' in opciones ? opciones.temas : ['pedidos'], cadaMs: opciones.cadaMs, recargar, doc, sucio: opciones.sucio, canal, ahora: () => reloj, minimoMs: opciones.minimoMs })
+    // La pantalla ya lleva un rato abierta (pasó el mínimo desde su carga de entrada): el primer aviso sale enseguida.
+    avanzar(MINIMO_MS)
     return { canal, t, doc, recargar, avanzar, frenar }
   }
 
@@ -339,6 +341,35 @@ describe('recargaAutomatica', () => {
     for (let i = 0; i < 10; i++) { t.enlace!.tema('pedidos'); t.enlace!.tema('chat') }
     avanzar(JUNTAR_MS)
     expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('los avisos que siguen a un pedido esperan el mínimo y salen en uno solo', () => {
+    const { t, recargar, avanzar } = armar()
+    t.enlace!.abierto()
+    t.enlace!.tema('pedidos')
+    avanzar(JUNTAR_MS)
+    expect(recargar).toHaveBeenCalledTimes(1)
+    // Diez mutaciones más en el segundo siguiente: ningún pedido hasta cumplir el mínimo desde el anterior.
+    for (let i = 0; i < 10; i++) { t.enlace!.tema('pedidos'); avanzar(100) }
+    expect(recargar).toHaveBeenCalledTimes(1)
+    avanzar(MINIMO_MS - 1_000)
+    expect(recargar).toHaveBeenCalledTimes(2)
+    avanzar(MINIMO_MS * 2)
+    expect(recargar).toHaveBeenCalledTimes(2)
+  })
+
+  it('una pantalla pesada pone su propio mínimo entre pedidos por aviso', () => {
+    const { t, recargar, avanzar } = armar({ minimoMs: 15_000 })
+    t.enlace!.abierto()
+    // La pantalla entró hace 3 s: el primer aviso espera a que se cumplan los 15 s desde la carga de entrada.
+    t.enlace!.tema('pedidos')
+    avanzar(15_000 - MINIMO_MS - 250)
+    expect(recargar).toHaveBeenCalledTimes(0)
+    avanzar(250)
+    expect(recargar).toHaveBeenCalledTimes(1)
+    // Un minuto de avisos cada segundo: 4 pedidos (uno cada 15 s), no 60.
+    for (let i = 0; i < 60; i++) { t.enlace!.tema('pedidos'); avanzar(1_000) }
+    expect(recargar).toHaveBeenCalledTimes(5)
   })
 
   it('si el canal se cae vuelve solo al sondeo, y al reconectar pide una vez y lo deja', () => {

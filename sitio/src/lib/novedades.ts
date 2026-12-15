@@ -13,6 +13,8 @@
 //     de datos de cada proyecto en lugar de su setInterval:
 //       · con el canal conectado no hay reloj corto: se pide al llegar un tema propio, al reconectar, al volver a
 //         la pestaña y, de respaldo, cada RESPALDO_MS por si se perdió un aviso;
+//       · los avisos seguidos no se vuelven una ráfaga de pedidos: el primero sale enseguida y los que llegan
+//         después esperan a que pase `minimoMs` desde el último pedido (uno solo por todos);
 //       · con el canal caído o sin canal (proxy, navegador viejo) vuelve sola al sondeo de antes, cada `cadaMs`;
 //       · sin `temas`, la pantalla sigue con su reloj de siempre (lo que no tiene aviso: estado del servidor);
 //       · con la pestaña oculta no se pide nada; con un formulario a medio escribir (`sucio`) tampoco: queda
@@ -26,6 +28,8 @@ export const RESPALDO_MS = 5 * 60_000
 export const CADA_MS = 60_000
 /** Los avisos que llegan juntos (una mutación que toca dos temas, una ráfaga) salen en un solo pedido. */
 export const JUNTAR_MS = 250
+/** Entre dos pedidos por aviso pasa al menos esto (muchas mutaciones seguidas no multiplican los pedidos). */
+export const MINIMO_MS = 3_000
 /** Con la pestaña oculta más de esto, el canal se cierra (no ocupa una conexión del servidor); al volver, se abre. */
 export const OCULTO_MS = 60_000
 /** Una conexión que duró esto se da por sana: el próximo corte reintenta rápido. */
@@ -210,6 +214,8 @@ export interface OpcionesRecarga {
   /** Reloj en milisegundos (solo para medir intervalos). */
   ahora?: () => number
   respaldoMs?: number
+  /** Lo mínimo entre dos pedidos por aviso (MINIMO_MS). Más alto en las pantallas pesadas que reciben muchos avisos. */
+  minimoMs?: number
 }
 
 /** Arranca las actualizaciones automáticas de una pantalla; devuelve cómo frenarlas. */
@@ -218,6 +224,7 @@ export function recargaAutomatica(o: OpcionesRecarga): () => void {
   const ahora = o.ahora ?? (() => performance.now())
   const cadaMs = o.cadaMs ?? CADA_MS
   const respaldoMs = o.respaldoMs ?? RESPALDO_MS
+  const minimoMs = o.minimoMs ?? MINIMO_MS
   const conTemas = !!o.temas && o.temas.length > 0
   let ultima = ahora()
   let pendiente = false
@@ -236,7 +243,8 @@ export function recargaAutomatica(o: OpcionesRecarga): () => void {
   }
   const alAviso = () => {
     if (junta) return
-    junta = setTimeout(() => { junta = null; pedir() }, JUNTAR_MS)
+    // Enseguida si hace rato que no se pide; si se acaba de pedir, cuando se cumpla el mínimo.
+    junta = setTimeout(() => { junta = null; pedir() }, Math.max(JUNTAR_MS, minimoMs - (ahora() - ultima)))
   }
   const alVolver = () => { if (o.doc.visibilityState === 'visible') pedir() }
 
