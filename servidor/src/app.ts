@@ -59,7 +59,8 @@ export function crearApp(deps: Deps) {
     app.use(pinoHttp({
       logger: deps.log,
       // Nunca loguear cookies, tokens ni cuerpos (ESTANDARES.md C7).
-      redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+      // Ni las firmas de los webhooks de Telemet y Twilio (contrato de Telemet: no se loguea la firma).
+      redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]', 'req.headers["x-telemet-firma"]', 'req.headers["x-twilio-signature"]'],
       autoLogging: { ignore: req => req.url === '/api/salud' },
     }))
   }
