@@ -51,8 +51,39 @@ lado de Centinela:
   Twilio, dedupe, vigencia, tipos desconocidos, secreto anterior, política de avisos viejos y episodios, plantillas
   idempotentes, webhook ajeno, límite, BAJA, número por equipo) y `src/componentes/WhatsAppEquipo.test.tsx`.
 
-**Falta (de Eric)**: conseguir el número de WhatsApp de Centinela en Twilio y darlo de alta en Meta con el nombre
-visible "Centinela"; cargar Twilio y el secreto de Telemet en Integraciones; avisarle a Carlos que active el envío
+**Número de WhatsApp de Centinela (15/12/2026, con el ok de Eric para gastar solo en esto, tope US$ 3 por mes)**:
+- **Comprado**: número local de EE.UU. terminado en **1965** (Colstrip, MT; SMS, MMS y voz; sin requisito de domicilio),
+  **US$ 1,15 por mes**, en la misma cuenta de Twilio que ClimaDesk (cuenta Full, activa; SID del número `PN1c0b…2e46`).
+  Sin webhooks de SMS ni de voz. Por qué no uno argentino: Twilio no vende móviles de Argentina (el recurso
+  `AvailablePhoneNumbers/AR/Mobile` no existe), los locales argentinos son solo de voz, cuestan US$ 8 por mes y piden
+  documentación con domicilio en la zona del prefijo (paquete regulatorio); el local de EE.UU. es lo habitual y recibe
+  por SMS el código de Meta, que se lee con la API de Twilio (el número es de la cuenta).
+- **Remitente de WhatsApp**: pedido con Senders API v2 (`POST /v2/Channels/Senders`, `waba_id` de la WABA de ClimaDesk,
+  `verification_method: sms`, nombre visible "Centinela"), SID `XE7fb2778884a3a761333208e19e954b81`. Quedó **OFFLINE con el
+  error 63104** de Meta ("Phone Numbers Count Exceeded Limit Per Business"): la WABA ya tiene el máximo de números. Tiene
+  3: el de ClimaDesk (…2872), otro "Eric Lopez Climatizacion" (…7654, ONLINE, sin webhook, tope 250 destinatarios por día,
+  o sea negocio sin verificar) y uno sin nombre (…8886) apuntado a `orionwhapp.cloud` (ajeno). No llegó ningún código
+  por SMS. No se tocó ninguno de los otros remitentes, ni plantillas ni webhooks de ClimaDesk.
+- **Credenciales no cargadas todavía en Integraciones**: con el remitente OFFLINE el semáforo diría "Funciona" sin
+  poder mandar nada. Además, la sincronización horaria de plantillas de ClimaDesk (`plantillasMeta.ts`,
+  `sincronizarPlantillasMeta`) importa a su catálogo, como activas, todas las plantillas nuevas de la cuenta de Twilio:
+  las 9 `centinela_*_v1` aparecerían en Configuración → WhatsApp → Plantillas de ClimaDesk. Antes de cargar conviene
+  que ClimaDesk ignore el prefijo `centinela_` (decisión pendiente; no se tocó ClimaDesk).
+- **Sigue**: Eric verifica el negocio en Meta (sube el tope de números) o elige cuál de …7654 / …8886 borrar en WhatsApp
+  Manager; después se borra el remitente fallido y se vuelve a registrar el 1965 (el código de Meta se lee de los
+  mensajes recibidos del número), y se cargan las credenciales con un pipe de SSH ClimaDesk → Centinela sin que pasen
+  por el chat (ver la verificación de `PUT /integraciones/twilio`).
+- Fuentes (leídas el 15/12/2026): Senders API v2 https://www.twilio.com/docs/whatsapp/api/senders · Self Sign-up y
+  remitentes adicionales en la misma WABA https://www.twilio.com/docs/whatsapp/self-sign-up · error 63104
+  https://www.twilio.com/docs/errors/63104 · AvailablePhoneNumbers
+  https://www.twilio.com/docs/phone-numbers/api/availablephonenumberlocal-resource · IncomingPhoneNumbers
+  https://www.twilio.com/docs/phone-numbers/api/incomingphonenumber-resource · requisitos de Argentina
+  https://www.twilio.com/en-us/guidelines/ar/regulatory · precios https://www.twilio.com/en-us/sms/pricing/us y
+  https://www.twilio.com/en-us/voice/pricing/ar (confirmados con la Pricing API: EE.UU. local US$ 1,15; Argentina local
+  US$ 8).
+
+**Falta (de Eric)**: destrabar el tope de números de la WABA (arriba); cargar el secreto de Telemet en Integraciones
+(Carlos); avisarle a Carlos que active el envío
 (`INTEGRACION_WEBHOOK_URL`, `_SECRETO` y `INTEGRACION_WEBHOOK_ACTIVO`). Después: probar con un equipo de prueba
 (desenchufar → sin conexión; enchufar → reconectado) y mirar Avisos. **Después**: el enlace a las lecturas.
 
