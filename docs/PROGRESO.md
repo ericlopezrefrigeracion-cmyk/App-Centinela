@@ -73,6 +73,8 @@ lado de Centinela:
   Manager; después se borra el remitente fallido y se vuelve a registrar el 1965 (el código de Meta se lee de los
   mensajes recibidos del número), y se cargan las credenciales con un pipe de SSH ClimaDesk → Centinela sin que pasen
   por el chat (ver la verificación de `PUT /integraciones/twilio`).
+- **16/12/2026, con el ok de Eric para borrar el …8886**: listado con Senders API v2 (`GET /v2/Channels/Senders?Channel=whatsapp`), el …8886 era `whatsapp:+14155238886`, **el número del sandbox de Twilio** (compartido por Twilio con todas las cuentas), anotado como remitente de esta cuenta (`XE18b5…d6534`, sin nombre, webhook a `orionwhapp.cloud`). Se borró con `DELETE /v2/Channels/Senders/{Sid}` (204; después 404). Se borró el remitente fallido `XE7fb2…4b81` y se volvió a pedir el 1965 como "Centinela" (`XE2a73…5906`): **otra vez OFFLINE con 63104**. Ese número no ocupaba lugar en Meta: el tope de un negocio sin verificar es **2 números registrados** (documentación de Meta, "Registered number cap"; verificado, o con límite de 2.000, sube solo a 20) y los dos son …2872 (ClimaDesk) y …7654. Meta no deja borrar un número por API (solo en WhatsApp Manager, un admin del portfolio). Se borró también el remitente `XE2a73…5906` para no dejar uno fallido: hoy la cuenta tiene solo …2872 y …7654, ONLINE, sin cambios. Twilio **no se cargó** en Integraciones (la verificación exige que el número sea remitente de WhatsApp de la cuenta) y no se creó ninguna plantilla. ClimaDesk ya ignora las plantillas `centinela_` (commit `690cd873`, desplegado: verificado en la imagen en producción). Fuentes leídas hoy: https://www.twilio.com/docs/whatsapp/api/senders, https://www.twilio.com/docs/whatsapp/self-sign-up, https://developers.facebook.com/docs/whatsapp/cloud-api/phone-numbers (cap de números y borrado), https://www.twilio.com/docs/errors/63104.
+- **Sigue (16/12)**: Eric verifica el negocio en Meta (o borra él el …7654 en WhatsApp Manager); con el lugar libre, se crea el remitente del 1965 (`POST /v2/Channels/Senders`, `waba_id` 25217425301289182, `verification_method: sms`, nombre "Centinela"), el código se lee de los SMS recibidos por el número y se manda con `POST /v2/Channels/Senders/{Sid}` (`configuration.verification_code`), y recién con el remitente ONLINE se cargan las credenciales en Integraciones.
 - Fuentes (leídas el 15/12/2026): Senders API v2 https://www.twilio.com/docs/whatsapp/api/senders · Self Sign-up y
   remitentes adicionales en la misma WABA https://www.twilio.com/docs/whatsapp/self-sign-up · error 63104
   https://www.twilio.com/docs/errors/63104 · AvailablePhoneNumbers
@@ -82,7 +84,7 @@ lado de Centinela:
   https://www.twilio.com/en-us/voice/pricing/ar (confirmados con la Pricing API: EE.UU. local US$ 1,15; Argentina local
   US$ 8).
 
-**Falta (de Eric)**: destrabar el tope de números de la WABA (arriba); cargar el secreto de Telemet en Integraciones
+**Falta (de Eric)**: verificar el negocio en Meta para subir el tope de números (arriba, 16/12); cargar el secreto de Telemet en Integraciones
 (Carlos); avisarle a Carlos que active el envío
 (`INTEGRACION_WEBHOOK_URL`, `_SECRETO` y `INTEGRACION_WEBHOOK_ACTIVO`). Después: probar con un equipo de prueba
 (desenchufar → sin conexión; enchufar → reconectado) y mirar Avisos. **Después**: el enlace a las lecturas.
